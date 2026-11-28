@@ -1,0 +1,97 @@
+package com.careycarroll.fitnesstrainer.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ExerciseDao {
+    @Query("SELECT COUNT(*) FROM exercises WHERE is_custom = 0")
+    suspend fun countShipped(): Int
+
+    @Query("SELECT * FROM exercises WHERE archived = 0 ORDER BY name ASC")
+    fun observeAll(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ExerciseEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(items: List<ExerciseEntity>)
+
+    @Query(
+        """
+        UPDATE exercises SET
+          name = :name,
+          tracking_type = :trackingType,
+          scoring = :scoring,
+          pattern = :pattern,
+          primary_muscles = :primaryMuscles,
+          secondary_muscles = :secondaryMuscles,
+          equipment = :equipment,
+          unilateral = :unilateral,
+          default_rest_sec = :defaultRestSec,
+          warmup_required = :warmupRequired
+        WHERE id = :id AND is_custom = 0
+        """
+    )
+    suspend fun updateShippedMetadata(
+        id: String,
+        name: String,
+        trackingType: String,
+        scoring: String,
+        pattern: String?,
+        primaryMuscles: String,
+        secondaryMuscles: String,
+        equipment: String,
+        unilateral: Int,
+        defaultRestSec: Int,
+        warmupRequired: Int
+    )
+}
+
+@Dao
+interface WorkoutDao {
+    @Query("SELECT * FROM workout_sessions WHERE date >= :startDate AND date <= :endDate ORDER BY date ASC, started_at ASC")
+    fun observeSessionsInRange(startDate: String, endDate: String): Flow<List<WorkoutSessionEntity>>
+
+    @Query("SELECT * FROM workout_sessions ORDER BY date DESC, started_at DESC LIMIT 100")
+    fun observeRecentSessions(): Flow<List<WorkoutSessionEntity>>
+
+    @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
+    fun observeInProgressSession(): Flow<WorkoutSessionEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSession(session: WorkoutSessionEntity)
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteSession(sessionId: String)
+}
+
+@Dao
+interface TemplateDao {
+    @Query("SELECT * FROM workout_templates ORDER BY last_used_at DESC, name ASC")
+    fun observeAll(): Flow<List<WorkoutTemplateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(template: WorkoutTemplateEntity)
+}
+
+@Dao
+interface ProfileDao {
+    @Query("SELECT COUNT(*) FROM equipment_profiles")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(profile: EquipmentProfileEntity)
+}
+
+@Dao
+interface SettingsDao {
+    @Query("SELECT value_json FROM user_settings WHERE key = :key LIMIT 1")
+    suspend fun get(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun set(setting: UserSettingEntity)
+}
