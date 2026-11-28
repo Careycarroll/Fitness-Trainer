@@ -3092,7 +3092,7 @@ export function mount(root, defs) {
             <input type="number" step="1" min="0" inputmode="numeric" class="logger-in logger-compact-in" data-set-field="durationSec" data-set-id="${esc(st.id)}" value="${st.durationSec ?? ''}" placeholder="${esc(durPh)}" aria-label="${esc(badge)} seconds" />
           `}
           <input type="number" step="0.5" min="0" max="10" inputmode="decimal" class="logger-in logger-compact-in" data-set-field="rir" data-set-id="${esc(st.id)}" value="${st.rir ?? ''}" placeholder="—" aria-label="${esc(badge)} RIR" />
-          <button type="button" class="ghost logger-note-icon-btn${st.notes ? ' has-note' : ''}" data-logger-note-set="${esc(st.id)}" title="${esc(st.notes || 'Add set note')}" aria-label="${esc(badge)} note">💬</button>
+          <button type="button" class="ghost logger-note-icon-btn${st.notes ? ' has-note' : ''}" data-logger-note-set="${esc(st.id)}" title="${esc(st.notes || 'Add set note')}" aria-label="${esc(badge)} note">📝</button>
           <label class="logger-check-cell" title="Complete set">
             <input type="checkbox" class="logger-complete-cb" data-set-id="${esc(st.id)}" data-block-id="${esc(blk.id)}" ${st.isComplete ? 'checked' : ''} />
           </label>
@@ -3597,7 +3597,7 @@ export function mount(root, defs) {
           </div>
           <div class="logger-head-actions">
             <button type="button" id="logger-open-add-ex-btn" class="primary">+ Add Exercise</button>
-            <button type="button" id="logger-workout-note-btn" class="ghost logger-note-icon-btn${session.notes ? ' has-note' : ''}" title="${esc(session.notes || 'Workout notes')}" aria-label="Workout notes">💬 Notes</button>
+            <button type="button" id="logger-workout-note-btn" class="ghost logger-note-icon-btn${session.notes ? ' has-note' : ''}" title="${esc(session.notes || 'Workout notes')}" aria-label="Workout notes">📝 Notes</button>
             <button type="button" id="logger-edit-order-btn" class="${loggerEditOrder ? 'primary' : 'ghost'}">${loggerEditOrder ? '✓ Done Editing' : '⇅ Reorder / Group'}</button>
             <button type="button" id="logger-save-tmpl-btn" class="ghost">Save Template</button>
             ${primaryActionBtn}
@@ -5501,7 +5501,7 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
     backdrop.innerHTML = `
       <div class="card ex-picker-modal logger-more-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <div class="ex-picker-head">
-          <strong>💬 ${esc(title)}</strong>
+          <strong>📝 ${esc(title)}</strong>
           <button type="button" class="ghost logger-mini-btn note-modal-close" aria-label="Close">✕</button>
         </div>
         <textarea id="logger-note-modal-ta" rows="4" placeholder="${esc(placeholder)}">${esc(value)}</textarea>
