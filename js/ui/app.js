@@ -482,6 +482,7 @@ export function mount(root, defs) {
     <main class="main-container">
       <!-- 0. WORKOUT LOG HOME (CALENDAR & LIST) (#105) -->
       <section id="view-log" class="app-view view-log">
+        <div id="log-resume-banner" class="card log-resume-banner" hidden></div>
         <div class="card log-toolbar">
           <div class="log-toolbar-top">
             <div class="log-view-toggle" role="group" aria-label="Log display mode">
@@ -2142,6 +2143,7 @@ export function mount(root, defs) {
   const logNextMonthBtn = root.querySelector('#log-next-month');
   const logTodayBtn = root.querySelector('#log-today-btn');
   const logCalPanel = root.querySelector('#log-calendar-panel');
+  const logResumeBanner = root.querySelector('#log-resume-banner');
   const logCalGrid = root.querySelector('#log-cal-grid');
   const logDayDetail = root.querySelector('#log-day-detail');
   const logListPanel = root.querySelector('#log-list-panel');
@@ -2196,11 +2198,37 @@ export function mount(root, defs) {
     `;
   }
 
+  if (logResumeBanner) {
+    logResumeBanner.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-resume-session]');
+      if (!btn) return;
+      activeLoggerSessionId = btn.dataset.resumeSession;
+      activeLoggerExercise = null;
+      loggerPairBlockId = null;
+      switchTab('logger');
+    });
+  }
+
   async function renderLogHome() {
     if (!logCalGrid || !logListPanel) return;
     try {
       const appDb = await ensureAppDb();
       const todayStr = todayDateString();
+
+      if (logResumeBanner) {
+        const inProg = appDb.exec(
+          `SELECT id, title, date FROM workout_sessions WHERE status = 'in_progress' ORDER BY updated_at DESC LIMIT 1`
+        )[0]?.values?.[0];
+        if (inProg) {
+          logResumeBanner.hidden = false;
+          logResumeBanner.innerHTML = `
+            <span class="log-resume-text">⚡ In Progress: <strong>${esc(inProg[1] || 'Workout')}</strong> <span class="note">(${esc(inProg[2])})</span></span>
+            <button type="button" class="primary logger-mini-btn" data-resume-session="${esc(inProg[0])}">▶ Resume</button>`;
+        } else {
+          logResumeBanner.hidden = true;
+          logResumeBanner.innerHTML = '';
+        }
+      }
 
       if (logModeCalBtn) logModeCalBtn.classList.toggle('selected', logViewMode === 'calendar');
       if (logModeListBtn) logModeListBtn.classList.toggle('selected', logViewMode === 'list');
@@ -3853,7 +3881,29 @@ export function mount(root, defs) {
         const setId = cb.dataset.setId;
         const blockId = cb.dataset.blockId;
         const checked = cb.checked;
-        updateSetFields(appDb, setId, { isComplete: checked });
+        const patch = { isComplete: checked };
+        if (checked) {
+          const row = cb.closest('.logger-compact-row, .logger-set-row');
+          const wtIn = row?.querySelector('input[data-set-field="weightKg"]');
+          if (wtIn && wtIn.value === '' && Number(wtIn.placeholder) > 0) {
+            const phWt = Number(wtIn.placeholder);
+            patch.weightKg = displayToKg(phWt, unit);
+            wtIn.value = String(phWt);
+          }
+          const repsIn = row?.querySelector('input[data-set-field="reps"]');
+          if (repsIn && repsIn.value === '' && Number(repsIn.placeholder) > 0) {
+            const phReps = Math.round(Number(repsIn.placeholder));
+            patch.reps = phReps;
+            repsIn.value = String(phReps);
+          }
+          const durIn = row?.querySelector('input[data-set-field="durationSec"]');
+          if (durIn && durIn.value === '' && Number(durIn.placeholder) > 0) {
+            const phDur = Math.round(Number(durIn.placeholder));
+            patch.durationSec = phDur;
+            durIn.value = String(phDur);
+          }
+        }
+        updateSetFields(appDb, setId, patch);
         if (checked) {
           startWorkoutSession(appDb, activeLoggerSessionId);
           const active = loadActiveWorkout(appDb, activeLoggerSessionId);
@@ -5709,7 +5759,15 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
   let editingTemplate = null; // null | { id: string|null, name: string, category: string, items: [...] }
   let tmplStatusMsg = '';
 
-  function summarizeTemplateBlocks(blocks) {
+  function resolveExerciseMeta(appDb, exId) {
+    const def = defs.exercises.find((e) => e.id === exId);
+    if (def) return { name: def.name, trackingType: def.trackingType || 'weight_reps' };
+    const row = appDb?.exec('SELECT name, tracking_type FROM exercises WHERE id = ?', [exId])[0]?.values?.[0];
+    if (row) return { name: row[0] || exId, trackingType: row[1] || 'weight_reps' };
+    return { name: exId, trackingType: 'weight_reps' };
+  }
+
+  function summarizeTemplateBlocks(blocks, appDb = null) {
     const parts = [];
     for (const b of blocks || []) {
       const grouped = new Map();
@@ -5719,8 +5777,7 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
         grouped.set(s.exerciseId, cur);
       }
       for (const [exId, info] of grouped.entries()) {
-        const ex = defs.exercises.find((e) => e.id === exId);
-        const label = ex?.name || exId;
+        const label = resolveExerciseMeta(appDb, exId).name;
         const target = info.durationSec ? `${info.durationSec}s` : (info.reps ? `${info.reps}` : 'reps');
         parts.push(`${label} (${info.count}×${target})`);
       }
@@ -5728,17 +5785,17 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
     return parts.join(', ');
   }
 
-  function templateJsonToBlocks(tpl) {
+  function templateJsonToBlocks(tpl, appDb = null) {
     const out = [];
     for (const b of tpl?.blocks || []) {
       const byEx = new Map();
       for (const s of b.exercises || []) {
         if (!byEx.has(s.exerciseId)) {
-          const ex = defs.exercises.find((e) => e.id === s.exerciseId);
+          const meta = resolveExerciseMeta(appDb, s.exerciseId);
           byEx.set(s.exerciseId, {
             exerciseId: s.exerciseId,
-            name: ex?.name || s.exerciseId,
-            trackingType: ex?.trackingType || (s.durationSec ? 'time' : 'weight_reps'),
+            name: meta.name,
+            trackingType: meta.trackingType || (s.durationSec ? 'time' : 'weight_reps'),
             sets: 0,
             reps: s.reps ?? 8,
             durationSec: s.durationSec ?? null,
@@ -6093,7 +6150,7 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
       ? rows.map(([id, name, cat, jsonStr]) => {
           let summary = '';
           try {
-            summary = summarizeTemplateBlocks(JSON.parse(jsonStr).blocks);
+            summary = summarizeTemplateBlocks(JSON.parse(jsonStr).blocks, appDb);
           } catch { summary = ''; }
           return `
             <div class="logger-set-row" style="margin-bottom:8px;">
@@ -6142,7 +6199,7 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
             id,
             name: row[0],
             category: row[1] || 'custom',
-            blocks: templateJsonToBlocks(JSON.parse(row[2]))
+            blocks: templateJsonToBlocks(JSON.parse(row[2]), appDb)
           };
           tmplGroupSel.clear();
           renderTemplateEditorModal();
