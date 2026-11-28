@@ -1170,6 +1170,7 @@ export function mount(root, defs) {
     navDrawerWorkout.innerHTML = `
       <div class="nav-drawer-ex-list">${groupsHtml || '<p class="note">No exercises yet.</p>'}</div>
       <div class="nav-drawer-footer">
+        ${activeLoggerExercise ? '<button type="button" id="nav-drawer-to-overview" class="ghost nav-drawer-top-btn">← Workout</button>' : ''}
         <button type="button" id="nav-drawer-home-btn" class="ghost nav-drawer-top-btn">🏠 Calendar / Home</button>
       </div>`;
   }
@@ -1186,6 +1187,13 @@ export function mount(root, defs) {
       if (e.target.closest('#nav-drawer-home-btn')) {
         closeDrawer();
         switchTab('log');
+        return;
+      }
+      if (e.target.closest('#nav-drawer-to-overview')) {
+        activeLoggerExercise = null;
+        loggerPairBlockId = null;
+        closeDrawer();
+        renderActiveLogger();
         return;
       }
       const settingsBtn = e.target.closest('[data-drawer-settings]');
@@ -3403,11 +3411,7 @@ export function mount(root, defs) {
       }
 
       if (navCurrentLabel && activeTab === 'logger') navCurrentLabel.textContent = exName;
-      if (topWorkoutBackBtn) {
-        topWorkoutBackBtn.hidden = activeTab !== 'logger';
-        topWorkoutBackBtn.textContent = '← Workout';
-        topWorkoutBackBtn.title = 'Back to Workout';
-      }
+      if (topWorkoutBackBtn) topWorkoutBackBtn.hidden = true;
       if (topExerciseType) topExerciseType.hidden = true;
     appBar?.removeAttribute('data-ss-color');
       if (appBar) {

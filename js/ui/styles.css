@@ -1748,6 +1748,9 @@ button[disabled] {
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 /* Calendar & List Home View (#105) */
