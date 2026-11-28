@@ -1980,12 +1980,22 @@ button[disabled] {
 .logger-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .logger-head-actions button {
+  width: auto !important;
+  flex: 0 1 auto;
+  min-height: 36px !important;
+  padding: 6px 11px !important;
+  font-size: 0.84rem !important;
   white-space: nowrap;
+  border: 1px solid var(--border);
+}
+
+.logger-head-actions button.primary {
+  border-color: color-mix(in srgb, var(--accent) 70%, #fff);
 }
 
 @media (min-width: 720px) {
@@ -2254,7 +2264,7 @@ button:active,
 .logger-set-thead,
 .logger-compact-row {
   display: grid;
-  grid-template-columns: 36px minmax(52px, 1.1fr) minmax(44px, 0.85fr) minmax(36px, 0.65fr) minmax(56px, 1.35fr) 30px;
+  grid-template-columns: 36px minmax(64px, 1.2fr) minmax(52px, 1fr) minmax(42px, 0.8fr) 34px 30px;
   gap: 5px;
   align-items: center;
   min-width: 0;
@@ -2262,7 +2272,22 @@ button:active,
 
 .logger-set-table.is-time .logger-set-thead,
 .logger-set-table.is-time .logger-compact-row {
-  grid-template-columns: 36px minmax(58px, 1fr) minmax(36px, 0.65fr) minmax(70px, 1.5fr) 30px;
+  grid-template-columns: 36px minmax(70px, 1.2fr) minmax(44px, 0.8fr) 34px 30px;
+}
+
+.logger-note-icon-btn {
+  min-height: 34px !important;
+  padding: 4px 6px !important;
+  font-size: 0.92rem !important;
+  border: 1px solid var(--border);
+  opacity: 0.72;
+}
+
+.logger-note-icon-btn.has-note {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
 }
 
 .logger-set-thead {

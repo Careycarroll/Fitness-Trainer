@@ -2372,13 +2372,51 @@ export function mount(root, defs) {
       }
 
       if (mode === 'template') {
-        if (!sheetTemplatesBox) return;
         const appDb = await ensureAppDb();
-        const templates = appDb.exec('SELECT id, name, category FROM workout_templates ORDER BY last_used_at DESC, name ASC')[0]?.values ?? [];
-        sheetTemplatesBox.hidden = false;
-        sheetTemplatesBox.innerHTML = templates.length
-          ? templates.map(([id, name, cat]) => `<button type="button" class="ghost" data-tmpl-id="${esc(id)}">${esc(name)} (${esc(cat)})</button>`).join('')
-          : '<p class="note" style="margin:0;">No saved templates yet. You can save routines from any workout in the Logger.</p>';
+        const templates = appDb.exec('SELECT id, name, category, template_json FROM workout_templates ORDER BY last_used_at DESC, name ASC')[0]?.values ?? [];
+        closeAddSheet();
+        document.querySelector('#tmpl-pick-backdrop')?.remove();
+        const backdrop = document.createElement('div');
+        backdrop.id = 'tmpl-pick-backdrop';
+        backdrop.className = 'ex-picker-backdrop';
+        backdrop.innerHTML = `
+          <div class="card ex-picker-modal" role="dialog" aria-modal="true" aria-label="Choose Saved Template">
+            <div class="ex-picker-head">
+              <strong>📋 Saved Templates</strong>
+              <button type="button" class="ghost logger-mini-btn tmpl-pick-close" aria-label="Close">✕</button>
+            </div>
+            <div class="ex-picker-list">
+              ${templates.length
+                ? templates.map(([id, name, cat, jsonStr]) => {
+                    let sum = '';
+                    try { sum = summarizeTemplateBlocks(JSON.parse(jsonStr).blocks, appDb); } catch {}
+                    return `
+                      <button type="button" class="ex-picker-item" data-pick-tmpl="${esc(id)}">
+                        <strong>${esc(name)} <span class="catalog-badge">${esc(cat || 'custom')}</span></strong>
+                        ${sum ? `<span class="note">${esc(sum)}</span>` : ''}
+                      </button>`;
+                  }).join('')
+                : '<p class="note" style="padding:8px 0;">No saved templates yet. Save one from any workout in the Logger.</p>'}
+            </div>
+          </div>`;
+        backdrop.addEventListener('click', async (ev) => {
+          if (ev.target === backdrop || ev.target.closest('.tmpl-pick-close')) {
+            backdrop.remove();
+            return;
+          }
+          const btn = ev.target.closest('[data-pick-tmpl]');
+          if (btn) {
+            const dbInst = await ensureAppDb();
+            const sessId = createSessionFromTemplate(dbInst, btn.dataset.pickTmpl, targetDate);
+            backdrop.remove();
+            if (sessId) {
+              await savePersistedAppDb(dbInst);
+              selectedLogDate = targetDate;
+              openLogger(sessId);
+            }
+          }
+        });
+        document.body.append(backdrop);
         return;
       }
 
@@ -3054,7 +3092,7 @@ export function mount(root, defs) {
             <input type="number" step="1" min="0" inputmode="numeric" class="logger-in logger-compact-in" data-set-field="durationSec" data-set-id="${esc(st.id)}" value="${st.durationSec ?? ''}" placeholder="${esc(durPh)}" aria-label="${esc(badge)} seconds" />
           `}
           <input type="number" step="0.5" min="0" max="10" inputmode="decimal" class="logger-in logger-compact-in" data-set-field="rir" data-set-id="${esc(st.id)}" value="${st.rir ?? ''}" placeholder="—" aria-label="${esc(badge)} RIR" />
-          <input type="text" class="logger-in logger-compact-in logger-compact-note" data-set-field="notes" data-set-id="${esc(st.id)}" value="${esc(st.notes)}" placeholder="note" aria-label="${esc(badge)} note" />
+          <button type="button" class="ghost logger-note-icon-btn${st.notes ? ' has-note' : ''}" data-logger-note-set="${esc(st.id)}" title="${esc(st.notes || 'Add set note')}" aria-label="${esc(badge)} note">💬</button>
           <label class="logger-check-cell" title="Complete set">
             <input type="checkbox" class="logger-complete-cb" data-set-id="${esc(st.id)}" data-block-id="${esc(blk.id)}" ${st.isComplete ? 'checked' : ''} />
           </label>
@@ -3189,7 +3227,6 @@ export function mount(root, defs) {
                 ? `<span class="note logger-last-text"><strong>Last:</strong> ${esc(lastSummaryTxt)}${lastWorkSets.length > 4 ? ` (+${lastWorkSets.length - 4})` : ''}</span>`
                 : `<span class="note logger-last-text">No prior history</span>`}
               <div class="logger-meta-controls">
-                ${lastPerf ? `<button type="button" class="ghost logger-mini-btn" data-logger-copy-last="${esc(blk.id)}::${esc(exId)}">📋 Copy</button>` : ''}
                 <label class="logger-rest-edit">Rest
                   <input type="number" min="0" step="5" inputmode="numeric" class="logger-in logger-rest-in" id="logger-ex-rest-in" data-ex-rest-block="${esc(blk.id)}" data-ex-rest-ex="${esc(exId)}" value="${sharedRestSec}" aria-label="Default rest seconds" />s
                 </label>
@@ -3294,6 +3331,7 @@ export function mount(root, defs) {
                   ${pctChipsHtml}
                 </div>` : ''}
               <div class="logger-more-actions">
+                ${lastPerf ? `<button type="button" class="ghost" data-more-close="1" data-logger-copy-last="${esc(blk.id)}::${esc(exId)}">📋 Copy Last Session</button>` : ''}
                 ${isWeightReps ? `<button type="button" class="ghost" data-more-close="1" data-logger-plates="${esc(String(defaultPlateTarget))}" data-logger-bar="${esc(String(defaultBarWt))}">🏋️ Plate Calculator</button>` : ''}
                 <button type="button" class="ghost" data-more-close="1" data-logger-subtab="info">ⓘ Info &amp; Form</button>
                 ${isWeightReps ? `<button type="button" class="ghost" data-more-close="1" data-logger-add-warmups="${esc(blk.id)}" data-ex-id="${esc(exId)}">+ Warm-up Sets</button>` : ''}
@@ -3556,13 +3594,10 @@ export function mount(root, defs) {
         <div class="logger-head-bar">
           <div class="logger-head-fields">
             <input type="text" id="logger-location" class="logger-location-input" value="${esc(session.location)}" placeholder="📍 Location / Gym" aria-label="Location / Gym" />
-            <details class="logger-notes-details"${session.notes ? ' open' : ''}>
-              <summary class="note">Workout Notes${session.notes ? ' (saved)' : ''}</summary>
-              <textarea id="logger-notes" rows="2" placeholder="How did you feel, sleep, tweaks, etc.">${esc(session.notes)}</textarea>
-            </details>
           </div>
           <div class="logger-head-actions">
             <button type="button" id="logger-open-add-ex-btn" class="primary">+ Add Exercise</button>
+            <button type="button" id="logger-workout-note-btn" class="ghost logger-note-icon-btn${session.notes ? ' has-note' : ''}" title="${esc(session.notes || 'Workout notes')}" aria-label="Workout notes">💬 Notes</button>
             <button type="button" id="logger-edit-order-btn" class="${loggerEditOrder ? 'primary' : 'ghost'}">${loggerEditOrder ? '✓ Done Editing' : '⇅ Reorder / Group'}</button>
             <button type="button" id="logger-save-tmpl-btn" class="ghost">Save Template</button>
             ${primaryActionBtn}
@@ -3970,6 +4005,38 @@ export function mount(root, defs) {
       if (!activeLoggerSessionId) return;
       const appDb = await ensureAppDb();
 
+      if (e.target.closest('#logger-workout-note-btn')) {
+        const active = loadActiveWorkout(appDb, activeLoggerSessionId);
+        openNoteModal({
+          title: 'Workout Notes',
+          value: active?.session?.notes || '',
+          placeholder: 'How did you feel, sleep, tweaks, etc.',
+          onSave: async (txt) => {
+            const dbInst = await ensureAppDb();
+            updateSessionMeta(dbInst, activeLoggerSessionId, { notes: txt });
+            await savePersistedAppDb(dbInst);
+            await renderActiveLogger();
+          }
+        });
+        return;
+      }
+      const setNoteBtn = e.target.closest('[data-logger-note-set]');
+      if (setNoteBtn) {
+        const setId = setNoteBtn.dataset.loggerNoteSet;
+        const row = appDb.exec('SELECT notes FROM logged_sets WHERE id = ?', [setId])[0]?.values?.[0];
+        openNoteModal({
+          title: 'Set Note',
+          value: row?.[0] || '',
+          placeholder: 'e.g. paused, slow eccentric, beltless',
+          onSave: async (txt) => {
+            const dbInst = await ensureAppDb();
+            updateSetFields(dbInst, setId, { notes: txt });
+            await savePersistedAppDb(dbInst);
+            await renderActiveLogger();
+          }
+        });
+        return;
+      }
       if (e.target.closest('#logger-back-btn')) {
         switchTab('log');
         return;
@@ -5425,6 +5492,44 @@ function resolveStagedExercise(item, defs, defaultSets = 1, defaultLoadNote = ''
   // is null, so the editor rendered nothing until the first plan was generated
   // -- an empty panel under a heading, which reads as a broken build (#8).
   currentDefs = currentDefs ?? defs;
+
+  function openNoteModal({ title = 'Note', value = '', placeholder = 'Enter note…', onSave } = {}) {
+    document.querySelector('#logger-note-backdrop')?.remove();
+    const backdrop = document.createElement('div');
+    backdrop.id = 'logger-note-backdrop';
+    backdrop.className = 'ex-picker-backdrop';
+    backdrop.innerHTML = `
+      <div class="card ex-picker-modal logger-more-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="ex-picker-head">
+          <strong>💬 ${esc(title)}</strong>
+          <button type="button" class="ghost logger-mini-btn note-modal-close" aria-label="Close">✕</button>
+        </div>
+        <textarea id="logger-note-modal-ta" rows="4" placeholder="${esc(placeholder)}">${esc(value)}</textarea>
+        <div class="storage-actions" style="justify-content:flex-end;">
+          <button type="button" id="logger-note-clear" class="ghost">Clear</button>
+          <button type="button" id="logger-note-save" class="primary">Save</button>
+        </div>
+      </div>`;
+    document.body.append(backdrop);
+    const ta = backdrop.querySelector('#logger-note-modal-ta');
+    backdrop.addEventListener('click', async (ev) => {
+      if (ev.target === backdrop || ev.target.closest('.note-modal-close')) {
+        backdrop.remove();
+        return;
+      }
+      if (ev.target.closest('#logger-note-clear')) {
+        backdrop.remove();
+        if (onSave) await onSave('');
+        return;
+      }
+      if (ev.target.closest('#logger-note-save')) {
+        const txt = (ta?.value || '').trim();
+        backdrop.remove();
+        if (onSave) await onSave(txt);
+      }
+    });
+    setTimeout(() => ta?.focus(), 0);
+  }
 
   function openExercisePickerModal({ title = 'Select Exercise', initialQuery = '', filterFn = null, filterLabel = '', extraHtml = '', onSelect, onCancel } = {}) {
     document.querySelector('.ex-picker-backdrop')?.remove();
