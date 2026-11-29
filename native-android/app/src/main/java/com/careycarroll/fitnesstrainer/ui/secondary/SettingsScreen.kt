@@ -307,10 +307,10 @@ fun SettingsScreen(
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(value = mv, onValueChange = { mv = it }, label = { Text("MV") }, keyboardOptions = KeyboardOptions(KeyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(value = mev, onValueChange = { mev = it }, label = { Text("MEV") }, keyboardOptions = KeyboardOptions(KeyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(value = mav, onValueChange = { mav = it }, label = { Text("MAV") }, keyboardOptions = KeyboardOptions(KeyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(value = mrv, onValueChange = { mrv = it }, label = { Text("MRV") }, keyboardOptions = KeyboardOptions(KeyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = mv, onValueChange = { mv = it }, label = { Text("MV") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = mev, onValueChange = { mev = it }, label = { Text("MEV") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = mav, onValueChange = { mav = it }, label = { Text("MAV") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = mrv, onValueChange = { mrv = it }, label = { Text("MRV") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
