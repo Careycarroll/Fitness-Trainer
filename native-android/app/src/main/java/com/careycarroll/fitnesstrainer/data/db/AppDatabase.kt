@@ -27,6 +27,7 @@ import androidx.room.RoomDatabase
 abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun workoutDao(): WorkoutDao
+    abstract fun workoutLoggerDao(): WorkoutLoggerDao
     abstract fun templateDao(): TemplateDao
     abstract fun profileDao(): ProfileDao
     abstract fun settingsDao(): SettingsDao

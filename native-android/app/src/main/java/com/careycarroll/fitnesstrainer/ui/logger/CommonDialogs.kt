@@ -1,0 +1,363 @@
+package com.careycarroll.fitnesstrainer.ui.logger
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import kotlin.math.max
+
+data class TargetGroupOption(val blockId: String?, val label: String)
+
+@Composable
+fun ExercisePickerDialog(
+    title: String,
+    exercises: List<ExerciseEntity>,
+    targetOptions: List<TargetGroupOption> = emptyList(),
+    onDismiss: () -> Unit,
+    onPick: (ExerciseEntity, String?) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var activeMuscle by remember { mutableStateOf("all") }
+    var selectedTargetBlockId by remember { mutableStateOf<String?>(null) }
+    var targetMenuOpen by remember { mutableStateOf(false) }
+
+    val chips = listOf("all", "chest", "lats", "quads", "hamstrings", "glutes", "shoulders", "biceps", "triceps", "abs")
+    val filtered = remember(exercises, query, activeMuscle) {
+        val q = query.trim().lowercase()
+        exercises.filter { ex ->
+            val muscleMatch = activeMuscle == "all" ||
+                ex.primaryMuscles.lowercase().contains(activeMuscle) ||
+                ex.secondaryMuscles.lowercase().contains(activeMuscle)
+            val qMatch = q.isEmpty() ||
+                ex.name.lowercase().contains(q) ||
+                ex.primaryMuscles.lowercase().contains(q) ||
+                ex.equipment.lowercase().contains(q)
+            muscleMatch && qMatch
+        }.take(60)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onDismiss) { Text("✕") }
+                }
+
+                if (targetOptions.isNotEmpty()) {
+                    val curLabel = targetOptions.find { it.blockId == selectedTargetBlockId }?.label ?: "New standalone exercise"
+                    Box {
+                        OutlinedButton(onClick = { targetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Add as: $curLabel", maxLines = 1)
+                        }
+                        DropdownMenu(expanded = targetMenuOpen, onDismissRequest = { targetMenuOpen = false }) {
+                            targetOptions.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt.label) },
+                                    onClick = {
+                                        selectedTargetBlockId = opt.blockId
+                                        targetMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search name, muscle, equipment…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    chips.forEach { c ->
+                        FilterChip(
+                            selected = activeMuscle == c,
+                            onClick = { activeMuscle = c },
+                            label = { Text(if (c == "all") "All" else c) }
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filtered, key = { it.id }) { ex ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(ex, selectedTargetBlockId) }
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(ex.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${ex.trackingType} · ${ex.pattern ?: "general"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NoteEditorDialog(
+    title: String,
+    initialNote: String,
+    placeholder: String = "Enter note…",
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var text by remember { mutableStateOf(initialNote) }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("📝 $title", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onDismiss) { Text("✕") }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(placeholder) },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { onSave("") }) { Text("Clear") }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Button(onClick = { onSave(text) }) { Text("Save") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlateLoaderDialog(
+    initialWeight: Double,
+    unit: String,
+    onDismiss: () -> Unit,
+    onApplyWeight: ((Double) -> Unit)? = null
+) {
+    val defaultBar = if (unit == "kg") 20.0 else 45.0
+    val plates = remember(unit) {
+        if (unit == "kg") listOf(20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+        else listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+    }
+    var weightText by remember { mutableStateOf(WorkoutLogic.formatNum(if (initialWeight > 0) initialWeight else defaultBar)) }
+    var barWeight by remember { mutableDoubleStateOf(defaultBar) }
+    val targetWeight = weightText.toDoubleOrNull() ?: barWeight
+    val result = remember(targetWeight, barWeight, plates) {
+        WorkoutLogic.computePlateLoad(targetWeight, barWeight, plates)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🏋️ Plate Calculator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onDismiss) { Text("✕") }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = weightText,
+                        onValueChange = { weightText = it },
+                        label = { Text("Total ($unit)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(onClick = { weightText = WorkoutLogic.formatNum(barWeight) }) {
+                        Text("↺ Bar (${WorkoutLogic.formatNum(barWeight)})")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    plates.forEach { p ->
+                        OutlinedButton(
+                            onClick = {
+                                val next = max(barWeight, targetWeight + p * 2.0)
+                                weightText = WorkoutLogic.formatNum(next)
+                            }
+                        ) {
+                            Text("+${WorkoutLogic.formatNum(p)}")
+                        }
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (result.achievable) {
+                            Text(
+                                text = if (result.perSide.isEmpty()) "Bar only (${WorkoutLogic.formatNum(barWeight)} $unit)" else "Per side: ${result.formatted}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                result.perSide.reversed().forEach { pc ->
+                                    repeat(pc.count) {
+                                        PlateDisc(pc.plate, unit)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(48.dp)
+                                        .height(10.dp)
+                                        .background(MaterialTheme.colorScheme.outline)
+                                )
+                                result.perSide.forEach { pc ->
+                                    repeat(pc.count) {
+                                        PlateDisc(pc.plate, unit)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(result.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+
+                if (onApplyWeight != null) {
+                    Button(
+                        onClick = { onApplyWeight(targetWeight) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("✓ Use ${WorkoutLogic.formatNum(targetWeight)} $unit on Set")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlateDisc(plate: Double, unit: String) {
+    val color = when {
+        unit == "lb" && plate >= 45.0 -> Color(0xFF2563EB)
+        unit == "lb" && plate >= 35.0 -> Color(0xFFD97706)
+        unit == "lb" && plate >= 25.0 -> Color(0xFF16A34A)
+        unit == "kg" && plate >= 20.0 -> Color(0xFF2563EB)
+        unit == "kg" && plate >= 15.0 -> Color(0xFFD97706)
+        else -> Color(0xFF64748B)
+    }
+    val h = when {
+        plate >= 35.0 || (unit == "kg" && plate >= 15.0) -> 42.dp
+        plate >= 25.0 || (unit == "kg" && plate >= 10.0) -> 34.dp
+        else -> 24.dp
+    }
+    Box(
+        modifier = Modifier
+            .width(14.dp)
+            .height(h)
+            .clip(RoundedCornerShape(3.dp))
+            .background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = WorkoutLogic.formatNum(plate),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall
+        )
+    }
+}

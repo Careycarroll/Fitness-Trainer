@@ -1,0 +1,199 @@
+package com.careycarroll.fitnesstrainer.domain
+
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+object WorkoutLogic {
+    val COND_BLOCK_TYPES = setOf("emom", "amrap", "for_time", "circuit", "tabata")
+
+    fun isGroupedBlockType(type: String): Boolean = type == "superset" || type in COND_BLOCK_TYPES
+
+    fun blockLabel(type: String): String = when (type) {
+        "straight" -> "Straight Set"
+        "superset" -> "Superset"
+        "circuit" -> "Circuit"
+        "emom" -> "EMOM"
+        "amrap" -> "AMRAP"
+        "for_time" -> "For Time"
+        "tabata" -> "Tabata"
+        else -> type.replaceFirstChar { it.uppercase() }
+    }
+
+    fun kgToDisplay(kg: Double?, unit: String): Double {
+        if (kg == null || kg <= 0.0) return 0.0
+        val raw = if (unit == "kg") kg else kg / 0.45359237
+        return (raw * 10.0).roundToInt() / 10.0
+    }
+
+    fun displayToKg(display: Double?, unit: String): Double? {
+        if (display == null || display < 0.0) return null
+        return if (unit == "kg") display else display * 0.45359237
+    }
+
+    fun formatNum(value: Double?): String {
+        if (value == null) return ""
+        return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+    }
+
+    fun estimate1RmKg(weightKg: Double, reps: Int): Double {
+        if (weightKg <= 0.0 || reps <= 0) return 0.0
+        return if (reps == 1) weightKg else weightKg * (1.0 + reps / 30.0)
+    }
+
+    data class PlateCount(val plate: Double, val count: Int)
+    data class PlateLoadResult(
+        val achievable: Boolean,
+        val perSide: List<PlateCount>,
+        val formatted: String,
+        val reason: String = ""
+    )
+
+    fun computePlateLoad(
+        targetWeight: Double,
+        barWeight: Double,
+        plates: List<Double>
+    ): PlateLoadResult {
+        if (targetWeight < barWeight) {
+            return PlateLoadResult(false, emptyList(), "", "Below bar weight (${formatNum(barWeight)})")
+        }
+        var perSideRem = (targetWeight - barWeight) / 2.0
+        if (perSideRem < 0.01) {
+            return PlateLoadResult(true, emptyList(), "Bar only")
+        }
+        val sorted = plates.filter { it > 0 }.sortedDescending()
+        val picked = mutableListOf<PlateCount>()
+        for (p in sorted) {
+            val cnt = floor((perSideRem + 1e-6) / p).toInt()
+            if (cnt > 0) {
+                picked.add(PlateCount(p, cnt))
+                perSideRem -= cnt * p
+            }
+        }
+        if (perSideRem > 0.25) {
+            return PlateLoadResult(false, picked, "", "Cannot make exact load with available plates")
+        }
+        val fmt = picked.joinToString(" + ") { "${formatNum(it.plate)}×${it.count}" }
+        return PlateLoadResult(true, picked, fmt)
+    }
+
+    fun balanceGroupSetCounts(countsByExercise: Map<String, Int>): Map<String, Int> {
+        if (countsByExercise.size < 2) return emptyMap()
+        val maxCount = countsByExercise.values.maxOrNull() ?: return emptyMap()
+        return countsByExercise.mapValues { (_, cnt) -> max(0, maxCount - cnt) }
+            .filterValues { it > 0 }
+    }
+
+    data class ConditioningState(
+        val mode: String,
+        val completed: Boolean,
+        val displayClock: String,
+        val totalClock: String,
+        val currentRound: Int?,
+        val totalRounds: Int?,
+        val currentMovement: String,
+        val nextMovement: String
+    )
+
+    fun formatClock(totalSeconds: Int): String {
+        val sec = max(0, totalSeconds)
+        val m = sec / 60
+        val s = sec % 60
+        return "%02d:%02d".format(m, s)
+    }
+
+    fun computeConditioningState(
+        mode: String,
+        elapsedSec: Int,
+        roundsTarget: Int?,
+        timeCapSec: Int?,
+        movements: List<String>,
+        roundLabels: List<String>
+    ): ConditioningState {
+        val mvs = movements.ifEmpty { listOf("Work") }
+        val elapsed = max(0, elapsedSec)
+
+        if (mode == "emom") {
+            val intervalSec = 60
+            val totalRounds = max(1, roundsTarget ?: roundLabels.size.takeIf { it > 0 } ?: 10)
+            val totalSec = totalRounds * intervalSec
+            val clamped = min(elapsed, totalSec)
+            val completed = elapsed >= totalSec
+            val roundIdx = min(totalRounds - 1, clamped / intervalSec)
+            val roundRem = if (completed) 0 else intervalSec - (clamped % intervalSec)
+            val totalRem = max(0, totalSec - clamped)
+            val curMv = if (roundLabels.isNotEmpty()) {
+                roundLabels[roundIdx % roundLabels.size]
+            } else {
+                mvs[roundIdx % mvs.size]
+            }
+            val nextMv = when {
+                completed -> "Finished"
+                roundLabels.isNotEmpty() -> if (roundIdx + 1 < totalRounds) roundLabels[(roundIdx + 1) % roundLabels.size] else "Final Round"
+                else -> if (roundIdx + 1 < totalRounds) mvs[(roundIdx + 1) % mvs.size] else "Final Round"
+            }
+            return ConditioningState(
+                mode = mode,
+                completed = completed,
+                displayClock = formatClock(roundRem),
+                totalClock = formatClock(totalRem),
+                currentRound = roundIdx + 1,
+                totalRounds = totalRounds,
+                currentMovement = curMv,
+                nextMovement = nextMv
+            )
+        }
+
+        if (mode == "amrap") {
+            val cap = max(60, timeCapSec ?: 600)
+            val remaining = max(0, cap - elapsed)
+            val completed = elapsed >= cap
+            return ConditioningState(
+                mode = mode,
+                completed = completed,
+                displayClock = formatClock(remaining),
+                totalClock = formatClock(cap),
+                currentRound = null,
+                totalRounds = null,
+                currentMovement = mvs.joinToString(" → "),
+                nextMovement = if (completed) "Time Cap Reached" else "Repeat until cap"
+            )
+        }
+
+        if (mode == "tabata") {
+            val cycleSec = 30
+            val totalRounds = max(1, roundsTarget ?: 8)
+            val totalSec = totalRounds * cycleSec
+            val clamped = min(elapsed, totalSec)
+            val completed = elapsed >= totalSec
+            val roundIdx = min(totalRounds - 1, clamped / cycleSec)
+            val inCycle = clamped % cycleSec
+            val isWork = !completed && inCycle < 20
+            val rem = if (completed) 0 else if (isWork) 20 - inCycle else 30 - inCycle
+            return ConditioningState(
+                mode = mode,
+                completed = completed,
+                displayClock = formatClock(rem),
+                totalClock = formatClock(max(0, totalSec - clamped)),
+                currentRound = roundIdx + 1,
+                totalRounds = totalRounds,
+                currentMovement = mvs[roundIdx % mvs.size],
+                nextMovement = if (completed) "Finished" else if (isWork) "Rest (10s)" else mvs[(roundIdx + 1) % mvs.size]
+            )
+        }
+
+        val cap = timeCapSec ?: 0
+        return ConditioningState(
+            mode = mode,
+            completed = cap > 0 && elapsed >= cap,
+            displayClock = formatClock(elapsed),
+            totalClock = if (cap > 0) formatClock(cap) else "Stopwatch",
+            currentRound = null,
+            totalRounds = null,
+            currentMovement = mvs.joinToString(" · "),
+            nextMovement = if (cap > 0) "Cap ${formatClock(cap)}" else "Log time when done"
+        )
+    }
+}

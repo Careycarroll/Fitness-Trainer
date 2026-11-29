@@ -63,6 +63,7 @@ import java.util.Locale
 fun LogHomeScreen(
     vm: LogHomeViewModel,
     onOpenSession: (String) -> Unit,
+    onCreateFromTemplate: (String, String, (String) -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val inProgress by vm.inProgressSession.collectAsStateWithLifecycle()
@@ -74,6 +75,7 @@ fun LogHomeScreen(
     val templates by vm.templates.collectAsStateWithLifecycle()
 
     var showAddSheet by remember { mutableStateOf(false) }
+    var showTemplatePicker by remember { mutableStateOf(false) }
 
     val sessionsByDate = remember(monthSessions) {
         monthSessions.groupBy { it.date }
@@ -285,7 +287,10 @@ fun LogHomeScreen(
                     Text("⚡ Quick Freestyle Workout")
                 }
                 OutlinedButton(
-                    onClick = { showAddSheet = false },
+                    onClick = {
+                        showAddSheet = false
+                        showTemplatePicker = true
+                    },
                     enabled = templates.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -300,6 +305,45 @@ fun LogHomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showTemplatePicker) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showTemplatePicker = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("📋 Saved Templates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showTemplatePicker = false }) { Text("✕") }
+                    }
+                    templates.forEach { tmpl ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showTemplatePicker = false
+                                    onCreateFromTemplate(tmpl.id, selectedDate.toString(), onOpenSession)
+                                }
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(tmpl.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                Text(tmpl.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
