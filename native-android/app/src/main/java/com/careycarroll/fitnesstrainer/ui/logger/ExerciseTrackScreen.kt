@@ -168,7 +168,7 @@ fun ExerciseTrackScreen(
             }
         }
     } else {
-        val isTime = (exSets.firstOrNull()?.trackingType ?: exObj?.trackingType ?: "weight_reps") == "time"
+        val isTime = (exObj?.trackingType ?: if (exSets.firstOrNull()?.durationSec != null) "time" else "weight_reps") == "time"
         val sharedRest = exSets.firstOrNull { it.setType != "warmup" }?.restSec ?: exSets.firstOrNull()?.restSec ?: 90
         var restText by remember(key, sharedRest) { mutableStateOf(sharedRest.toString()) }
 
