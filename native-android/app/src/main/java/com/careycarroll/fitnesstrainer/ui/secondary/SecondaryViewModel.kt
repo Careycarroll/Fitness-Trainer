@@ -100,6 +100,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _themeMode = MutableStateFlow("system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    private val _uiScale = MutableStateFlow(100)
+    val uiScale: StateFlow<Int> = _uiScale.asStateFlow()
+
     private val _unit = MutableStateFlow("lb")
     val unit: StateFlow<String> = _unit.asStateFlow()
 
@@ -164,6 +167,7 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                 }.getOrDefault(emptyMap())
             }
             settingsDao.get("theme_mode")?.let { _themeMode.value = it.trim('"') }
+            settingsDao.get("ui_scale")?.toIntOrNull()?.let { _uiScale.value = it }
             settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
         }
     }
@@ -175,6 +179,11 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     fun setThemeMode(mode: String) {
         _themeMode.value = mode
         viewModelScope.launch { settingsDao.set(UserSettingEntity("theme_mode", "\"$mode\"")) }
+    }
+
+    fun setUiScale(scalePct: Int) {
+        _uiScale.value = scalePct
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("ui_scale", scalePct.toString())) }
     }
 
     fun setUnit(unit: String) {
@@ -300,5 +309,27 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setBackupStatus(msg: String) {
         _backupStatus.value = msg
+    }
+
+    fun exportSqliteDb(uri: android.net.Uri) {
+        viewModelScope.launch {
+            runCatching {
+                com.careycarroll.fitnesstrainer.data.db.SqliteBackupHelper.exportDbToUri(getApplication(), uri, db)
+                _backupStatus.value = "Exported SQLite database (.db)."
+            }.onFailure { err ->
+                _backupStatus.value = "DB export failed: ${err.message}"
+            }
+        }
+    }
+
+    fun importSqliteDb(uri: android.net.Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val res = com.careycarroll.fitnesstrainer.data.db.SqliteBackupHelper.importDbFromUri(getApplication(), uri, db)
+                _backupStatus.value = "Imported ${res.sessions} workouts, ${res.sets} sets, ${res.templates} templates, ${res.customExercises} custom exercises."
+            }.onFailure { err ->
+                _backupStatus.value = "DB restore failed: ${err.message}"
+            }
+        }
     }
 }

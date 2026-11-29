@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,14 +104,19 @@ fun FitnessTrainerApp(
 ) {
     val context = LocalContext.current
     val themeMode by secondaryVm.themeMode.collectAsStateWithLifecycle()
+    val uiScale by secondaryVm.uiScale.collectAsStateWithLifecycle()
     val useDarkTheme = when (themeMode) {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
+    val curDensity = LocalDensity.current
+    val scaledDensity = Density(curDensity.density, fontScale = curDensity.fontScale * (uiScale / 100f))
 
-    FitnessTrainerTheme(darkTheme = useDarkTheme) {
-        FitnessTrainerAppContent(homeVm, loggerVm, plannerVm, secondaryVm, context)
+    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        FitnessTrainerTheme(darkTheme = useDarkTheme) {
+            FitnessTrainerAppContent(homeVm, loggerVm, plannerVm, secondaryVm, context)
+        }
     }
 }
 
@@ -144,6 +152,16 @@ private fun FitnessTrainerAppContent(
             val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             if (raw != null) secondaryVm.importBackupJson(raw)
         }
+    }
+    val exportDbLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) secondaryVm.exportSqliteDb(uri)
+    }
+    val importDbLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) secondaryVm.importSqliteDb(uri)
     }
 
     val activeSessionId by loggerVm.sessionId.collectAsStateWithLifecycle()
@@ -347,6 +365,8 @@ private fun FitnessTrainerAppContent(
                 )
                 else -> SettingsScreen(
                     vm = secondaryVm,
+                    onExportDb = { exportDbLauncher.launch("fitness-trainer-backup.db") },
+                    onImportDb = { importDbLauncher.launch(arrayOf("*/*")) },
                     onExportBackup = { exportLauncher.launch("fitness-trainer-backup.json") },
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)

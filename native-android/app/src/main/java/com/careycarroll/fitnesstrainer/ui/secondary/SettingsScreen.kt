@@ -32,12 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun SettingsScreen(
     vm: SecondaryViewModel,
+    onExportDb: () -> Unit,
+    onImportDb: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val section by vm.settingsSection.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val uiScale by vm.uiScale.collectAsStateWithLifecycle()
     val unit by vm.unit.collectAsStateWithLifecycle()
     val templates by vm.templates.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
@@ -117,26 +120,58 @@ fun SettingsScreen(
                                 FilterChip(selected = themeMode == "dark", onClick = { vm.setThemeMode("dark") }, label = { Text("Dark") })
                                 FilterChip(selected = themeMode == "light", onClick = { vm.setThemeMode("light") }, label = { Text("Light") })
                             }
+                            Text("UI & Font Scale", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(100, 115, 130, 150).forEach { pct ->
+                                    FilterChip(
+                                        selected = uiScale == pct,
+                                        onClick = { vm.setUiScale(pct) },
+                                        label = { Text("$pct%") }
+                                    )
+                                }
+                            }
+                            Text(
+                                "Sample: Barbell Back Squat · 3 sets × 8 reps @ 225 lb",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
 
             SettingsSection.BACKUP -> {
+                item(key = "db_card") {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("SQLite Database (.db)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Import your .db backup from the web PWA to restore all past workouts, sets, PRs, custom exercises, and templates.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onImportDb) { Text("Restore .db") }
+                                OutlinedButton(onClick = onExportDb) { Text("Export .db") }
+                            }
+                        }
+                    }
+                }
                 item(key = "backup_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("App Data & JSON Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                "Export or restore templates, body metrics, and meal presets as JSON using Android's file picker.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Text("JSON Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = onExportBackup) { Text("Export JSON") }
+                                OutlinedButton(onClick = onExportBackup) { Text("Export JSON") }
                                 OutlinedButton(onClick = onImportBackup) { Text("Import JSON") }
                             }
                             if (!backupStatus.isNullOrBlank()) {

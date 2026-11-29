@@ -23,7 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -500,7 +500,7 @@ private fun SessionCard(
             }
             IconButton(onClick = onDelete) {
                 Icon(
-                    Icons.Default.DeleteOutline,
+                    Icons.Default.Delete,
                     contentDescription = "Delete workout",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
