@@ -37,6 +37,8 @@ import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 
 enum class AppDestination(val title: String, val icon: String) {
     LOG_HOME("Workout Log", "📅"),
+    PLANNER("Mesocycle Planner", "🏋️"),
+    WOD("WOD & Benchmarks", "⏱️"),
     CATALOG("Exercise Catalog", "📚"),
     SETTINGS("Settings", "⚙️")
 }

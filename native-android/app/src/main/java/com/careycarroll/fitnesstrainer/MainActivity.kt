@@ -62,6 +62,8 @@ import com.careycarroll.fitnesstrainer.ui.logger.WorkoutLoggerViewModel
 import com.careycarroll.fitnesstrainer.ui.logger.WorkoutOverviewScreen
 import com.careycarroll.fitnesstrainer.ui.nav.AppDestination
 import com.careycarroll.fitnesstrainer.ui.nav.AppDrawerContent
+import com.careycarroll.fitnesstrainer.ui.planner.PlannerScreen
+import com.careycarroll.fitnesstrainer.ui.planner.PlannerViewModel
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
 import kotlinx.coroutines.launch
@@ -89,7 +91,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FitnessTrainerApp(
     homeVm: LogHomeViewModel = viewModel(),
-    loggerVm: WorkoutLoggerViewModel = viewModel()
+    loggerVm: WorkoutLoggerViewModel = viewModel(),
+    plannerVm: PlannerViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -261,6 +264,21 @@ fun FitnessTrainerApp(
                     onCreateFromTemplate = { tmplId, date, cb ->
                         loggerVm.createSessionFromTemplate(tmplId, date, cb)
                     },
+                    onNavigatePlanner = { wod ->
+                        currentDest = if (wod) AppDestination.WOD else AppDestination.PLANNER
+                    },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                currentDest == AppDestination.PLANNER -> PlannerScreen(
+                    vm = plannerVm,
+                    showWodMode = false,
+                    onOpenSession = { id -> loggerVm.openSession(id) },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                currentDest == AppDestination.WOD -> PlannerScreen(
+                    vm = plannerVm,
+                    showWodMode = true,
+                    onOpenSession = { id -> loggerVm.openSession(id) },
                     modifier = Modifier.padding(innerPadding)
                 )
                 currentDest == AppDestination.CATALOG -> CatalogScreen(

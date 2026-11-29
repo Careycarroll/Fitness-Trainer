@@ -64,6 +64,7 @@ fun LogHomeScreen(
     vm: LogHomeViewModel,
     onOpenSession: (String) -> Unit,
     onCreateFromTemplate: (String, String, (String) -> Unit) -> Unit,
+    onNavigatePlanner: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val inProgress by vm.inProgressSession.collectAsStateWithLifecycle()
@@ -299,11 +300,24 @@ fun LogHomeScreen(
                         else "📋 From Saved Template (${templates.size})"
                     )
                 }
-                Text(
-                    text = "WOD, CrossFit Benchmarks, and Mesocycle Planner arrive in Phases 2–3.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                OutlinedButton(
+                    onClick = {
+                        showAddSheet = false
+                        onNavigatePlanner(true)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("⏱️ WOD & CrossFit Benchmarks")
+                }
+                OutlinedButton(
+                    onClick = {
+                        showAddSheet = false
+                        onNavigatePlanner(false)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("🏋️ Mesocycle Planner")
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
