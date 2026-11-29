@@ -62,8 +62,13 @@ import com.careycarroll.fitnesstrainer.ui.logger.WorkoutLoggerViewModel
 import com.careycarroll.fitnesstrainer.ui.logger.WorkoutOverviewScreen
 import com.careycarroll.fitnesstrainer.ui.nav.AppDestination
 import com.careycarroll.fitnesstrainer.ui.nav.AppDrawerContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerScreen
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerViewModel
+import com.careycarroll.fitnesstrainer.ui.secondary.MealsScreen
+import com.careycarroll.fitnesstrainer.ui.secondary.SecondaryViewModel
+import com.careycarroll.fitnesstrainer.ui.secondary.SettingsScreen
+import com.careycarroll.fitnesstrainer.ui.secondary.TrendsScreen
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
 import kotlinx.coroutines.launch
@@ -87,17 +92,59 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FitnessTrainerApp(
     homeVm: LogHomeViewModel = viewModel(),
     loggerVm: WorkoutLoggerViewModel = viewModel(),
-    plannerVm: PlannerViewModel = viewModel()
+    plannerVm: PlannerViewModel = viewModel(),
+    secondaryVm: SecondaryViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val themeMode by secondaryVm.themeMode.collectAsStateWithLifecycle()
+    val useDarkTheme = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+
+    FitnessTrainerTheme(darkTheme = useDarkTheme) {
+        FitnessTrainerAppContent(homeVm, loggerVm, plannerVm, secondaryVm, context)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FitnessTrainerAppContent(
+    homeVm: LogHomeViewModel,
+    loggerVm: WorkoutLoggerViewModel,
+    plannerVm: PlannerViewModel,
+    secondaryVm: SecondaryViewModel,
+    context: android.content.Context
+) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var currentDest by remember { mutableStateOf(AppDestination.LOG_HOME) }
+    val settingsSection by secondaryVm.settingsSection.collectAsStateWithLifecycle()
+
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val payload = secondaryVm.buildBackupJson()
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
+                secondaryVm.setBackupStatus("Backup exported.")
+            }
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            if (raw != null) secondaryVm.importBackupJson(raw)
+        }
+    }
 
     val activeSessionId by loggerVm.sessionId.collectAsStateWithLifecycle()
     val session by loggerVm.session.collectAsStateWithLifecycle()
@@ -139,6 +186,7 @@ fun FitnessTrainerApp(
                 current = currentDest,
                 inWorkout = activeSessionId != null,
                 inExercise = activeExercise != null,
+                settingsSection = settingsSection,
                 blocks = blocks,
                 sets = sets,
                 exerciseMap = exerciseMap,
@@ -146,6 +194,10 @@ fun FitnessTrainerApp(
                 onSelectDestination = { dest ->
                     loggerVm.closeSession()
                     currentDest = dest
+                    scope.launch { drawerState.close() }
+                },
+                onSelectSettingsSection = { sec ->
+                    secondaryVm.setSettingsSection(sec)
                     scope.launch { drawerState.close() }
                 },
                 onSelectExercise = { bId, eId ->
@@ -281,24 +333,24 @@ fun FitnessTrainerApp(
                     onOpenSession = { id -> loggerVm.openSession(id) },
                     modifier = Modifier.padding(innerPadding)
                 )
+                currentDest == AppDestination.TRENDS -> TrendsScreen(
+                    vm = secondaryVm,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                currentDest == AppDestination.MEALS -> MealsScreen(
+                    vm = secondaryVm,
+                    modifier = Modifier.padding(innerPadding)
+                )
                 currentDest == AppDestination.CATALOG -> CatalogScreen(
                     vm = homeVm,
                     modifier = Modifier.padding(innerPadding)
                 )
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Gym, Equipment & Defaults · Appearance & UI · App Data & Backup arrive in Phase 4 (#126).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                else -> SettingsScreen(
+                    vm = secondaryVm,
+                    onExportBackup = { exportLauncher.launch("fitness-trainer-backup.json") },
+                    onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
+                    modifier = Modifier.padding(innerPadding)
+                )
             }
         }
     }

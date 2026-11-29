@@ -31,6 +31,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun templateDao(): TemplateDao
     abstract fun profileDao(): ProfileDao
     abstract fun settingsDao(): SettingsDao
+    abstract fun trendsDao(): TrendsDao
+    abstract fun mealDao(): MealDao
 
     companion object {
         @Volatile

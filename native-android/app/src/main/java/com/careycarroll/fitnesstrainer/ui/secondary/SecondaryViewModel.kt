@@ -1,0 +1,304 @@
+package com.careycarroll.fitnesstrainer.ui.secondary
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.careycarroll.fitnesstrainer.data.db.AppDatabase
+import com.careycarroll.fitnesstrainer.data.db.BodyMetricEntity
+import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
+import com.careycarroll.fitnesstrainer.data.db.MealLogEntity
+import com.careycarroll.fitnesstrainer.data.db.MealPresetEntity
+import com.careycarroll.fitnesstrainer.data.db.UserSettingEntity
+import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+@Serializable
+data class MuscleLandmark(val mv: Int = 4, val mev: Int = 6, val mav: Int = 14, val mrv: Int = 20)
+
+@Serializable
+data class LandmarksFile(val muscles: Map<String, MuscleLandmark> = emptyMap())
+
+data class MuscleVolumeRow(
+    val muscle: String,
+    val sets: Int,
+    val landmark: MuscleLandmark
+)
+
+data class TopLiftRow(
+    val exerciseId: String,
+    val exerciseName: String,
+    val bestEst1RmKg: Double,
+    val bestWeightKg: Double
+)
+
+enum class SettingsSection(val key: String, val label: String) {
+    GYM("gym", "🏋️ Gym, Equipment, & Defaults"),
+    APPEARANCE("appearance", "🎨 Appearance & UI"),
+    BACKUP("backup", "💾 App Data & Backup")
+}
+
+@Serializable
+data class AppBackupPayload(
+    val version: Int = 1,
+    val exportedAt: String,
+    val templates: List<BackupTemplate> = emptyList(),
+    val bodyMetrics: List<BackupBodyMetric> = emptyList(),
+    val mealLogs: List<BackupMealLog> = emptyList(),
+    val mealPresets: List<BackupMealPreset> = emptyList()
+)
+
+@Serializable
+data class BackupTemplate(val id: String, val name: String, val category: String, val templateJson: String, val createdAt: String, val updatedAt: String)
+
+@Serializable
+data class BackupBodyMetric(val id: String, val date: String, val weightKg: Double?, val bodyFatPct: Double?, val notes: String?, val createdAt: String)
+
+@Serializable
+data class BackupMealLog(val id: String, val date: String, val mealSlot: String, val name: String, val calories: Int?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val createdAt: String)
+
+@Serializable
+data class BackupMealPreset(val id: String, val name: String, val mealSlot: String, val calories: Int?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val createdAt: String)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SecondaryViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = AppDatabase.getInstance(application)
+    private val trendsDao = db.trendsDao()
+    private val mealDao = db.mealDao()
+    private val exerciseDao = db.exerciseDao()
+    private val templateDao = db.templateDao()
+    private val settingsDao = db.settingsDao()
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+
+    private val _landmarks = MutableStateFlow<Map<String, MuscleLandmark>>(emptyMap())
+
+    private val _mealDate = MutableStateFlow(LocalDate.now())
+    val mealDate: StateFlow<LocalDate> = _mealDate.asStateFlow()
+
+    private val _settingsSection = MutableStateFlow(SettingsSection.GYM)
+    val settingsSection: StateFlow<SettingsSection> = _settingsSection.asStateFlow()
+
+    private val _themeMode = MutableStateFlow("system")
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    private val _unit = MutableStateFlow("lb")
+    val unit: StateFlow<String> = _unit.asStateFlow()
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
+    val bodyMetrics: StateFlow<List<BodyMetricEntity>> = trendsDao.observeBodyMetrics()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mealsForDate: StateFlow<List<MealLogEntity>> = _mealDate.flatMapLatest { d ->
+        mealDao.observeByDate(d.toString())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mealPresets: StateFlow<List<MealPresetEntity>> = mealDao.observePresets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val templates: StateFlow<List<WorkoutTemplateEntity>> = templateDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val completedSets = trendsDao.observeCompletedSets()
+    private val allExercises = exerciseDao.observeAll()
+
+    val weeklyVolume: StateFlow<List<MuscleVolumeRow>> = combine(completedSets, allExercises, _landmarks) { sets, exs, lms ->
+        val cutoff = LocalDate.now().minusDays(7).toString()
+        val exMap = exs.associateBy { it.id }
+        val counts = mutableMapOf<String, Int>()
+        for (st in sets) {
+            if (st.date < cutoff) continue
+            val ex = exMap[st.exerciseId] ?: continue
+            val prim = runCatching { json.parseToJsonElement(ex.primaryMuscles).jsonArray.map { it.jsonPrimitive.content } }
+                .getOrDefault(emptyList())
+            for (m in prim) counts[m] = (counts[m] ?: 0) + 1
+        }
+        lms.entries.map { (m, lm) -> MuscleVolumeRow(m, counts[m] ?: 0, lm) }
+            .sortedByDescending { it.sets }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val topLifts: StateFlow<List<TopLiftRow>> = combine(completedSets, allExercises) { sets, exs ->
+        val exMap = exs.associateBy { it.id }
+        val bestByEx = mutableMapOf<String, Pair<Double, Double>>()
+        for (st in sets) {
+            val w = st.weightKg ?: 0.0
+            val r = st.reps ?: 0
+            if (w <= 0.0) continue
+            val e1rm = WorkoutLogic.estimate1RmKg(w, r)
+            val prev = bestByEx[st.exerciseId] ?: (0.0 to 0.0)
+            bestByEx[st.exerciseId] = maxOf(prev.first, e1rm) to maxOf(prev.second, w)
+        }
+        bestByEx.entries.map { (exId, pair) ->
+            TopLiftRow(exId, exMap[exId]?.name ?: exId, pair.first, pair.second)
+        }.sortedByDescending { it.bestEst1RmKg }.take(15)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            _landmarks.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = getApplication<Application>().assets.open("data/landmarks.json").bufferedReader().use { it.readText() }
+                    val obj = json.parseToJsonElement(raw).jsonObject
+                    val target = obj["muscles"]?.jsonObject ?: obj
+                    target.mapValues { (_, v) -> json.decodeFromString<MuscleLandmark>(v.toString()) }
+                }.getOrDefault(emptyMap())
+            }
+            settingsDao.get("theme_mode")?.let { _themeMode.value = it.trim('"') }
+            settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
+        }
+    }
+
+    fun setSettingsSection(section: SettingsSection) {
+        _settingsSection.value = section
+    }
+
+    fun setThemeMode(mode: String) {
+        _themeMode.value = mode
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("theme_mode", "\"$mode\"")) }
+    }
+
+    fun setUnit(unit: String) {
+        _unit.value = unit
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("display_unit", "\"$unit\"")) }
+    }
+
+    fun logBodyWeight(displayWeight: Double) {
+        val kg = WorkoutLogic.displayToKg(displayWeight, _unit.value) ?: return
+        viewModelScope.launch {
+            trendsDao.upsertBodyMetric(
+                BodyMetricEntity(
+                    id = "bm_${UUID.randomUUID()}",
+                    date = LocalDate.now().toString(),
+                    weightKg = kg,
+                    createdAt = Instant.now().toString()
+                )
+            )
+        }
+    }
+
+    fun shiftMealDate(days: Long) {
+        _mealDate.value = _mealDate.value.plusDays(days)
+    }
+
+    fun addMeal(name: String, slot: String, calories: Int?, protein: Double?, carbs: Double?, fat: Double?, savePreset: Boolean) {
+        val cleanName = name.trim().ifEmpty { return }
+        val now = Instant.now().toString()
+        val dateStr = _mealDate.value.toString()
+        viewModelScope.launch {
+            mealDao.upsertMeal(
+                MealLogEntity(
+                    id = "meal_${UUID.randomUUID()}",
+                    date = dateStr,
+                    mealSlot = slot,
+                    name = cleanName,
+                    calories = calories,
+                    proteinG = protein,
+                    carbsG = carbs,
+                    fatG = fat,
+                    createdAt = now
+                )
+            )
+            if (savePreset) {
+                mealDao.upsertPreset(
+                    MealPresetEntity(
+                        id = "mp_${UUID.randomUUID()}",
+                        name = cleanName,
+                        mealSlot = slot,
+                        calories = calories,
+                        proteinG = protein,
+                        carbsG = carbs,
+                        fatG = fat,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    fun logPreset(preset: MealPresetEntity) {
+        viewModelScope.launch {
+            mealDao.upsertMeal(
+                MealLogEntity(
+                    id = "meal_${UUID.randomUUID()}",
+                    date = _mealDate.value.toString(),
+                    mealSlot = preset.mealSlot,
+                    name = preset.name,
+                    calories = preset.calories,
+                    proteinG = preset.proteinG,
+                    carbsG = preset.carbsG,
+                    fatG = preset.fatG,
+                    createdAt = Instant.now().toString()
+                )
+            )
+        }
+    }
+
+    fun deleteMeal(id: String) {
+        viewModelScope.launch { mealDao.deleteMeal(id) }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                db.openHelper.writableDatabase.execSQL("DELETE FROM workout_templates WHERE id = ?", arrayOf(id))
+            }
+        }
+    }
+
+    suspend fun buildBackupJson(): String = withContext(Dispatchers.IO) {
+        val tmpls = templates.value.map { BackupTemplate(it.id, it.name, it.category, it.templateJson, it.createdAt, it.updatedAt) }
+        val bms = bodyMetrics.value.map { BackupBodyMetric(it.id, it.date, it.weightKg, it.bodyFatPct, it.notes, it.createdAt) }
+        val presets = mealPresets.value.map { BackupMealPreset(it.id, it.name, it.mealSlot, it.calories, it.proteinG, it.carbsG, it.fatG, it.createdAt) }
+        val payload = AppBackupPayload(
+            exportedAt = Instant.now().toString(),
+            templates = tmpls,
+            bodyMetrics = bms,
+            mealPresets = presets
+        )
+        json.encodeToString(payload)
+    }
+
+    fun importBackupJson(raw: String) {
+        viewModelScope.launch {
+            runCatching {
+                val payload = json.decodeFromString<AppBackupPayload>(raw)
+                payload.templates.forEach {
+                    templateDao.upsert(WorkoutTemplateEntity(it.id, it.name, it.category, "user", it.templateJson, null, it.createdAt, it.updatedAt))
+                }
+                payload.bodyMetrics.forEach {
+                    trendsDao.upsertBodyMetric(BodyMetricEntity(it.id, it.date, it.weightKg, it.bodyFatPct, it.notes, it.createdAt))
+                }
+                payload.mealPresets.forEach {
+                    mealDao.upsertPreset(MealPresetEntity(it.id, it.name, it.mealSlot, it.calories, it.proteinG, it.carbsG, it.fatG, null, it.createdAt))
+                }
+                _backupStatus.value = "Imported ${payload.templates.size} templates, ${payload.bodyMetrics.size} body metrics, ${payload.mealPresets.size} meal presets."
+            }.onFailure { err ->
+                _backupStatus.value = "Import failed: ${err.message}"
+            }
+        }
+    }
+
+    fun setBackupStatus(msg: String) {
+        _backupStatus.value = msg
+    }
+}

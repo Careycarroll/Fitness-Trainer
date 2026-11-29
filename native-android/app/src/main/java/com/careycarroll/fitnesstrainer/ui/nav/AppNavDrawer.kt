@@ -33,12 +33,15 @@ import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.ui.logger.ActiveExerciseKey
+import com.careycarroll.fitnesstrainer.ui.secondary.SettingsSection
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 
 enum class AppDestination(val title: String, val icon: String) {
     LOG_HOME("Workout Log", "📅"),
     PLANNER("Mesocycle Planner", "🏋️"),
     WOD("WOD & Benchmarks", "⏱️"),
+    TRENDS("Trends & Analytics", "📈"),
+    MEALS("Meal Tracker", "🥗"),
     CATALOG("Exercise Catalog", "📚"),
     SETTINGS("Settings", "⚙️")
 }
@@ -48,11 +51,13 @@ fun AppDrawerContent(
     current: AppDestination,
     inWorkout: Boolean,
     inExercise: Boolean,
+    settingsSection: SettingsSection,
     blocks: List<WorkoutBlockEntity>,
     sets: List<LoggedSetEntity>,
     exerciseMap: Map<String, ExerciseEntity>,
     activeExercise: ActiveExerciseKey?,
     onSelectDestination: (AppDestination) -> Unit,
+    onSelectSettingsSection: (SettingsSection) -> Unit,
     onSelectExercise: (String, String) -> Unit,
     onBackToWorkout: () -> Unit,
     onGoHome: () -> Unit
@@ -70,13 +75,29 @@ fun AppDrawerContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = if (inWorkout) "Workout Exercises" else "Menu",
+                text = if (inWorkout) "Workout Exercises" else if (current == AppDestination.SETTINGS) "Settings" else "Menu",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-            if (inWorkout) {
+            if (!inWorkout && current == AppDestination.SETTINGS) {
+                SettingsSection.entries.forEach { sec ->
+                    NavigationDrawerItem(
+                        label = { Text(sec.label) },
+                        selected = settingsSection == sec,
+                        onClick = { onSelectSettingsSection(sec) }
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                NavigationDrawerItem(
+                    label = { Text("🏠  Calendar / Home") },
+                    selected = false,
+                    onClick = onGoHome,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (inWorkout) {
                 var ssIdx = 0
                 LazyColumn(
                     modifier = Modifier.weight(1f),
