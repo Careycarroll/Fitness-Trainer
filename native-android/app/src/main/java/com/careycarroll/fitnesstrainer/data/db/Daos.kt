@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -62,7 +63,7 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
     fun observeInProgressSession(): Flow<WorkoutSessionEntity?>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")

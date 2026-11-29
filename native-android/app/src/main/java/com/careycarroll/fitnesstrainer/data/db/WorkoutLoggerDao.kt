@@ -1,9 +1,8 @@
 package com.careycarroll.fitnesstrainer.data.db
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class PriorSetRow(
@@ -40,22 +39,22 @@ interface WorkoutLoggerDao {
     @Query("SELECT * FROM logged_sets WHERE id = :setId LIMIT 1")
     suspend fun getSet(setId: String): LoggedSetEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertBlock(block: WorkoutBlockEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertBlocks(blocks: List<WorkoutBlockEntity>)
 
     @Query("DELETE FROM workout_blocks WHERE id = :blockId")
     suspend fun deleteBlock(blockId: String)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSet(set: LoggedSetEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertSets(sets: List<LoggedSetEntity>)
 
     @Query("DELETE FROM logged_sets WHERE id = :setId")
