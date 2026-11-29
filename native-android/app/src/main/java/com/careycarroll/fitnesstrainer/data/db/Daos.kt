@@ -83,8 +83,17 @@ interface ProfileDao {
     @Query("SELECT COUNT(*) FROM equipment_profiles")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM equipment_profiles ORDER BY is_active DESC, name ASC")
+    fun observeAll(): Flow<List<EquipmentProfileEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(profile: EquipmentProfileEntity)
+
+    @Query("UPDATE equipment_profiles SET is_active = CASE WHEN id = :id THEN 1 ELSE 0 END")
+    suspend fun setActive(id: String)
+
+    @Query("DELETE FROM equipment_profiles WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao

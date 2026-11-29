@@ -79,6 +79,19 @@ data class BackupMealLog(val id: String, val date: String, val mealSlot: String,
 @Serializable
 data class BackupMealPreset(val id: String, val name: String, val mealSlot: String, val calories: Int?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val createdAt: String)
 
+@Serializable
+data class KnownMaxEntry(val exerciseId: String, val exerciseName: String, val e1rmLb: Double, val effectiveDate: String)
+
+@Serializable
+data class TrainingDefaultsState(
+    val plateIncrement: Double = 5.0,
+    val standardBarWeight: Double = 45.0,
+    val ezBarWeight: Double = 25.0,
+    val safetyBarWeight: Double = 65.0,
+    val wodPrepSec: Int = 5,
+    val avoidJoints: Set<String> = emptySet()
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SecondaryViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
@@ -86,10 +99,27 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val mealDao = db.mealDao()
     private val exerciseDao = db.exerciseDao()
     private val templateDao = db.templateDao()
+    private val profileDao = db.profileDao()
     private val settingsDao = db.settingsDao()
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     private val _landmarks = MutableStateFlow<Map<String, MuscleLandmark>>(emptyMap())
+    private val _landmarkOverrides = MutableStateFlow<Map<String, MuscleLandmark>>(emptyMap())
+    val landmarks: StateFlow<Map<String, MuscleLandmark>> = combine(_landmarks, _landmarkOverrides) { base, ov ->
+        base + ov
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val _knownMaxes = MutableStateFlow<List<KnownMaxEntry>>(emptyList())
+    val knownMaxes: StateFlow<List<KnownMaxEntry>> = _knownMaxes.asStateFlow()
+
+    private val _trainingDefaults = MutableStateFlow(TrainingDefaultsState())
+    val trainingDefaults: StateFlow<TrainingDefaultsState> = _trainingDefaults.asStateFlow()
+
+    private val _equipmentTokens = MutableStateFlow<List<String>>(emptyList())
+    val equipmentTokens: StateFlow<List<String>> = _equipmentTokens.asStateFlow()
+
+    val equipmentProfiles = profileDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _mealDate = MutableStateFlow(LocalDate.now())
     val mealDate: StateFlow<LocalDate> = _mealDate.asStateFlow()
@@ -123,9 +153,10 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val completedSets = trendsDao.observeCompletedSets()
-    private val allExercises = exerciseDao.observeAll()
+    val exercisesList: StateFlow<List<ExerciseEntity>> = exerciseDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val weeklyVolume: StateFlow<List<MuscleVolumeRow>> = combine(completedSets, allExercises, _landmarks) { sets, exs, lms ->
+    val weeklyVolume: StateFlow<List<MuscleVolumeRow>> = combine(completedSets, exercisesList, landmarks) { sets, exs, lms ->
         val cutoff = LocalDate.now().minusDays(7).toString()
         val exMap = exs.associateBy { it.id }
         val counts = mutableMapOf<String, Int>()
@@ -140,7 +171,7 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             .sortedByDescending { it.sets }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val topLifts: StateFlow<List<TopLiftRow>> = combine(completedSets, allExercises) { sets, exs ->
+    val topLifts: StateFlow<List<TopLiftRow>> = combine(completedSets, exercisesList) { sets, exs ->
         val exMap = exs.associateBy { it.id }
         val bestByEx = mutableMapOf<String, Pair<Double, Double>>()
         for (st in sets) {
@@ -166,10 +197,85 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                     target.mapValues { (_, v) -> json.decodeFromString<MuscleLandmark>(v.toString()) }
                 }.getOrDefault(emptyMap())
             }
+            _equipmentTokens.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = getApplication<Application>().assets.open("data/equipment.json").bufferedReader().use { it.readText() }
+                    val arr = json.parseToJsonElement(raw).jsonObject["profiles"]?.jsonArray
+                    arr?.flatMap { p -> p.jsonObject["available"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList() }
+                        ?.distinct()?.sorted() ?: emptyList()
+                }.getOrDefault(emptyList())
+            }
             settingsDao.get("theme_mode")?.let { _themeMode.value = it.trim('"') }
             settingsDao.get("ui_scale")?.toIntOrNull()?.let { _uiScale.value = it }
             settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
+            settingsDao.get("volume_landmarks")?.let { raw ->
+                runCatching { _landmarkOverrides.value = json.decodeFromString(raw) }
+            }
+            settingsDao.get("exercise_maxes")?.let { raw ->
+                runCatching { _knownMaxes.value = json.decodeFromString(raw) }
+            }
+            settingsDao.get("training_defaults")?.let { raw ->
+                runCatching { _trainingDefaults.value = json.decodeFromString(raw) }
+            }
         }
+    }
+
+    fun selectActiveProfile(id: String) {
+        viewModelScope.launch { profileDao.setActive(id) }
+    }
+
+    fun saveProfileTokens(profileId: String, name: String, tokens: Set<String>) {
+        viewModelScope.launch {
+            profileDao.upsert(
+                com.careycarroll.fitnesstrainer.data.db.EquipmentProfileEntity(
+                    id = profileId,
+                    name = name.trim().ifEmpty { "Custom Gym" },
+                    tokensJson = json.encodeToString(tokens.sorted()),
+                    isCustom = 1,
+                    isActive = 1,
+                    updatedAt = Instant.now().toString()
+                )
+            )
+            profileDao.setActive(profileId)
+        }
+    }
+
+    fun createProfile(name: String) {
+        val id = "prof_${UUID.randomUUID()}"
+        saveProfileTokens(id, name, setOf("barbell", "rack", "bench", "dumbbell", "bodyweight"))
+    }
+
+    fun saveKnownMax(exercise: ExerciseEntity, valueLb: Double) {
+        if (valueLb <= 0.0) return
+        val next = (_knownMaxes.value.filterNot { it.exerciseId == exercise.id } +
+            KnownMaxEntry(exercise.id, exercise.name, valueLb, LocalDate.now().toString()))
+            .sortedBy { it.exerciseName }
+        _knownMaxes.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("exercise_maxes", json.encodeToString(next))) }
+    }
+
+    fun deleteKnownMax(exerciseId: String) {
+        val next = _knownMaxes.value.filterNot { it.exerciseId == exerciseId }
+        _knownMaxes.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("exercise_maxes", json.encodeToString(next))) }
+    }
+
+    fun saveLandmark(muscle: String, lm: MuscleLandmark) {
+        val next = _landmarkOverrides.value + (muscle to lm)
+        _landmarkOverrides.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("volume_landmarks", json.encodeToString(next))) }
+    }
+
+    fun resetLandmark(muscle: String) {
+        val next = _landmarkOverrides.value - muscle
+        _landmarkOverrides.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("volume_landmarks", json.encodeToString(next))) }
+    }
+
+    fun updateTrainingDefaults(transform: (TrainingDefaultsState) -> TrainingDefaultsState) {
+        val next = transform(_trainingDefaults.value)
+        _trainingDefaults.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("training_defaults", json.encodeToString(next))) }
     }
 
     fun setSettingsSection(section: SettingsSection) {
