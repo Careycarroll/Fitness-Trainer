@@ -307,7 +307,7 @@ fun LogHomeScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("⏱️ WOD & CrossFit Benchmarks")
+                    Text("⏱️ Daily HIIT & WODs")
                 }
                 OutlinedButton(
                     onClick = {
@@ -316,7 +316,7 @@ fun LogHomeScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("🏋️ Mesocycle Planner")
+                    Text("🏋️ Program Builder")
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
