@@ -162,8 +162,11 @@ data class EngineDefs(
 data class PlanRequest(
     val styleId: String = "hypertrophy",
     val equipmentProfileId: String = "commercial-gym",
+    val splitId: String? = null,
     val daysPerWeek: Int = 4,
     val blockWeeks: Int = 4,
+    val skillLevel: Int = 2,
+    val availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"),
     val seed: Long = 1337L
 )
 
@@ -217,13 +220,15 @@ object PlannerEngine {
         val profile = defs.equipmentProfiles.find { it.id == request.equipmentProfileId } ?: defs.equipmentProfiles.first()
         val availableEquip = profile.available.toSet()
 
-        val split = defs.splits
-            .filter { it.daysPerWeek <= request.daysPerWeek }
-            .maxByOrNull { it.daysPerWeek }
+        val split = request.splitId?.let { id -> defs.splits.find { it.id == id } }
+            ?: defs.splits
+                .filter { it.daysPerWeek <= request.daysPerWeek }
+                .maxByOrNull { it.daysPerWeek }
             ?: defs.splits.first()
 
         val domainCatalog = defs.exercises.filter { ex ->
             ex.selectable &&
+                ex.skill <= request.skillLevel &&
                 ex.equipment.all { it in availableEquip } &&
                 when (style.domain) {
                     "load" -> ex.scoring == "load" || ex.scoring == "both"
@@ -232,15 +237,18 @@ object PlannerEngine {
                 }
         }
 
+        val dayNames = request.availableDays.ifEmpty { listOf("mon", "tue", "thu", "fri") }
         val weeks = (0 until request.blockWeeks.coerceIn(1, 12)).map { wIdx ->
             val isDeload = request.blockWeeks >= 4 && wIdx == request.blockWeeks - 1
             val usedInWeek = mutableSetOf<String>()
             val sessions = split.days.mapIndexed { dIdx, day ->
                 val rng = SeededRng(request.seed + wIdx * 31L + dIdx * 7L)
+                val weekday = dayNames[dIdx % dayNames.size].replaceFirstChar { it.uppercase() }
+                val labeledDay = day.copy(label = "$weekday · ${day.label}")
                 if (style.domain == "time") {
-                    buildTimeSession(day, style, domainCatalog, usedInWeek, rng)
+                    buildTimeSession(labeledDay, style, domainCatalog, usedInWeek, rng)
                 } else {
-                    buildLoadSession(day, style, domainCatalog, usedInWeek, wIdx, isDeload, rng)
+                    buildLoadSession(labeledDay, style, domainCatalog, usedInWeek, wIdx, isDeload, rng)
                 }
             }
             GeneratedWeek(week = wIdx + 1, isDeload = isDeload, sessions = sessions)

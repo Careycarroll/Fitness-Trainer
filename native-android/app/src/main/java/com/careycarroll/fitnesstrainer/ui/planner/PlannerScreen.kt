@@ -52,6 +52,7 @@ fun PlannerScreen(
 
     var styleMenuOpen by remember { mutableStateOf(false) }
     var profileMenuOpen by remember { mutableStateOf(false) }
+    var splitMenuOpen by remember { mutableStateOf(false) }
     var wodBenchmarkMenuOpen by remember { mutableStateOf(false) }
     var wodEquipMenuOpen by remember { mutableStateOf(false) }
 
@@ -236,7 +237,7 @@ fun PlannerScreen(
                             DropdownMenu(expanded = styleMenuOpen, onDismissRequest = { styleMenuOpen = false }) {
                                 loadedDefs.styles.forEach { st ->
                                     DropdownMenuItem(
-                                        text = { Text(st.name) },
+                                        text = { Text("${st.name} (${st.domain})") },
                                         onClick = {
                                             styleMenuOpen = false
                                             vm.updateRequest { it.copy(styleId = st.id) }
@@ -263,18 +264,92 @@ fun PlannerScreen(
                         }
                     }
 
+                    val curSplitLabel = request.splitId?.let { id -> loadedDefs.splits.find { it.id == id }?.name }
+                        ?: "Auto (${program?.splitName ?: "${request.daysPerWeek}d"})"
+                    Box {
+                        OutlinedButton(onClick = { splitMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Split: $curSplitLabel", maxLines = 1)
+                        }
+                        DropdownMenu(expanded = splitMenuOpen, onDismissRequest = { splitMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Auto (match sessions/week)") },
+                                onClick = {
+                                    splitMenuOpen = false
+                                    vm.updateRequest { it.copy(splitId = null) }
+                                }
+                            )
+                            loadedDefs.splits.forEach { sp ->
+                                DropdownMenuItem(
+                                    text = { Text("${sp.name} (${sp.daysPerWeek}d)") },
+                                    onClick = {
+                                        splitMenuOpen = false
+                                        vm.updateRequest { it.copy(splitId = sp.id, daysPerWeek = sp.daysPerWeek) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Text("Days I can train", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").forEach { d ->
+                            val active = d in request.availableDays
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    vm.updateRequest { r ->
+                                        val next = if (active && r.availableDays.size > 1) r.availableDays - d else if (!active) r.availableDays + d else r.availableDays
+                                        r.copy(availableDays = next)
+                                    }
+                                },
+                                label = { Text(d.replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
+
+                    Text("Sessions / week", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (1..7).forEach { d ->
+                            FilterChip(
+                                selected = request.daysPerWeek == d,
+                                onClick = { vm.updateRequest { it.copy(daysPerWeek = d, splitId = null) } },
+                                label = { Text("$d") }
+                            )
+                        }
+                    }
+
+                    Text("Block length (weeks)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
+                            FilterChip(
+                                selected = request.blockWeeks == w,
+                                onClick = { vm.updateRequest { it.copy(blockWeeks = w) } },
+                                label = { Text("${w}w") }
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Days:", style = MaterialTheme.typography.bodySmall)
-                            listOf(2, 3, 4, 5, 6).forEach { d ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Exp:", style = MaterialTheme.typography.bodySmall)
+                            (1..5).forEach { lvl ->
                                 FilterChip(
-                                    selected = request.daysPerWeek == d,
-                                    onClick = { vm.updateRequest { it.copy(daysPerWeek = d) } },
-                                    label = { Text("$d") }
+                                    selected = request.skillLevel == lvl,
+                                    onClick = { vm.updateRequest { it.copy(skillLevel = lvl) } },
+                                    label = { Text("$lvl") }
                                 )
                             }
                         }
