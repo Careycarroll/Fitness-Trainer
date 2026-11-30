@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.timer.RestTimerService
+import com.careycarroll.fitnesstrainer.ui.catalog.CatalogScreen
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeScreen
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeViewModel
 import com.careycarroll.fitnesstrainer.ui.logger.ExerciseSubTab
@@ -360,7 +361,8 @@ private fun FitnessTrainerAppContent(
                     modifier = Modifier.padding(innerPadding)
                 )
                 currentDest == AppDestination.CATALOG -> CatalogScreen(
-                    vm = homeVm,
+                    homeVm = homeVm,
+                    secondaryVm = secondaryVm,
                     modifier = Modifier.padding(innerPadding)
                 )
                 else -> SettingsScreen(
@@ -371,49 +373,6 @@ private fun FitnessTrainerAppContent(
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CatalogScreen(vm: LogHomeViewModel, modifier: Modifier = Modifier) {
-    val exercises by vm.exercises.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(exercises, query) {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) exercises else exercises.filter { it.name.lowercase().contains(q) }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search ${exercises.size} exercises…") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(filtered.take(100), key = { it.id }) { ex ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(ex.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${ex.trackingType} · ${ex.pattern ?: "general"} · Rest ${ex.defaultRestSec}s",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
     }
