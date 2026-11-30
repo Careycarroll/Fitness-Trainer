@@ -15,12 +15,14 @@ import com.careycarroll.fitnesstrainer.engine.GeneratedSession
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.StyleDef
+import com.careycarroll.fitnesstrainer.ui.secondary.PlannerDefaultsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.UUID
 
@@ -66,6 +68,19 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 EngineDefs.loadFromAssets(getApplication())
+            }
+            val savedDefaults = db.settingsDao().get("planner_defaults")?.let { raw ->
+                runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()
+            }
+            if (savedDefaults != null) {
+                _request.value = _request.value.copy(
+                    styleId = savedDefaults.styleId,
+                    splitId = savedDefaults.splitId,
+                    daysPerWeek = savedDefaults.daysPerWeek,
+                    blockWeeks = savedDefaults.blockWeeks,
+                    skillLevel = savedDefaults.skillLevel
+                )
+                _wodRequest.value = _wodRequest.value.copy(skillLevel = savedDefaults.skillLevel)
             }
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)

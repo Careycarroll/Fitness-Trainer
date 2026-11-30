@@ -63,6 +63,9 @@ fun SettingsScreen(
     val knownMaxes by vm.knownMaxes.collectAsStateWithLifecycle()
     val landmarks by vm.landmarks.collectAsStateWithLifecycle()
     val defaults by vm.trainingDefaults.collectAsStateWithLifecycle()
+    val plannerDefaults by vm.plannerDefaults.collectAsStateWithLifecycle()
+    val availableStyles by vm.availableStyles.collectAsStateWithLifecycle()
+    val availableSplits by vm.availableSplits.collectAsStateWithLifecycle()
     val exercises by vm.exercisesList.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
 
@@ -73,6 +76,8 @@ fun SettingsScreen(
     var maxValueText by remember { mutableStateOf("") }
     var selectedMuscle by remember { mutableStateOf("chest") }
     var muscleMenuOpen by remember { mutableStateOf(false) }
+    var pStyleMenuOpen by remember { mutableStateOf(false) }
+    var pSplitMenuOpen by remember { mutableStateOf(false) }
 
     val activeProfile = profiles.firstOrNull { it.isActive == 1 } ?: profiles.firstOrNull()
     val activeTokens = remember(activeProfile?.tokensJson) {
@@ -238,6 +243,67 @@ fun SettingsScreen(
                                         },
                                         label = { Text(j.replace('_', ' ')) }
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "planner_defaults_card") {
+                    val curStyleName = availableStyles.find { it.first == plannerDefaults.styleId }?.second ?: plannerDefaults.styleId
+                    val curSplitName = plannerDefaults.splitId?.let { id -> availableSplits.find { it.first == id }?.second } ?: "Auto (match sessions/week)"
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Planner Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Box {
+                                OutlinedButton(onClick = { pStyleMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Default Style: $curStyleName", maxLines = 1)
+                                }
+                                DropdownMenu(expanded = pStyleMenuOpen, onDismissRequest = { pStyleMenuOpen = false }) {
+                                    availableStyles.forEach { (id, name) ->
+                                        DropdownMenuItem(text = { Text(name) }, onClick = {
+                                            pStyleMenuOpen = false
+                                            vm.updatePlannerDefaults { it.copy(styleId = id) }
+                                        })
+                                    }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { pSplitMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Default Split: $curSplitName", maxLines = 1)
+                                }
+                                DropdownMenu(expanded = pSplitMenuOpen, onDismissRequest = { pSplitMenuOpen = false }) {
+                                    DropdownMenuItem(text = { Text("Auto (match sessions/week)") }, onClick = {
+                                        pSplitMenuOpen = false
+                                        vm.updatePlannerDefaults { it.copy(splitId = null) }
+                                    })
+                                    availableSplits.forEach { (id, name) ->
+                                        DropdownMenuItem(text = { Text(name) }, onClick = {
+                                            pSplitMenuOpen = false
+                                            vm.updatePlannerDefaults { it.copy(splitId = id) }
+                                        })
+                                    }
+                                }
+                            }
+                            Text("Default Sessions / Week", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (1..7).forEach { d ->
+                                    FilterChip(selected = plannerDefaults.daysPerWeek == d, onClick = { vm.updatePlannerDefaults { it.copy(daysPerWeek = d) } }, label = { Text("$d") })
+                                }
+                            }
+                            Text("Default Block Weeks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
+                                    FilterChip(selected = plannerDefaults.blockWeeks == w, onClick = { vm.updatePlannerDefaults { it.copy(blockWeeks = w) } }, label = { Text("${w}w") })
+                                }
+                            }
+                            Text("Default Experience Level", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (1..5).forEach { lvl ->
+                                    FilterChip(selected = plannerDefaults.skillLevel == lvl, onClick = { vm.updatePlannerDefaults { it.copy(skillLevel = lvl) } }, label = { Text("$lvl") })
                                 }
                             }
                         }

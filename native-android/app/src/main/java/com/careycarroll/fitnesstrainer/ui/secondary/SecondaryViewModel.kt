@@ -92,6 +92,15 @@ data class TrainingDefaultsState(
     val avoidJoints: Set<String> = emptySet()
 )
 
+@Serializable
+data class PlannerDefaultsState(
+    val styleId: String = "hypertrophy",
+    val splitId: String? = null,
+    val daysPerWeek: Int = 4,
+    val blockWeeks: Int = 4,
+    val skillLevel: Int = 2
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SecondaryViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
@@ -114,6 +123,15 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _trainingDefaults = MutableStateFlow(TrainingDefaultsState())
     val trainingDefaults: StateFlow<TrainingDefaultsState> = _trainingDefaults.asStateFlow()
+
+    private val _plannerDefaults = MutableStateFlow(PlannerDefaultsState())
+    val plannerDefaults: StateFlow<PlannerDefaultsState> = _plannerDefaults.asStateFlow()
+
+    private val _availableStyles = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val availableStyles: StateFlow<List<Pair<String, String>>> = _availableStyles.asStateFlow()
+
+    private val _availableSplits = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val availableSplits: StateFlow<List<Pair<String, String>>> = _availableSplits.asStateFlow()
 
     private val _equipmentTokens = MutableStateFlow<List<String>>(emptyList())
     val equipmentTokens: StateFlow<List<String>> = _equipmentTokens.asStateFlow()
@@ -217,7 +235,32 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             settingsDao.get("training_defaults")?.let { raw ->
                 runCatching { _trainingDefaults.value = json.decodeFromString(raw) }
             }
+            settingsDao.get("planner_defaults")?.let { raw ->
+                runCatching { _plannerDefaults.value = json.decodeFromString(raw) }
+            }
+            _availableStyles.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = getApplication<Application>().assets.open("data/styles.json").bufferedReader().use { it.readText() }
+                    json.parseToJsonElement(raw).jsonObject["styles"]?.jsonArray?.map {
+                        it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["name"]!!.jsonPrimitive.content
+                    } ?: emptyList()
+                }.getOrDefault(emptyList())
+            }
+            _availableSplits.value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = getApplication<Application>().assets.open("data/splits.json").bufferedReader().use { it.readText() }
+                    json.parseToJsonElement(raw).jsonObject["splits"]?.jsonArray?.map {
+                        it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["name"]!!.jsonPrimitive.content
+                    } ?: emptyList()
+                }.getOrDefault(emptyList())
+            }
         }
+    }
+
+    fun updatePlannerDefaults(transform: (PlannerDefaultsState) -> PlannerDefaultsState) {
+        val next = transform(_plannerDefaults.value)
+        _plannerDefaults.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("planner_defaults", json.encodeToString(next))) }
     }
 
     fun selectActiveProfile(id: String) {
