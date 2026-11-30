@@ -46,9 +46,14 @@ fun PlannerScreen(
     val request by vm.request.collectAsStateWithLifecycle()
     val program by vm.program.collectAsStateWithLifecycle()
     val selectedWeekIdx by vm.selectedWeekIdx.collectAsStateWithLifecycle()
+    val wodReq by vm.wodRequest.collectAsStateWithLifecycle()
+    val wodSess by vm.wodSession.collectAsStateWithLifecycle()
+    val wodDesc by vm.wodDescription.collectAsStateWithLifecycle()
 
     var styleMenuOpen by remember { mutableStateOf(false) }
     var profileMenuOpen by remember { mutableStateOf(false) }
+    var wodBenchmarkMenuOpen by remember { mutableStateOf(false) }
+    var wodEquipMenuOpen by remember { mutableStateOf(false) }
 
     val loadedDefs = defs
     if (loadedDefs == null) {
@@ -59,55 +64,146 @@ fun PlannerScreen(
     }
 
     if (showWodMode) {
+        val curWodEquip = loadedDefs.equipmentProfiles.find { it.id == wodReq.equipmentProfileId } ?: loadedDefs.equipmentProfiles.firstOrNull()
+        val curBmName = if (wodReq.benchmarkId == "daily") "Daily Benchmark (Rotates)" else (loadedDefs.benchmarks.find { it.id == wodReq.benchmarkId }?.name ?: wodReq.benchmarkId)
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "wod_header") {
+            item(key = "wod_controls") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("WOD & CrossFit Benchmarks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Launch classic Girl & Hero WODs directly into the Workout Logger with pre-configured timers.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            items(loadedDefs.benchmarks, key = { it.id }) { bm ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(bm.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${bm.category} · ${bm.blockType.uppercase()}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Workout of the Day (WOD)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = wodReq.track == "hiit",
+                                onClick = { vm.updateWodRequest { it.copy(track = "hiit") } },
+                                label = { Text("Daily Full-Body HIIT") }
+                            )
+                            FilterChip(
+                                selected = wodReq.track == "crossfit",
+                                onClick = { vm.updateWodRequest { it.copy(track = "crossfit") } },
+                                label = { Text("CrossFit Challenge") }
+                            )
+                        }
+
+                        if (wodReq.track == "hiit") {
+                            Text("Time Limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(15, 20, 30, 45, 60).forEach { m ->
+                                    FilterChip(
+                                        selected = wodReq.sessionMinutes == m,
+                                        onClick = { vm.updateWodRequest { it.copy(sessionMinutes = m) } },
+                                        label = { Text("${m}m") }
+                                    )
+                                }
                             }
-                            Button(onClick = { vm.launchBenchmark(bm, onOpenSession) }) {
-                                Text("▶ Start")
+                        } else {
+                            Box {
+                                OutlinedButton(onClick = { wodBenchmarkMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Challenge: $curBmName", maxLines = 1)
+                                }
+                                DropdownMenu(expanded = wodBenchmarkMenuOpen, onDismissRequest = { wodBenchmarkMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Daily Benchmark (Rotates Daily)") },
+                                        onClick = {
+                                            wodBenchmarkMenuOpen = false
+                                            vm.updateWodRequest { it.copy(benchmarkId = "daily") }
+                                        }
+                                    )
+                                    loadedDefs.benchmarks.forEach { bm ->
+                                        DropdownMenuItem(
+                                            text = { Text("${bm.name} (${bm.category})") },
+                                            onClick = {
+                                                wodBenchmarkMenuOpen = false
+                                                vm.updateWodRequest { it.copy(benchmarkId = bm.id) }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Text(bm.description, style = MaterialTheme.typography.bodySmall)
+
+                        Box {
+                            OutlinedButton(onClick = { wodEquipMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Equipment: ${curWodEquip?.name ?: "Select"}", maxLines = 1)
+                            }
+                            DropdownMenu(expanded = wodEquipMenuOpen, onDismissRequest = { wodEquipMenuOpen = false }) {
+                                loadedDefs.equipmentProfiles.forEach { pf ->
+                                    DropdownMenuItem(
+                                        text = { Text(pf.name) },
+                                        onClick = {
+                                            wodEquipMenuOpen = false
+                                            vm.updateWodRequest { it.copy(equipmentProfileId = pf.id) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Text("Experience Level", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (1..5).forEach { lvl ->
+                                FilterChip(
+                                    selected = wodReq.skillLevel == lvl,
+                                    onClick = { vm.updateWodRequest { it.copy(skillLevel = lvl) } },
+                                    label = { Text("$lvl") }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(onClick = vm::regenerateWod, modifier = Modifier.fillMaxWidth()) {
+                            Text("↻ Regenerate Workout")
+                        }
                     }
                 }
             }
+
+            wodSess?.let { sess ->
+                item(key = "wod_preview") {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(sess.dayLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Button(onClick = {
+                                    vm.launchGeneratedSession(
+                                        genSession = sess,
+                                        title = sess.dayLabel,
+                                        source = if (wodReq.track == "crossfit") "benchmark" else "wod",
+                                        onOpened = onOpenSession
+                                    )
+                                }) {
+                                    Text("▶ Start")
+                                }
+                            }
+                            if (wodDesc.isNotBlank()) {
+                                Text(wodDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            sess.blocks.flatMap { it.items }.forEach { itSpec ->
+                                val target = itSpec.durationSec?.let { "${it}s work / ${itSpec.restSec}s rest" } ?: "${itSpec.reps ?: 0} reps"
+                                Text("• ${itSpec.exerciseName}: ${itSpec.setCount} × $target", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
         return

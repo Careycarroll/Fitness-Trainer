@@ -24,6 +24,15 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 
+data class WodRequest(
+    val track: String = "hiit",
+    val sessionMinutes: Int = 30,
+    val benchmarkId: String = "daily",
+    val equipmentProfileId: String = "commercial-gym",
+    val skillLevel: Int = 2,
+    val seed: Long = 1337L
+)
+
 class PlannerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
     private val loggerDao = db.workoutLoggerDao()
@@ -40,6 +49,19 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedWeekIdx = MutableStateFlow(0)
     val selectedWeekIdx: StateFlow<Int> = _selectedWeekIdx.asStateFlow()
 
+    private val _wodRequest = MutableStateFlow(
+        WodRequest(
+            seed = LocalDate.now().toEpochDay()
+        )
+    )
+    val wodRequest: StateFlow<WodRequest> = _wodRequest.asStateFlow()
+
+    private val _wodSession = MutableStateFlow<GeneratedSession?>(null)
+    val wodSession: StateFlow<GeneratedSession?> = _wodSession.asStateFlow()
+
+    private val _wodDescription = MutableStateFlow("")
+    val wodDescription: StateFlow<String> = _wodDescription.asStateFlow()
+
     init {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
@@ -47,7 +69,32 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             }
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)
+            refreshWod(_wodRequest.value, loaded)
         }
+    }
+
+    fun updateWodRequest(transform: (WodRequest) -> WodRequest) {
+        val next = transform(_wodRequest.value)
+        _wodRequest.value = next
+        _defs.value?.let { refreshWod(next, it) }
+    }
+
+    fun regenerateWod() {
+        updateWodRequest { it.copy(seed = it.seed + 1L) }
+    }
+
+    private fun refreshWod(req: WodRequest, defs: EngineDefs) {
+        val (sess, desc) = PlannerEngine.generateDailyWod(
+            track = req.track,
+            sessionMinutes = req.sessionMinutes,
+            benchmarkId = req.benchmarkId,
+            equipmentProfileId = req.equipmentProfileId,
+            skillLevel = req.skillLevel,
+            seed = req.seed,
+            defs = defs
+        )
+        _wodSession.value = sess
+        _wodDescription.value = desc
     }
 
     val styles: List<StyleDef> get() = _defs.value?.styles ?: emptyList()

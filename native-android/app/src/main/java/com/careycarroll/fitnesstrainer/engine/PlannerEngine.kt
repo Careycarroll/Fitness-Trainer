@@ -381,4 +381,80 @@ object PlannerEngine {
             )
         )
     }
+
+    fun generateDailyWod(
+        track: String,
+        sessionMinutes: Int,
+        benchmarkId: String,
+        equipmentProfileId: String,
+        skillLevel: Int,
+        seed: Long,
+        defs: EngineDefs
+    ): Pair<GeneratedSession, String> {
+        if (track == "crossfit" && defs.benchmarks.isNotEmpty()) {
+            val bm = if (benchmarkId == "daily") {
+                val rng = SeededRng(seed)
+                rng.pick(defs.benchmarks) ?: defs.benchmarks.first()
+            } else {
+                defs.benchmarks.find { it.id == benchmarkId } ?: defs.benchmarks.first()
+            }
+            return expandBenchmark(bm, defs) to bm.description
+        }
+
+        val profile = defs.equipmentProfiles.find { it.id == equipmentProfileId } ?: defs.equipmentProfiles.first()
+        val availableEquip = profile.available.toSet()
+        val eligible = defs.exercises.filter { ex ->
+            ex.selectable &&
+                ex.skill <= skillLevel &&
+                ex.equipment.all { it in availableEquip } &&
+                (ex.scoring == "time" || ex.scoring == "both")
+        }
+        val rng = SeededRng(seed)
+        val targetPatterns = listOf("squat", "push_h", "pull_h", "hinge", "core", "monostructural")
+        val chosen = mutableListOf<EngineExerciseDef>()
+        for (pat in targetPatterns) {
+            val pool = eligible.filter { it.pattern == pat && it.id !in chosen.map { c -> c.id } }
+            val pick = rng.pick(pool.take(6))
+            if (pick != null) chosen.add(pick)
+        }
+        if (chosen.size < 4) {
+            val fallback = eligible.filter { ex -> chosen.none { it.id == ex.id } }
+            while (chosen.size < 4 && fallback.isNotEmpty()) {
+                val pick = rng.pick(fallback) ?: break
+                if (chosen.none { it.id == pick.id }) chosen.add(pick) else break
+            }
+        }
+        val rounds = when {
+            sessionMinutes <= 15 -> 3
+            sessionMinutes <= 20 -> 4
+            sessionMinutes <= 30 -> 5
+            sessionMinutes <= 45 -> 6
+            else -> 8
+        }
+        val items = chosen.map { ex ->
+            GeneratedSetSpec(
+                exerciseId = ex.id,
+                exerciseName = ex.name,
+                trackingType = "time",
+                setCount = rounds,
+                durationSec = 40,
+                restSec = 20,
+                rir = 2
+            )
+        }
+        val title = "Daily Full-Body HIIT (${sessionMinutes}m)"
+        val desc = "$rounds rounds · 40s work / 20s rest · ${chosen.size} stations"
+        return GeneratedSession(
+            dayLabel = title,
+            blocks = listOf(
+                GeneratedBlock(
+                    blockType = "circuit",
+                    title = title,
+                    timeCapSec = sessionMinutes * 60,
+                    roundsTarget = rounds,
+                    items = items
+                )
+            )
+        ) to desc
+    }
 }
