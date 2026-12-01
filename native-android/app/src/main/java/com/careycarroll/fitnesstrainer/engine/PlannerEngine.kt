@@ -122,6 +122,7 @@ data class EngineExerciseDef(
     val pattern: String = "isolation",
     val equipment: List<String> = emptyList(),
     val primaryMuscles: List<String> = emptyList(),
+    val secondaryMuscles: List<String> = emptyList(),
     val fatigueCost: Int = 2,
     val skill: Int = 2,
     val defaultRIR: Int = 2,
@@ -130,18 +131,49 @@ data class EngineExerciseDef(
     val selectable: Boolean = true,
     val trackingType: String = "weight_reps",
     val scoring: String = "load",
-    val jointLoad: List<String> = emptyList()
+    val jointLoad: List<String> = emptyList(),
+    val position: String? = null
 )
 
 @Serializable
 data class ExercisesSeedFile(val exercises: List<EngineExerciseDef> = emptyList())
+
+@Serializable
+data class VolumeLandmarkDef(
+    val mv: Int,
+    val mev: Int,
+    val mav: Int,
+    val mrv: Int
+)
+
+@Serializable
+data class LandmarksFile(val landmarks: Map<String, VolumeLandmarkDef> = emptyMap())
+
+@Serializable
+data class MobilityPoseDef(
+    val exerciseId: String,
+    val holdSeconds: Int? = null
+)
+
+@Serializable
+data class MobilityFlowDef(
+    val id: String,
+    val name: String,
+    val styles: List<String> = emptyList(),
+    val poses: List<MobilityPoseDef> = emptyList()
+)
+
+@Serializable
+data class MobilityFlowsFile(val flows: List<MobilityFlowDef> = emptyList())
 
 data class EngineDefs(
     val exercises: List<EngineExerciseDef>,
     val styles: List<StyleDef>,
     val splits: List<SplitDef>,
     val equipmentProfiles: List<EquipmentProfileDef>,
-    val benchmarks: List<BenchmarkDef>
+    val benchmarks: List<BenchmarkDef>,
+    val landmarks: Map<String, VolumeLandmarkDef> = emptyMap(),
+    val mobilityFlows: List<MobilityFlowDef> = emptyList()
 ) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -154,7 +186,9 @@ data class EngineDefs(
                 styles = json.decodeFromString<StylesFile>(readAsset("data/styles.json")).styles,
                 splits = json.decodeFromString<SplitsFile>(readAsset("data/splits.json")).splits,
                 equipmentProfiles = json.decodeFromString<EquipmentFile>(readAsset("data/equipment.json")).profiles,
-                benchmarks = json.decodeFromString<BenchmarksFile>(readAsset("data/benchmarks.json")).benchmarks
+                benchmarks = json.decodeFromString<BenchmarksFile>(readAsset("data/benchmarks.json")).benchmarks,
+                landmarks = json.decodeFromString<LandmarksFile>(readAsset("data/landmarks.json")).landmarks,
+                mobilityFlows = json.decodeFromString<MobilityFlowsFile>(readAsset("data/mobility-flows.json")).flows
             )
         }
     }
@@ -202,10 +236,22 @@ data class GeneratedSession(
 )
 
 @Serializable
+data class MuscleVolumeReport(
+    val muscle: String,
+    val direct: Int,
+    val indirect: Int,
+    val total: Double,
+    val landmark: VolumeLandmarkDef? = null,
+    val verdict: String
+)
+
+@Serializable
 data class GeneratedWeek(
     val week: Int,
     val isDeload: Boolean,
-    val sessions: List<GeneratedSession>
+    val sessions: List<GeneratedSession>,
+    val volume: Map<String, MuscleVolumeReport> = emptyMap(),
+    val volumeConcerns: List<MuscleVolumeReport> = emptyList()
 )
 
 @Serializable
@@ -252,21 +298,25 @@ object PlannerEngine {
                 }
         }
 
+        val exMap = defs.exercises.associateBy { it.id }
         val dayNames = request.availableDays.ifEmpty { listOf("mon", "tue", "thu", "fri") }
         val weeks = (0 until request.blockWeeks.coerceIn(1, 12)).map { wIdx ->
             val isDeload = request.blockWeeks >= 4 && wIdx == request.blockWeeks - 1
             val usedInWeek = mutableSetOf<String>()
+            val weeklyMuscleSets = mutableMapOf<String, Double>()
             val sessions = split.days.mapIndexed { dIdx, day ->
                 val rng = SeededRng(request.seed + wIdx * 31L + dIdx * 7L)
                 val weekday = dayNames[dIdx % dayNames.size].replaceFirstChar { it.uppercase() }
                 val labeledDay = day.copy(label = "$weekday · ${day.label}")
-                if (style.domain == "time") {
-                    buildTimeSession(labeledDay, style, domainCatalog, usedInWeek, rng)
-                } else {
-                    buildLoadSession(labeledDay, style, domainCatalog, usedInWeek, wIdx, isDeload, rng)
+                when (style.domain) {
+                    "time" -> buildTimeSession(labeledDay, style, domainCatalog, usedInWeek, rng)
+                    "mobility" -> buildMobilitySession(labeledDay, style, domainCatalog, defs.mobilityFlows, request.seed, dIdx)
+                    else -> buildLoadSession(labeledDay, style, domainCatalog, usedInWeek, weeklyMuscleSets, defs.landmarks, wIdx, isDeload, rng)
                 }
             }
-            GeneratedWeek(week = wIdx + 1, isDeload = isDeload, sessions = sessions)
+            val volume = if (style.domain == "load") computeWeeklyVolume(sessions, exMap, defs.landmarks) else emptyMap()
+            val concerns = volumeConcerns(volume)
+            GeneratedWeek(week = wIdx + 1, isDeload = isDeload, sessions = sessions, volume = volume, volumeConcerns = concerns)
         }
 
         return GeneratedProgram(
@@ -283,6 +333,8 @@ object PlannerEngine {
         style: StyleDef,
         catalog: List<EngineExerciseDef>,
         usedInWeek: MutableSet<String>,
+        weeklyMuscleSets: MutableMap<String, Double>,
+        landmarks: Map<String, VolumeLandmarkDef>,
         weekIdx: Int,
         isDeload: Boolean,
         rng: SeededRng
@@ -300,15 +352,42 @@ object PlannerEngine {
             if (emphasis <= 0.0) continue
 
             val candidates = catalog.filter { it.pattern == pattern }
-                .sortedByDescending { (if (it.isCompound && pIdx < 2) 2 else 0) - (if (it.id in usedInWeek) 3 else 0) }
+                .sortedByDescending { ex ->
+                    val compoundBonus = if (ex.isCompound && pIdx < 2) 2 else 0
+                    val repeatPenalty = if (ex.id in usedInWeek) 3 else 0
+                    val mrvPenalty = if (ex.primaryMuscles.any { m ->
+                            val lm = landmarks[m]
+                            lm != null && (weeklyMuscleSets[m] ?: 0.0) >= lm.mrv
+                        }) 5 else 0
+                    compoundBonus - repeatPenalty - mrvPenalty
+                }
             val topPool = candidates.take(4)
             val chosen = rng.pick(topPool) ?: continue
-            usedInWeek.add(chosen.id)
-            fatigueUsed += chosen.fatigueCost
-
             val isMain = pIdx < 2 && chosen.isCompound
             val rawSets = if (isMain) baseSets else max(2, (baseSets * (1.0 - style.accessoryRatio * 0.4)).roundToInt())
-            val setCount = if (isDeload) max(2, (rawSets * 0.65).roundToInt()) else rawSets
+            var setCount = if (isDeload) max(2, (rawSets * 0.65).roundToInt()) else rawSets
+
+            // Prevent burning out a muscle group past MRV on accessories / extra sets
+            val minHeadroom = chosen.primaryMuscles.mapNotNull { m ->
+                val lm = landmarks[m] ?: return@mapNotNull null
+                lm.mrv - (weeklyMuscleSets[m] ?: 0.0)
+            }.minOrNull()
+            if (minHeadroom != null && minHeadroom <= 0.0 && !isMain && blocks.isNotEmpty()) {
+                continue
+            }
+            if (minHeadroom != null && setCount > minHeadroom.toInt()) {
+                setCount = max(if (isMain) 2 else 1, minHeadroom.toInt())
+            }
+
+            usedInWeek.add(chosen.id)
+            fatigueUsed += chosen.fatigueCost
+            chosen.primaryMuscles.forEach { m ->
+                if (m != "systemic") weeklyMuscleSets[m] = (weeklyMuscleSets[m] ?: 0.0) + setCount
+            }
+            chosen.secondaryMuscles.forEach { m ->
+                if (m != "systemic") weeklyMuscleSets[m] = (weeklyMuscleSets[m] ?: 0.0) + setCount * 0.5
+            }
+
             val reps = if (isMain) repMin + ((repMax - repMin) / 3) else (repMin + repMax) / 2
             val rir = if (isDeload) min(4, chosen.defaultRIR + 2) else max(1, chosen.defaultRIR - (weekIdx / 2))
             val rest = if (isMain) (style.restSeconds?.main ?: chosen.restSeconds) else (style.restSeconds?.accessory ?: chosen.restSeconds)
@@ -373,6 +452,174 @@ object PlannerEngine {
                 )
             )
         )
+    }
+
+    private val positionTransitions: Map<String, Set<String>> = mapOf(
+        "standing" to setOf("standing", "hinge", "kneeling", "plank"),
+        "hinge" to setOf("standing", "hinge", "plank", "all_fours", "kneeling"),
+        "plank" to setOf("plank", "prone", "all_fours", "hinge", "side_lying"),
+        "prone" to setOf("prone", "all_fours", "plank", "side_lying", "hinge", "kneeling"),
+        "all_fours" to setOf("all_fours", "kneeling", "plank", "prone", "seated", "supine"),
+        "kneeling" to setOf("kneeling", "all_fours", "standing", "seated", "side_lying"),
+        "seated" to setOf("seated", "supine", "all_fours", "kneeling", "side_lying"),
+        "side_lying" to setOf("side_lying", "supine", "prone", "all_fours"),
+        "supine" to setOf("supine", "seated", "side_lying", "all_fours")
+    )
+
+    private fun canTransition(fromPosition: String?, toPosition: String?): Boolean {
+        if (fromPosition == null || toPosition == null) return true
+        return positionTransitions[fromPosition]?.contains(toPosition) ?: false
+    }
+
+    private fun buildMobilitySession(
+        day: SplitDayDef,
+        style: StyleDef,
+        catalog: List<EngineExerciseDef>,
+        mobilityFlows: List<MobilityFlowDef>,
+        seed: Long,
+        dayIndex: Int
+    ): GeneratedSession {
+        val byId = catalog.associateBy { it.id }
+        val matchingFlows = mobilityFlows.filter { flow ->
+            style.id in flow.styles &&
+                flow.poses.isNotEmpty() &&
+                flow.poses.all { it.exerciseId in byId }
+        }
+        val defaultHold = style.workRest?.workSeconds ?: 40
+        val defaultRest = style.workRest?.restSeconds ?: 5
+
+        var flowLabel = day.label
+        val items = if (matchingFlows.isNotEmpty()) {
+            val idx = ((kotlin.math.abs(seed) + dayIndex) % matchingFlows.size).toInt()
+            val chosenFlow = matchingFlows[idx]
+            flowLabel = "${day.label}: ${chosenFlow.name}"
+            chosenFlow.poses.map { p ->
+                val ex = byId.getValue(p.exerciseId)
+                GeneratedSetSpec(
+                    exerciseId = ex.id,
+                    exerciseName = ex.name,
+                    trackingType = "time",
+                    setCount = 1,
+                    durationSec = p.holdSeconds ?: defaultHold,
+                    restSec = defaultRest,
+                    rir = 0
+                )
+            }
+        } else if (catalog.isNotEmpty()) {
+            val rng = SeededRng(seed + dayIndex * 104729L)
+            val targetCount = min(catalog.size, 5)
+            val start = rng.pick(catalog)!!
+            val seq = mutableListOf(start)
+            val used = mutableSetOf(start.id)
+            while (seq.size < targetCount) {
+                val prev = seq.last()
+                val candidates = catalog.filter { it.id !in used && canTransition(prev.position, it.position) }
+                val pool = candidates.ifEmpty { catalog.filter { it.id !in used } }
+                val pick = rng.pick(pool) ?: break
+                seq.add(pick)
+                used.add(pick.id)
+            }
+            seq.map { ex ->
+                GeneratedSetSpec(
+                    exerciseId = ex.id,
+                    exerciseName = ex.name,
+                    trackingType = "time",
+                    setCount = 1,
+                    durationSec = defaultHold,
+                    restSec = defaultRest,
+                    rir = 0
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val blocks = if (items.isNotEmpty()) {
+            listOf(GeneratedBlock(blockType = "flow", title = flowLabel, items = items))
+        } else {
+            emptyList()
+        }
+        return GeneratedSession(dayLabel = flowLabel, blocks = blocks)
+    }
+
+    fun classifyVolume(total: Double, landmark: VolumeLandmarkDef?): String {
+        if (landmark == null) return "no-landmark"
+        if (total == 0.0) return "untrained"
+        if (total > landmark.mrv) return "over-mrv"
+        if (total > landmark.mav) return "above-mav"
+        if (total >= landmark.mev) return "productive"
+        if (total >= landmark.mv) return "maintenance"
+        return "below-mv"
+    }
+
+    fun computeWeeklyVolume(
+        sessions: List<GeneratedSession>,
+        exMap: Map<String, EngineExerciseDef>,
+        landmarks: Map<String, VolumeLandmarkDef>
+    ): Map<String, MuscleVolumeReport> {
+        val directAcc = mutableMapOf<String, Int>()
+        val indirectAcc = mutableMapOf<String, Int>()
+        for (sess in sessions) {
+            for (blk in sess.blocks) {
+                for (item in blk.items) {
+                    val ex = exMap[item.exerciseId] ?: continue
+                    val sets = item.setCount
+                    if (sets <= 0) continue
+                    for (m in ex.primaryMuscles) {
+                        if (m == "systemic") continue
+                        directAcc[m] = (directAcc[m] ?: 0) + sets
+                    }
+                    for (m in ex.secondaryMuscles) {
+                        if (m == "systemic") continue
+                        indirectAcc[m] = (indirectAcc[m] ?: 0) + sets
+                    }
+                }
+            }
+        }
+        val out = linkedMapOf<String, MuscleVolumeReport>()
+        for ((muscle, lm) in landmarks) {
+            if (muscle == "systemic") continue
+            val d = directAcc[muscle] ?: 0
+            val ind = indirectAcc[muscle] ?: 0
+            val total = ((d + ind * 0.5) * 10.0).roundToInt() / 10.0
+            out[muscle] = MuscleVolumeReport(
+                muscle = muscle,
+                direct = d,
+                indirect = ind,
+                total = total,
+                landmark = lm,
+                verdict = classifyVolume(total, lm)
+            )
+        }
+        for (muscle in (directAcc.keys + indirectAcc.keys)) {
+            if (muscle in out || muscle == "systemic") continue
+            val d = directAcc[muscle] ?: 0
+            val ind = indirectAcc[muscle] ?: 0
+            val total = ((d + ind * 0.5) * 10.0).roundToInt() / 10.0
+            out[muscle] = MuscleVolumeReport(
+                muscle = muscle,
+                direct = d,
+                indirect = ind,
+                total = total,
+                landmark = null,
+                verdict = "no-landmark"
+            )
+        }
+        return out
+    }
+
+    fun volumeConcerns(volume: Map<String, MuscleVolumeReport>): List<MuscleVolumeReport> {
+        val rank = mapOf(
+            "over-mrv" to 0,
+            "untrained" to 1,
+            "below-mv" to 2,
+            "above-mav" to 3,
+            "maintenance" to 4,
+            "no-landmark" to 5
+        )
+        return volume.values
+            .filter { it.verdict != "productive" }
+            .sortedWith(compareBy<MuscleVolumeReport> { rank[it.verdict] ?: 9 }.thenByDescending { it.total })
     }
 
     fun expandBenchmark(benchmark: BenchmarkDef, defs: EngineDefs): GeneratedSession {

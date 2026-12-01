@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -387,6 +389,70 @@ fun PlannerScreen(
         }
 
         if (activeWeek != null) {
+            val trainedMuscles = activeWeek.volume.values
+                .filter { it.total > 0.0 }
+                .sortedByDescending { it.total }
+            if (trainedMuscles.isNotEmpty()) {
+                item(key = "weekly_volume_${activeWeek.week}") {
+                    val overMrv = activeWeek.volumeConcerns.filter { it.verdict == "over-mrv" }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Weekly Muscle Volume (sets · direct + ½ indirect)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (overMrv.isNotEmpty()) {
+                                val names = overMrv.joinToString(", ") {
+                                    "${it.muscle.replace('_', ' ')} (${it.total}/${it.landmark?.mrv ?: "?"})"
+                                }
+                                Text(
+                                    "⚠ Above MRV: $names",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                trainedMuscles.forEach { report ->
+                                    val isOver = report.verdict == "over-mrv"
+                                    val isProductive = report.verdict == "productive"
+                                    val bg = when {
+                                        isOver -> MaterialTheme.colorScheme.errorContainer
+                                        isProductive -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                    val fg = when {
+                                        isOver -> MaterialTheme.colorScheme.onErrorContainer
+                                        isProductive -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    val cap = report.landmark?.mrv?.let { "/$it" } ?: ""
+                                    val totalText = if (report.total % 1.0 == 0.0) report.total.toInt().toString() else report.total.toString()
+                                    Surface(
+                                        color = bg,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "${report.muscle.replace('_', ' ')}: $totalText$cap",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = fg,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             itemsIndexed(activeWeek.sessions, key = { idx, s -> "${activeWeek.week}_${idx}_${s.dayLabel}" }) { _, sess ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

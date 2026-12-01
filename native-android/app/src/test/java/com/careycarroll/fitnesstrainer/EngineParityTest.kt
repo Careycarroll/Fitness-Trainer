@@ -5,6 +5,8 @@ import com.careycarroll.fitnesstrainer.engine.BenchmarkMovementDef
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
+import com.careycarroll.fitnesstrainer.engine.MobilityFlowDef
+import com.careycarroll.fitnesstrainer.engine.MobilityPoseDef
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.RangeDouble
@@ -13,6 +15,7 @@ import com.careycarroll.fitnesstrainer.engine.SeededRng
 import com.careycarroll.fitnesstrainer.engine.SplitDayDef
 import com.careycarroll.fitnesstrainer.engine.SplitDef
 import com.careycarroll.fitnesstrainer.engine.StyleDef
+import com.careycarroll.fitnesstrainer.engine.VolumeLandmarkDef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -155,5 +158,61 @@ class EngineParityTest {
         assertTrue(allExIds.isNotEmpty())
         assertTrue("back-squat should be excluded when avoiding knee", "back-squat" !in allExIds)
         assertTrue("goblet-squat should still be eligible", "goblet-squat" in allExIds)
+    }
+
+    @Test
+    fun generate_mobilityStyleUsesPredefinedFlow() {
+        val base = sampleDefs()
+        val poses = listOf(
+            EngineExerciseDef("mountain-pose", "Mountain Pose", "mobility", listOf("bodyweight"), listOf("abs"), 1, 1, 2, 5, false, true, "time", "mobility", position = "standing"),
+            EngineExerciseDef("downward-dog", "Downward Dog", "mobility", listOf("bodyweight"), listOf("hamstrings"), 1, 1, 2, 5, false, true, "time", "mobility", position = "hinge")
+        )
+        val yoga = StyleDef(
+            id = "yoga", name = "Yoga", domain = "mobility",
+            repRange = RangeInt(1, 1), intensityBand = RangeDouble(0.0, 0.0),
+            setsPerMainLift = RangeInt(1, 2)
+        )
+        val mobSplit = SplitDef("mobility-2", "Mobility x2", 2, 2, listOf(
+            SplitDayDef("Flow A", listOf("mobility")),
+            SplitDayDef("Flow B", listOf("mobility"))
+        ))
+        val flow = MobilityFlowDef(
+            id = "sun-a",
+            name = "Sun Salutation A",
+            styles = listOf("yoga"),
+            poses = listOf(
+                MobilityPoseDef("mountain-pose", 20),
+                MobilityPoseDef("downward-dog", 40)
+            )
+        )
+        val defs = base.copy(
+            exercises = base.exercises + poses,
+            styles = base.styles + yoga,
+            splits = base.splits + mobSplit,
+            mobilityFlows = listOf(flow)
+        )
+        val req = PlanRequest(styleId = "yoga", equipmentProfileId = "db-only", daysPerWeek = 2, blockWeeks = 1, seed = 10L)
+        val prog = PlannerEngine.generate(req, defs)
+        val sess = prog.weeks.first().sessions.first()
+        assertTrue(sess.dayLabel.contains("Sun Salutation A"))
+        assertEquals("flow", sess.blocks.first().blockType)
+        assertEquals(listOf(20, 40), sess.blocks.first().items.map { it.durationSec })
+        assertTrue(prog.weeks.first().volume.isEmpty())
+    }
+
+    @Test
+    fun generate_computesWeeklyVolumeAndGuardsMrv() {
+        val base = sampleDefs()
+        val landmarks = mapOf(
+            "quads" to VolumeLandmarkDef(mv = 4, mev = 8, mav = 14, mrv = 6),
+            "chest" to VolumeLandmarkDef(mv = 4, mev = 8, mav = 16, mrv = 22)
+        )
+        val defs = base.copy(landmarks = landmarks)
+        val req = PlanRequest(styleId = "hypertrophy", equipmentProfileId = "home", daysPerWeek = 2, blockWeeks = 1, seed = 99L)
+        val prog = PlannerEngine.generate(req, defs)
+        val week = prog.weeks.first()
+        val quadsVol = week.volume["quads"]
+        assertTrue("quads volume should be reported", quadsVol != null && quadsVol.direct > 0)
+        assertTrue("quads direct sets should be capped at or near MRV", quadsVol!!.total <= 6.0)
     }
 }
