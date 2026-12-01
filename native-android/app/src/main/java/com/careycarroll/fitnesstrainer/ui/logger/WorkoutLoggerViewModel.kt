@@ -625,31 +625,62 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    fun addDropSet(parentSetId: String) {
+    private suspend fun insertChildSet(
+        parentSetId: String,
+        setType: String,
+        weightKg: Double?,
+        reps: Int?,
+        restSec: Int
+    ) {
         val sid = _sessionId.value ?: return
+        val parent = loggerDao.getSet(parentSetId) ?: return
+        val existingChildren = sets.value.count { it.parentSetId == parentSetId }
+        loggerDao.upsertSet(
+            LoggedSetEntity(
+                id = "set_${UUID.randomUUID()}",
+                sessionId = sid,
+                blockId = parent.blockId,
+                exerciseId = parent.exerciseId,
+                orderIndex = parent.orderIndex + existingChildren + 1,
+                setType = setType,
+                parentSetId = parentSetId,
+                dropIndex = existingChildren + 1,
+                weightKg = weightKg,
+                reps = reps,
+                restSec = restSec
+            )
+        )
+    }
+
+    fun addDropSet(parentSetId: String) {
         val u = _unit.value
         viewModelScope.launch {
             val parent = loggerDao.getSet(parentSetId) ?: return@launch
-            val existingDrops = sets.value.count { it.parentSetId == parentSetId }
             val dropWt = parent.weightKg?.let {
                 val disp = WorkoutLogic.kgToDisplay(it, u) * 0.8
                 val rounded = (disp / 5.0).roundToInt() * 5.0
                 WorkoutLogic.displayToKg(max(5.0, rounded), u)
             }
-            loggerDao.upsertSet(
-                LoggedSetEntity(
-                    id = "set_${UUID.randomUUID()}",
-                    sessionId = sid,
-                    blockId = parent.blockId,
-                    exerciseId = parent.exerciseId,
-                    orderIndex = parent.orderIndex + existingDrops + 1,
-                    setType = "drop",
-                    parentSetId = parentSetId,
-                    dropIndex = existingDrops + 1,
-                    weightKg = dropWt,
-                    reps = parent.reps ?: 8,
-                    restSec = 0
-                )
+            insertChildSet(
+                parentSetId = parentSetId,
+                setType = "drop",
+                weightKg = dropWt,
+                reps = parent.reps ?: 8,
+                restSec = 0
+            )
+        }
+    }
+
+    fun addMyoRepSet(parentSetId: String, restSec: Int = 15) {
+        viewModelScope.launch {
+            val parent = loggerDao.getSet(parentSetId) ?: return@launch
+            val miniReps = parent.reps?.let { ((it / 3.0).roundToInt()).coerceIn(3, 5) } ?: 4
+            insertChildSet(
+                parentSetId = parentSetId,
+                setType = "myorep",
+                weightKg = parent.weightKg,
+                reps = miniReps,
+                restSec = restSec
             )
         }
     }
@@ -664,7 +695,7 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
     fun updateExerciseRest(blockId: String, exerciseId: String, restSec: Int) {
         viewModelScope.launch {
             val blkSets = loggerDao.getSetsForBlock(blockId)
-                .filter { it.exerciseId == exerciseId && it.setType != "drop" }
+                .filter { it.exerciseId == exerciseId && it.setType != "drop" && it.setType != "myorep" }
                 .map { it.copy(restSec = restSec) }
             if (blkSets.isNotEmpty()) loggerDao.upsertSets(blkSets)
             loggerDao.updateExerciseUserRest(exerciseId, restSec)

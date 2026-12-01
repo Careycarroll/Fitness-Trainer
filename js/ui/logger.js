@@ -349,10 +349,7 @@ export function addSetToBlock(appDb, sessionId, blockId, exerciseId, setType = '
   return setId;
 }
 
-/**
- * Add a drop-set stage linked directly to a parent working set.
- */
-export function addDropSet(appDb, parentSetId) {
+function addChildSet(appDb, parentSetId, { setType, weightKg, reps, restSec }) {
   const parent = appDb.exec(
     `SELECT session_id, block_id, exercise_id, order_index, weight_kg, reps, rest_sec
      FROM logged_sets WHERE id = ?`,
@@ -360,28 +357,51 @@ export function addDropSet(appDb, parentSetId) {
   )[0]?.values?.[0];
   if (!parent) return null;
 
-  const existingDrops = Number(
+  const existingChildren = Number(
     appDb.exec('SELECT COALESCE(MAX(drop_index), 0) FROM logged_sets WHERE parent_set_id = ?', [parentSetId])[0]?.values?.[0]?.[0] ?? 0
   );
-  const nextDropIdx = existingDrops + 1;
+  const nextIdx = existingChildren + 1;
 
-  // Shift subsequent sets in the session so the drop set stays grouped right below its parent
-  const insertOrder = Number(parent[3]) + nextDropIdx;
+  // Shift subsequent sets in the session so the child set stays grouped right below its parent
+  const insertOrder = Number(parent[3]) + nextIdx;
   appDb.run(
     'UPDATE logged_sets SET order_index = order_index + 1 WHERE session_id = ? AND order_index >= ?',
     [parent[0], insertOrder]
   );
 
-  const dropWeight = parent[4] ? Number((Number(parent[4]) * 0.8).toFixed(2)) : null;
-  const dropId = makeId('set');
+  const childId = makeId('set');
   appDb.run(
     `INSERT INTO logged_sets (
       id, session_id, block_id, exercise_id, order_index, set_type,
       parent_set_id, drop_index, weight_kg, reps, rest_sec, is_complete
-    ) VALUES (?, ?, ?, ?, ?, 'drop', ?, ?, ?, ?, ?, 0)`,
-    [dropId, parent[0], parent[1], parent[2], insertOrder, parentSetId, nextDropIdx, dropWeight, parent[5] ?? null, parent[6] ?? 60]
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    [childId, parent[0], parent[1], parent[2], insertOrder, setType, parentSetId, nextIdx, weightKg(parent), reps(parent), restSec(parent)]
   );
-  return dropId;
+  return childId;
+}
+
+/**
+ * Add a drop-set stage linked directly to a parent working set.
+ */
+export function addDropSet(appDb, parentSetId) {
+  return addChildSet(appDb, parentSetId, {
+    setType: 'drop',
+    weightKg: (p) => (p[4] ? Number((Number(p[4]) * 0.8).toFixed(2)) : null),
+    reps: (p) => p[5] ?? null,
+    restSec: (p) => p[6] ?? 60
+  });
+}
+
+/**
+ * Add a Myo-rep mini-set linked directly to a parent activation set (same weight, 15s rest).
+ */
+export function addMyoRepSet(appDb, parentSetId, { restSec = 15 } = {}) {
+  return addChildSet(appDb, parentSetId, {
+    setType: 'myorep',
+    weightKg: (p) => (p[4] != null ? Number(p[4]) : null),
+    reps: (p) => (p[5] ? Math.min(5, Math.max(3, Math.round(Number(p[5]) / 3))) : 4),
+    restSec: () => restSec
+  });
 }
 
 /**

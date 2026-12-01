@@ -9,6 +9,7 @@ import {
   addExerciseToWorkout,
   addSetToBlock,
   addDropSet,
+  addMyoRepSet,
   updateSetFields,
   nextSupersetFocusSetId,
   finishWorkoutSession,
@@ -102,6 +103,34 @@ describe('In-App Workout Logger (#106)', () => {
       assert.equal(cloned.session.title, 'Heavy Squat Template');
       assert.equal(cloned.blocks[0].sets.length, 1);
       assert.equal(cloned.blocks[0].sets[0].weightKg, 140);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('addMyoRepSet adds same-weight child mini-sets with 15s rest', async () => {
+    const db = await createAppDb(seed);
+    try {
+      const sessId = createFreestyleSession(db, '2026-11-30', 'Myo Isolation');
+      addExerciseToWorkout(db, sessId, 'dumbbell-lateral-raise', { setCount: 1 });
+      const init = loadActiveWorkout(db, sessId);
+      const activationId = init.blocks[0].sets[0].id;
+      updateSetFields(db, activationId, { weightKg: 10, reps: 15, isComplete: true });
+
+      const m1 = addMyoRepSet(db, activationId);
+      const m2 = addMyoRepSet(db, activationId);
+      const workout = loadActiveWorkout(db, sessId);
+      assert.equal(workout.blocks[0].sets.length, 3);
+
+      const myo1 = workout.blocks[0].sets.find((s) => s.id === m1);
+      const myo2 = workout.blocks[0].sets.find((s) => s.id === m2);
+      assert.equal(myo1.setType, 'myorep');
+      assert.equal(myo1.parentSetId, activationId);
+      assert.equal(myo1.dropIndex, 1);
+      assert.equal(myo1.weightKg, 10);
+      assert.equal(myo1.reps, 5);
+      assert.equal(myo1.restSec, 15);
+      assert.equal(myo2.dropIndex, 2);
     } finally {
       db.close();
     }

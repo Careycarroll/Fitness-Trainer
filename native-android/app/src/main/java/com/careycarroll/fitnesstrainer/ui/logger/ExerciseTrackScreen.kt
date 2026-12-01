@@ -273,6 +273,7 @@ fun ExerciseTrackScreen(
                 stickyHeader(key = "modifier_bar") {
                     val fIdx = exSets.filter { it.parentSetId == null && it.setType != "warmup" }.indexOf(focusedSet)
                     val fBadge = when {
+                        focusedSet.setType == "myorep" -> "M${focusedSet.dropIndex ?: ""}"
                         focusedSet.setType == "drop" -> "D${focusedSet.dropIndex ?: ""}"
                         focusedSet.setType == "warmup" -> "W"
                         else -> "S${if (fIdx >= 0) fIdx + 1 else 1}"
@@ -319,6 +320,12 @@ fun ExerciseTrackScreen(
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                 ) { Text("+Drop") }
                             }
+                            if (!isTime && (focusedSet.setType == "working" || focusedSet.setType == "myorep")) {
+                                TextButton(
+                                    onClick = { vm.addMyoRepSet(focusedSet.parentSetId ?: focusedSet.id) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) { Text("+Myo") }
+                            }
                             TextButton(
                                 onClick = { vm.deleteSet(focusedSet.id) },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -350,10 +357,17 @@ fun ExerciseTrackScreen(
             var workNum = 0
             itemsIndexed(exSets, key = { _, s -> s.id }) { _, st ->
                 val isDrop = st.setType == "drop" && st.parentSetId != null
+                val isMyo = st.setType == "myorep" && st.parentSetId != null
+                val isChild = isDrop || isMyo
                 val isWarm = st.setType == "warmup"
-                if (!isDrop && !isWarm) workNum += 1
-                val badge = if (isDrop) "D${st.dropIndex ?: ""}" else if (isWarm) "W" else "S$workNum"
-                val prevSt = if (!isDrop && !isWarm) lastDaySets.getOrNull(workNum - 1) else null
+                if (!isChild && !isWarm) workNum += 1
+                val badge = when {
+                    isMyo -> "M${st.dropIndex ?: ""}"
+                    isDrop -> "D${st.dropIndex ?: ""}"
+                    isWarm -> "W"
+                    else -> "S$workNum"
+                }
+                val prevSt = if (!isChild && !isWarm) lastDaySets.getOrNull(workNum - 1) else null
                 val phWeight = prevSt?.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) }
                 val phReps = prevSt?.reps
                 val phDur = prevSt?.durationSec

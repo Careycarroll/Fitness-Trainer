@@ -92,6 +92,7 @@ import {
   addExerciseToWorkout,
   addSetToBlock,
   addDropSet,
+  addMyoRepSet,
   updateSetFields,
   deleteSet,
   updateSessionMeta,
@@ -3066,7 +3067,12 @@ export function mount(root, defs) {
 
     const buildCompactSetRowHtml = (st, idxNum, blk, isFocused, prevSt = null) => {
       const isDrop = st.setType === 'drop' && st.parentSetId;
-      const badge = isDrop ? `D${st.dropIndex ?? ''}` : (st.setType === 'warmup' ? 'W' : `S${idxNum}`);
+      const isMyo = st.setType === 'myorep' && st.parentSetId;
+      const badge = isMyo
+        ? `M${st.dropIndex ?? ''}`
+        : isDrop
+          ? `D${st.dropIndex ?? ''}`
+          : (st.setType === 'warmup' ? 'W' : `S${idxNum}`);
       const isBw = st.trackingType === 'bodyweight_reps';
       const isTime = st.trackingType === 'time';
       const weightVal = kgToDisplay(st.weightKg, unit);
@@ -3184,11 +3190,11 @@ export function mount(root, defs) {
       let workIdx = 0;
       let workNum = 0;
       const detailSetsHtml = exSets.map((st) => {
-        const isDrop = st.setType === 'drop' && st.parentSetId;
+        const isChild = (st.setType === 'drop' || st.setType === 'myorep') && st.parentSetId;
         const isWarmup = st.setType === 'warmup';
-        if (!isDrop && !isWarmup) workNum += 1;
+        if (!isChild && !isWarmup) workNum += 1;
         let prevSt = null;
-        if (!isDrop && !isWarmup) {
+        if (!isChild && !isWarmup) {
           prevSt = lastWorkSets[workIdx] || null;
           workIdx += 1;
         }
@@ -3246,9 +3252,15 @@ export function mount(root, defs) {
         let modifierBarHtml = '';
         if (focusedSet) {
           const fIsDrop = focusedSet.setType === 'drop' && focusedSet.parentSetId;
+          const fIsMyo = focusedSet.setType === 'myorep' && focusedSet.parentSetId;
+          const fIsChild = fIsDrop || fIsMyo;
           const fIsTime = focusedSet.trackingType === 'time';
-          const fWorkIdx = exSets.filter((s) => !(s.setType === 'drop' && s.parentSetId) && s.setType !== 'warmup').indexOf(focusedSet);
-          const fBadge = fIsDrop ? `D${focusedSet.dropIndex ?? ''}` : (focusedSet.setType === 'warmup' ? 'W' : `S${fWorkIdx >= 0 ? fWorkIdx + 1 : 1}`);
+          const fWorkIdx = exSets.filter((s) => !((s.setType === 'drop' || s.setType === 'myorep') && s.parentSetId) && s.setType !== 'warmup').indexOf(focusedSet);
+          const fBadge = fIsMyo
+            ? `M${focusedSet.dropIndex ?? ''}`
+            : fIsDrop
+              ? `D${focusedSet.dropIndex ?? ''}`
+              : (focusedSet.setType === 'warmup' ? 'W' : `S${fWorkIdx >= 0 ? fWorkIdx + 1 : 1}`);
           modifierBarHtml = `
             <div class="logger-modifier-bar" data-mod-set-id="${esc(focusedSet.id)}">
               <span class="logger-set-badge logger-mod-badge">${esc(fBadge)}</span>
@@ -3271,7 +3283,8 @@ export function mount(root, defs) {
                 </div>
               `}
               <div class="logger-mod-actions">
-                ${!fIsDrop && !fIsTime && focusedSet.setType !== 'warmup' && focusedSet.trackingType === 'weight_reps' ? `<button type="button" class="ghost logger-mini-btn" data-logger-add-drop="${esc(focusedSet.id)}" title="Add drop set">+ Drop</button>` : ''}
+                ${!fIsChild && !fIsTime && focusedSet.setType !== 'warmup' && focusedSet.trackingType === 'weight_reps' ? `<button type="button" class="ghost logger-mini-btn" data-logger-add-drop="${esc(focusedSet.id)}" title="Add drop set">+ Drop</button>` : ''}
+                ${( !fIsDrop ) && !fIsTime && focusedSet.setType !== 'warmup' && focusedSet.trackingType === 'weight_reps' ? `<button type="button" class="ghost logger-mini-btn" data-logger-add-myo="${esc(focusedSet.parentSetId || focusedSet.id)}" title="Add Myo-rep mini-set (same weight, 15s rest)">+ Myo</button>` : ''}
                 <button type="button" class="ghost logger-mini-btn" data-logger-del-set="${esc(focusedSet.id)}" aria-label="Delete selected set" title="Delete selected set">✕</button>
               </div>
             </div>`;
@@ -3889,7 +3902,7 @@ export function mount(root, defs) {
         const active = loadActiveWorkout(appDb, activeLoggerSessionId);
         const blk = active?.blocks.find((b) => b.id === bId);
         for (const s of blk?.sets || []) {
-          if (s.exerciseId === xId && s.setType !== 'drop') {
+          if (s.exerciseId === xId && s.setType !== 'drop' && s.setType !== 'myorep') {
             updateSetFields(appDb, s.id, { restSec: restVal });
           }
         }
@@ -4495,6 +4508,13 @@ export function mount(root, defs) {
       const dropBtn = e.target.closest('[data-logger-add-drop]');
       if (dropBtn) {
         addDropSet(appDb, dropBtn.dataset.loggerAddDrop);
+        await savePersistedAppDb(appDb);
+        await renderActiveLogger();
+        return;
+      }
+      const myoBtn = e.target.closest('[data-logger-add-myo]');
+      if (myoBtn) {
+        addMyoRepSet(appDb, myoBtn.dataset.loggerAddMyo);
         await savePersistedAppDb(appDb);
         await renderActiveLogger();
         return;

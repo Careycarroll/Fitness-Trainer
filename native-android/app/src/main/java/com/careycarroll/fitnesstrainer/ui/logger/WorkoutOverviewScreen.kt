@@ -392,8 +392,14 @@ private fun OverviewExerciseCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val setBadge = when {
+                        st.setType == "myorep" -> "M${st.dropIndex ?: ""}"
+                        st.setType == "drop" -> "D${st.dropIndex ?: ""}"
+                        st.setType == "warmup" -> "W"
+                        else -> "${idx + 1}"
+                    }
                     Text(
-                        "${if (st.setType == "warmup") "W" else (idx + 1)}   $line",
+                        "$setBadge   $line",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (st.isComplete == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
