@@ -7,6 +7,7 @@ import com.careycarroll.fitnesstrainer.data.db.AppDatabase
 import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutSessionEntity
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.engine.BenchmarkDef
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
@@ -15,7 +16,9 @@ import com.careycarroll.fitnesstrainer.engine.GeneratedSession
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.StyleDef
+import com.careycarroll.fitnesstrainer.ui.secondary.KnownMaxEntry
 import com.careycarroll.fitnesstrainer.ui.secondary.PlannerDefaultsState
+import com.careycarroll.fitnesstrainer.ui.secondary.TrainingDefaultsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.math.round
 
 data class WodRequest(
     val track: String = "hiit",
@@ -69,17 +73,22 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             val loaded = withContext(Dispatchers.IO) {
                 EngineDefs.loadFromAssets(getApplication())
             }
+            val json = Json { ignoreUnknownKeys = true }
             val savedDefaults = db.settingsDao().get("planner_defaults")?.let { raw ->
-                runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()
+                runCatching { json.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()
             }
+            val trainingDefaults = db.settingsDao().get("training_defaults")?.let { raw ->
+                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
+            }
+            _request.value = _request.value.copy(
+                styleId = savedDefaults?.styleId ?: _request.value.styleId,
+                splitId = if (savedDefaults != null) savedDefaults.splitId else _request.value.splitId,
+                daysPerWeek = savedDefaults?.daysPerWeek ?: _request.value.daysPerWeek,
+                blockWeeks = savedDefaults?.blockWeeks ?: _request.value.blockWeeks,
+                skillLevel = savedDefaults?.skillLevel ?: _request.value.skillLevel,
+                avoidJoints = trainingDefaults?.avoidJoints ?: _request.value.avoidJoints
+            )
             if (savedDefaults != null) {
-                _request.value = _request.value.copy(
-                    styleId = savedDefaults.styleId,
-                    splitId = savedDefaults.splitId,
-                    daysPerWeek = savedDefaults.daysPerWeek,
-                    blockWeeks = savedDefaults.blockWeeks,
-                    skillLevel = savedDefaults.skillLevel
-                )
                 _wodRequest.value = _wodRequest.value.copy(skillLevel = savedDefaults.skillLevel)
             }
             _defs.value = loaded
@@ -147,6 +156,15 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                     status = "planned"
                 )
             )
+            val json = Json { ignoreUnknownKeys = true }
+            val trainingDefaults = db.settingsDao().get("training_defaults")?.let { raw ->
+                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
+            }
+            val plateIncrement = (trainingDefaults?.plateIncrement ?: 5.0).let { if (it > 0.0) it else 5.0 }
+            val maxesByExId = db.settingsDao().get("exercise_maxes")?.let { raw ->
+                runCatching { json.decodeFromString<List<KnownMaxEntry>>(raw) }.getOrNull()
+            }?.associate { it.exerciseId to it.e1rmLb } ?: emptyMap()
+
             val newBlocks = mutableListOf<WorkoutBlockEntity>()
             val newSets = mutableListOf<LoggedSetEntity>()
             var setOrder = 0
@@ -167,6 +185,12 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                 for (r in 0 until maxSets) {
                     for (item in blk.items) {
                         if (r < item.setCount) {
+                            val prescribedWeightKg = item.intensityPct?.let { pct ->
+                                maxesByExId[item.exerciseId]?.takeIf { it > 0.0 }?.let { e1rmLb ->
+                                    val targetLb = round((e1rmLb * (pct / 100.0)) / plateIncrement) * plateIncrement
+                                    WorkoutLogic.displayToKg(targetLb, "lb")
+                                }
+                            }
                             newSets.add(
                                 LoggedSetEntity(
                                     id = "set_${UUID.randomUUID()}",
@@ -175,6 +199,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                                     exerciseId = item.exerciseId,
                                     orderIndex = setOrder++,
                                     setType = "working",
+                                    weightKg = prescribedWeightKg,
                                     reps = item.reps,
                                     durationSec = item.durationSec,
                                     rir = item.rir.toDouble(),

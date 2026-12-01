@@ -240,7 +240,7 @@ fun PlannerScreen(
                                         text = { Text("${st.name} (${st.domain})") },
                                         onClick = {
                                             styleMenuOpen = false
-                                            vm.updateRequest { it.copy(styleId = st.id) }
+                                            vm.updateRequest { it.copy(styleId = st.id, splitId = null) }
                                         }
                                     )
                                 }

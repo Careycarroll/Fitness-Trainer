@@ -85,4 +85,75 @@ class EngineParityTest {
         assertEquals("circuit", sess.blocks.first().blockType)
         assertEquals(1800, sess.blocks.first().timeCapSec)
     }
+
+    @Test
+    fun chooseSplit_respectsStylePreferredSplitsAndDomain() {
+        val splits = listOf(
+            SplitDef("upper-lower-4", "Upper / Lower x4", 4, 4, listOf(
+                SplitDayDef("Upper A", listOf("push_h", "pull_h")),
+                SplitDayDef("Lower A", listOf("squat", "hinge")),
+                SplitDayDef("Upper B", listOf("push_h", "pull_h")),
+                SplitDayDef("Lower B", listOf("squat", "hinge"))
+            )),
+            SplitDef("powerlifting-4", "Powerlifting x4", 4, 4, listOf(
+                SplitDayDef("Squat", listOf("squat")),
+                SplitDayDef("Bench", listOf("push_h")),
+                SplitDayDef("Deadlift", listOf("hinge")),
+                SplitDayDef("Accessories", listOf("pull_h"))
+            )),
+            SplitDef("conditioning-3", "Conditioning x3", 3, 3, listOf(
+                SplitDayDef("Metcon A", listOf("core")),
+                SplitDayDef("Metcon B", listOf("core")),
+                SplitDayDef("Metcon C", listOf("core"))
+            )),
+            SplitDef("mobility-3", "Mobility x3", 3, 3, listOf(
+                SplitDayDef("Flow A", listOf("core")),
+                SplitDayDef("Flow B", listOf("core")),
+                SplitDayDef("Flow C", listOf("core"))
+            ))
+        )
+        val pl = StyleDef(
+            id = "powerlifting", name = "Powerlifting", domain = "load",
+            repRange = RangeInt(1, 5), intensityBand = RangeDouble(0.75, 0.92),
+            setsPerMainLift = RangeInt(3, 5),
+            preferredSplits = listOf("powerlifting-4", "upper-lower-4")
+        )
+        val hiit = StyleDef(
+            id = "hiit", name = "HIIT", domain = "time",
+            repRange = RangeInt(10, 20), intensityBand = RangeDouble(0.0, 0.0),
+            setsPerMainLift = RangeInt(3, 4),
+            preferredSplits = listOf("conditioning-3")
+        )
+        val yoga = StyleDef(
+            id = "yoga", name = "Yoga", domain = "mobility",
+            repRange = RangeInt(1, 1), intensityBand = RangeDouble(0.0, 0.0),
+            setsPerMainLift = RangeInt(1, 2)
+        )
+
+        assertEquals("powerlifting-4", PlannerEngine.chooseSplit(splits, 4, pl).id)
+        assertEquals("conditioning-3", PlannerEngine.chooseSplit(splits, 3, hiit).id)
+        assertEquals("mobility-3", PlannerEngine.chooseSplit(splits, 3, yoga).id)
+    }
+
+    @Test
+    fun generate_respectsAvoidJointsFilter() {
+        val base = sampleDefs()
+        val updatedExercises = base.exercises.map { ex ->
+            if (ex.id == "back-squat") ex.copy(jointLoad = listOf("knee", "low_back")) else ex
+        }
+        val defs = base.copy(exercises = updatedExercises)
+        val req = PlanRequest(
+            styleId = "hypertrophy",
+            equipmentProfileId = "home",
+            daysPerWeek = 2,
+            blockWeeks = 2,
+            avoidJoints = setOf("knee"),
+            seed = 77L
+        )
+        val prog = PlannerEngine.generate(req, defs)
+        val allExIds = prog.weeks.flatMap { it.sessions }.flatMap { it.blocks }.flatMap { it.items }.map { it.exerciseId }
+        assertTrue(allExIds.isNotEmpty())
+        assertTrue("back-squat should be excluded when avoiding knee", "back-squat" !in allExIds)
+        assertTrue("goblet-squat should still be eligible", "goblet-squat" in allExIds)
+    }
 }

@@ -55,6 +55,7 @@ data class StyleDef(
     val restSeconds: RestSpec? = null,
     val workRest: WorkRestSpec? = null,
     val patternEmphasis: Map<String, Double> = emptyMap(),
+    val preferredSplits: List<String> = emptyList(),
     val fatigueBudget: Int = 18
 )
 
@@ -128,7 +129,8 @@ data class EngineExerciseDef(
     val isCompound: Boolean = false,
     val selectable: Boolean = true,
     val trackingType: String = "weight_reps",
-    val scoring: String = "load"
+    val scoring: String = "load",
+    val jointLoad: List<String> = emptyList()
 )
 
 @Serializable
@@ -166,6 +168,7 @@ data class PlanRequest(
     val daysPerWeek: Int = 4,
     val blockWeeks: Int = 4,
     val skillLevel: Int = 2,
+    val avoidJoints: Set<String> = emptySet(),
     val availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"),
     val seed: Long = 1337L
 )
@@ -215,20 +218,32 @@ data class GeneratedProgram(
 )
 
 object PlannerEngine {
+    fun chooseSplit(splits: List<SplitDef>, daysPerWeek: Int, style: StyleDef): SplitDef {
+        val pool = when (style.domain) {
+            "time" -> splits.filter { it.id.startsWith("conditioning") }
+            "mobility" -> splits.filter { it.id.startsWith("mobility") }
+            else -> splits.filter { !it.id.startsWith("conditioning") && !it.id.startsWith("mobility") }
+        }.ifEmpty { splits }
+
+        val preferred = style.preferredSplits.mapNotNull { id -> pool.find { it.id == id } }
+        preferred.find { it.daysPerWeek == daysPerWeek }?.let { return it }
+        pool.find { it.daysPerWeek == daysPerWeek }?.let { return it }
+        val list = preferred.ifEmpty { pool }
+        return list.minByOrNull { kotlin.math.abs(it.daysPerWeek - daysPerWeek) } ?: splits.first()
+    }
+
     fun generate(request: PlanRequest, defs: EngineDefs): GeneratedProgram {
         val style = defs.styles.find { it.id == request.styleId } ?: defs.styles.first()
         val profile = defs.equipmentProfiles.find { it.id == request.equipmentProfileId } ?: defs.equipmentProfiles.first()
         val availableEquip = profile.available.toSet()
 
         val split = request.splitId?.let { id -> defs.splits.find { it.id == id } }
-            ?: defs.splits
-                .filter { it.daysPerWeek <= request.daysPerWeek }
-                .maxByOrNull { it.daysPerWeek }
-            ?: defs.splits.first()
+            ?: chooseSplit(defs.splits, request.daysPerWeek, style)
 
         val domainCatalog = defs.exercises.filter { ex ->
             ex.selectable &&
                 ex.skill <= request.skillLevel &&
+                ex.jointLoad.none { it in request.avoidJoints } &&
                 ex.equipment.all { it in availableEquip } &&
                 when (style.domain) {
                     "load" -> ex.scoring == "load" || ex.scoring == "both"
