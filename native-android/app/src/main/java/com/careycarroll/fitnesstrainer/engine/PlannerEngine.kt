@@ -122,7 +122,6 @@ data class EngineExerciseDef(
     val pattern: String = "isolation",
     val equipment: List<String> = emptyList(),
     val primaryMuscles: List<String> = emptyList(),
-    val secondaryMuscles: List<String> = emptyList(),
     val fatigueCost: Int = 2,
     val skill: Int = 2,
     val defaultRIR: Int = 2,
@@ -132,7 +131,8 @@ data class EngineExerciseDef(
     val trackingType: String = "weight_reps",
     val scoring: String = "load",
     val jointLoad: List<String> = emptyList(),
-    val position: String? = null
+    val position: String? = null,
+    val secondaryMuscles: List<String> = emptyList()
 )
 
 @Serializable
