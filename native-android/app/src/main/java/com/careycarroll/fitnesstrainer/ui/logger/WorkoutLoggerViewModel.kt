@@ -657,7 +657,7 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         val u = _unit.value
         viewModelScope.launch {
             val parent = loggerDao.getSet(parentSetId) ?: return@launch
-            val td = settingsDao.get("training_defaults")?.let { raw ->
+            val td = db.settingsDao().get("training_defaults")?.let { raw ->
                 runCatching { json.decodeFromString<com.careycarroll.fitnesstrainer.ui.secondary.TrainingDefaultsState>(raw) }.getOrNull()
             }
             val dropFrac = (100 - (td?.dropSetPct ?: 20).coerceIn(5, 50)) / 100.0
