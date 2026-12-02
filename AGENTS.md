@@ -11,6 +11,7 @@ against field names it had *assumed* rather than *read*.
 - macOS, zsh, VS Code, repo already cloned.
 - `gh` CLI installed and **already authenticated** — never emit `gh auth login`.
 - `npm`, `node`, `python3` available. No internet inside any sandbox you use.
+- **Android / Kotlin local toolchain:** OpenJDK 21 (`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`) and Android SDK `android-35` (`/opt/homebrew/share/android-commandlinetools`, configured in `native-android/local.properties`) are installed locally.
 - The human runs every command by hand and pastes the output back. You cannot
   see the machine, the filesystem, the browser, or the running app.
 
@@ -174,18 +175,20 @@ untouched while the earlier ones are already saved.
 
 ## Verifying your own work
 
-**Do NOT run `npm run check`, `npm run build`, `npm run cap:sync`, or full
+**Do NOT run `npm run check`, `npm run build`, `npm run cap:sync`, `./gradlew`, or full
 test/build validation automatically** unless the user explicitly asks you to.
 To save tokens, the human runs verification manually.
 
 At the end of each implementation, provide a single copy/pasteable terminal
-command block that chains the gate (`npm run check && npm run cap:sync`),
+command block that chains the gate (`npm run check && npm run cap:sync`, plus
+`(cd native-android && JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ./gradlew testDebugUnitTest assembleDebug)` whenever `native-android/` was touched),
 `git add`, `git commit`, and `git push origin main` for the user to run:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)" && \
   npm run check && \
   npm run cap:sync && \
+  (cd native-android && JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ./gradlew testDebugUnitTest assembleDebug) && \
   git add <changed-files> && \
   git commit -m "type(scope): summary" && \
   git push origin main
@@ -267,8 +270,10 @@ State known limitations in the message rather than omitting them.
   that supersedes or refines it. Add it to *both* tables in `docs/adr/README.md`.
 - **`js/data/exercises.seed.json` is generated.** Edit `data/exercises/*.csv`
   and run `npm run build:seed`.
-- **Gate before committing:** `npm run check && npm run cap:sync` (run by the
-  human via the copy/pasteable command block provided at the end of each task).
+- **Gate before committing:** `npm run check && npm run cap:sync` (plus local
+  `(cd native-android && JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ./gradlew testDebugUnitTest assembleDebug)`
+  when touching Kotlin/Android) run by the human via the copy/pasteable command
+  block provided at the end of each task.
 - **Determinism (ADR-002):** the same seed must produce byte-identical output.
   Any change to selection needs a before/after comparison across styles and
   profiles proving unrelated output is unchanged.
