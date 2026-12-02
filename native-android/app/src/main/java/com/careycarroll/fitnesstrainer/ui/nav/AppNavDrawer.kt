@@ -43,7 +43,7 @@ enum class AppDestination(val title: String, val icon: String) {
     TRENDS("Trends & Analytics", "📈"),
     MEALS("Meal Tracker", "🥗"),
     CATALOG("Exercise Catalog", "📚"),
-    SETTINGS("Settings", "⚙️")
+    SETTINGS("My Profile", "👤")
 }
 
 @Composable
@@ -75,7 +75,7 @@ fun AppDrawerContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = if (inWorkout) "Workout Exercises" else if (current == AppDestination.SETTINGS) "Settings" else "Menu",
+                text = if (inWorkout) "Workout Exercises" else if (current == AppDestination.SETTINGS) "My Profile" else "Menu",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )

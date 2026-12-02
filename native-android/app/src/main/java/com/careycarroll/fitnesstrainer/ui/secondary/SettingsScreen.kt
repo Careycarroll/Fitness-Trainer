@@ -43,6 +43,41 @@ import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.ui.logger.ExercisePickerDialog
 import kotlinx.serialization.json.Json
 
+private val equipmentCategories: List<Pair<String, Set<String>>> = listOf(
+    "Small Weights & Bands" to setOf("dumbbell", "kettlebell", "bands", "med_ball", "sandbag"),
+    "Bars & Plates" to setOf("barbell", "ez_bar", "safety_bar", "trap_bar", "landmine", "plate"),
+    "Benches & Racks" to setOf("bench", "rack", "pullup_bar", "dip_bar", "back_extension_bench", "captains_chair", "platform", "slant_board"),
+    "Machines & Cables" to setOf(
+        "cable", "lat_pulldown", "seated_row", "chest_supported_row", "chest_press_machine",
+        "incline_press_machine", "shoulder_press_machine", "pec_deck", "lateral_raise_machine",
+        "preacher_curl_machine", "triceps_extension_machine", "leg_press", "hack_squat",
+        "belt_squat", "smith_machine", "leg_extension_machine", "leg_curl_machine",
+        "hip_thrust_machine", "hip_abductor_machine", "calf_machine", "ab_crunch_machine"
+    ),
+    "Cardio & Conditioning" to setOf(
+        "treadmill", "stationary_bike", "air_bike", "elliptical", "rower", "ski_erg",
+        "stair_climber", "jump_rope", "battle_ropes", "sled", "heavy_bag"
+    ),
+    "Bodyweight & Accessories" to setOf(
+        "bodyweight", "ab_wheel", "box", "dip_belt", "rings", "stability_ball", "suspension_trainer"
+    )
+)
+
+private fun groupEquipmentTokens(tokens: List<String>): List<Pair<String, List<String>>> {
+    val grouped = mutableListOf<Pair<String, List<String>>>()
+    val assigned = mutableSetOf<String>()
+    for ((title, set) in equipmentCategories) {
+        val matches = tokens.filter { it in set }
+        if (matches.isNotEmpty()) {
+            grouped.add(title to matches)
+            assigned.addAll(matches)
+        }
+    }
+    val remaining = tokens.filter { it !in assigned }
+    if (remaining.isNotEmpty()) grouped.add("Other" to remaining)
+    return grouped
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -57,6 +92,9 @@ fun SettingsScreen(
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val uiScale by vm.uiScale.collectAsStateWithLifecycle()
     val unit by vm.unit.collectAsStateWithLifecycle()
+    val distanceUnit by vm.distanceUnit.collectAsStateWithLifecycle()
+    val workoutsCount by vm.workoutsCount.collectAsStateWithLifecycle()
+    val latestBodyWeightKg by vm.latestBodyWeightKg.collectAsStateWithLifecycle()
     val templates by vm.templates.collectAsStateWithLifecycle()
     val profiles by vm.equipmentProfiles.collectAsStateWithLifecycle()
     val allTokens by vm.equipmentTokens.collectAsStateWithLifecycle()
@@ -91,6 +129,42 @@ fun SettingsScreen(
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "profile_header") {
+            val bwDisp = latestBodyWeightKg?.let { "${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit))} $unit" } ?: "—"
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("My Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${unit.uppercase()} · ${distanceUnit.uppercase()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Workouts: $workoutsCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Bodyweight: $bwDisp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("1RMs: ${knownMaxes.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        "Active Gym: ${activeProfile?.name ?: "None"} (${activeTokens.size} items)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         item(key = "settings_tabs") {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -166,20 +240,30 @@ fun SettingsScreen(
                                             Text("Clear All")
                                         }
                                     }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        allTokens.forEach { tok ->
-                                            val has = tok in activeTokens
-                                            FilterChip(
-                                                selected = has,
-                                                onClick = {
-                                                    val next = if (has) activeTokens - tok else activeTokens + tok
-                                                    vm.saveProfileTokens(activeProfile.id, activeProfile.name, next)
-                                                },
-                                                label = { Text(tok.replace('_', ' ')) }
-                                            )
+                                    val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
+                                    groupedTokens.forEach { (category, tokens) ->
+                                        Text(
+                                            category,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            tokens.forEach { tok ->
+                                                val has = tok in activeTokens
+                                                FilterChip(
+                                                    selected = has,
+                                                    onClick = {
+                                                        val next = if (has) activeTokens - tok else activeTokens + tok
+                                                        vm.saveProfileTokens(activeProfile.id, activeProfile.name, next)
+                                                    },
+                                                    label = { Text(tok.replace('_', ' ')) }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -187,21 +271,17 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
 
+            SettingsSection.DEFAULTS -> {
                 item(key = "defaults_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Equipment & Training Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("Display Weight Unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = unit == "lb", onClick = { vm.setUnit("lb") }, label = { Text("Pounds (lb)") })
-                                FilterChip(selected = unit == "kg", onClick = { vm.setUnit("kg") }, label = { Text("Kilograms (kg)") })
-                            }
-
-                            Text("Plate Increment", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Training & Bar Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("Plate Increment ($unit)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -211,6 +291,17 @@ fun SettingsScreen(
                                         selected = defaults.plateIncrement == inc,
                                         onClick = { vm.updateTrainingDefaults { it.copy(plateIncrement = inc) } },
                                         label = { Text(WorkoutLogic.formatNum(inc)) }
+                                    )
+                                }
+                            }
+
+                            Text("Drop-Set Weight Drop %", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(15, 20, 25, 30).forEach { pct ->
+                                    FilterChip(
+                                        selected = defaults.dropSetPct == pct,
+                                        onClick = { vm.updateTrainingDefaults { it.copy(dropSetPct = pct) } },
+                                        label = { Text("-$pct%") }
                                     )
                                 }
                             }
@@ -396,32 +487,30 @@ fun SettingsScreen(
                     }
                 }
 
-                item(key = "tmpl_hdr") {
-                    Text("Saved Workout Templates (${templates.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                }
-                items(templates, key = { it.id }) { tmpl ->
+            }
+
+            SettingsSection.PREFERENCES -> {
+                item(key = "units_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tmpl.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                Text(tmpl.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Units", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("Weight Unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = unit == "lb", onClick = { vm.setUnit("lb") }, label = { Text("Pounds (lb)") })
+                                FilterChip(selected = unit == "kg", onClick = { vm.setUnit("kg") }, label = { Text("Kilograms (kg)") })
                             }
-                            TextButton(onClick = { vm.deleteTemplate(tmpl.id) }) { Text("Delete") }
+                            Text("Distance Unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = distanceUnit == "mi", onClick = { vm.setDistanceUnit("mi") }, label = { Text("Miles (mi)") })
+                                FilterChip(selected = distanceUnit == "km", onClick = { vm.setDistanceUnit("km") }, label = { Text("Kilometers (km)") })
+                            }
                         }
                     }
                 }
-            }
 
-            SettingsSection.APPEARANCE -> {
                 item(key = "theme_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -448,7 +537,7 @@ fun SettingsScreen(
                                 }
                             }
                             Text(
-                                "Sample: Barbell Back Squat · 3 sets × 8 reps @ 225 lb",
+                                "Sample: Barbell Back Squat · 3 × 8 @ 225 $unit · 1.0 $distanceUnit",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -457,7 +546,7 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection.BACKUP -> {
+            SettingsSection.DATABASE -> {
                 item(key = "db_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -491,6 +580,29 @@ fun SettingsScreen(
                             if (!backupStatus.isNullOrBlank()) {
                                 Text(backupStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
+                        }
+                    }
+                }
+                item(key = "tmpl_hdr") {
+                    Text("Saved Workout Templates (${templates.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                items(templates, key = { it.id }) { tmpl ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tmpl.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                Text(tmpl.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { vm.deleteTemplate(tmpl.id) }) { Text("Delete") }
                         }
                     }
                 }

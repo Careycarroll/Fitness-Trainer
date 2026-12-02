@@ -657,10 +657,15 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         val u = _unit.value
         viewModelScope.launch {
             val parent = loggerDao.getSet(parentSetId) ?: return@launch
+            val td = settingsDao.get("training_defaults")?.let { raw ->
+                runCatching { json.decodeFromString<com.careycarroll.fitnesstrainer.ui.secondary.TrainingDefaultsState>(raw) }.getOrNull()
+            }
+            val dropFrac = (100 - (td?.dropSetPct ?: 20).coerceIn(5, 50)) / 100.0
+            val inc = (td?.plateIncrement ?: 5.0).let { if (it > 0.0) it else 5.0 }
             val dropWt = parent.weightKg?.let {
-                val disp = WorkoutLogic.kgToDisplay(it, u) * 0.8
-                val rounded = (disp / 5.0).roundToInt() * 5.0
-                WorkoutLogic.displayToKg(max(5.0, rounded), u)
+                val disp = WorkoutLogic.kgToDisplay(it, u) * dropFrac
+                val rounded = (disp / inc).roundToInt() * inc
+                WorkoutLogic.displayToKg(max(inc, rounded), u)
             }
             insertChildSet(
                 parentSetId = parentSetId,

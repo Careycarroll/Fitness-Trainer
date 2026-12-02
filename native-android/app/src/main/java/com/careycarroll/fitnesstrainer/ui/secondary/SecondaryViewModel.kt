@@ -52,9 +52,10 @@ data class TopLiftRow(
 )
 
 enum class SettingsSection(val key: String, val label: String) {
-    GYM("gym", "🏋️ Gym, Equipment, & Defaults"),
-    APPEARANCE("appearance", "🎨 Appearance & UI"),
-    BACKUP("backup", "💾 App Data & Backup")
+    GYM("gym", "🏋️ Gym & Equipment"),
+    DEFAULTS("defaults", "🎛️ Defaults & 1RM"),
+    PREFERENCES("preferences", "⚙️ App Preferences"),
+    DATABASE("database", "💾 Database")
 }
 
 @Serializable
@@ -89,6 +90,7 @@ data class TrainingDefaultsState(
     val ezBarWeight: Double = 25.0,
     val safetyBarWeight: Double = 65.0,
     val wodPrepSec: Int = 5,
+    val dropSetPct: Int = 20,
     val avoidJoints: Set<String> = emptySet()
 )
 
@@ -154,6 +156,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _unit = MutableStateFlow("lb")
     val unit: StateFlow<String> = _unit.asStateFlow()
 
+    private val _distanceUnit = MutableStateFlow("mi")
+    val distanceUnit: StateFlow<String> = _distanceUnit.asStateFlow()
+
     private val _backupStatus = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
@@ -171,6 +176,12 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val completedSets = trendsDao.observeCompletedSets()
+    val workoutsCount: StateFlow<Int> = completedSets
+        .map { list -> list.map { it.sessionId }.distinct().size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val latestBodyWeightKg: StateFlow<Double?> = bodyMetrics
+        .map { list -> list.firstOrNull { it.weightKg != null }?.weightKg }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val exercisesList: StateFlow<List<ExerciseEntity>> = exerciseDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -211,7 +222,7 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                 runCatching {
                     val raw = getApplication<Application>().assets.open("data/landmarks.json").bufferedReader().use { it.readText() }
                     val obj = json.parseToJsonElement(raw).jsonObject
-                    val target = obj["muscles"]?.jsonObject ?: obj
+                    val target = obj["landmarks"]?.jsonObject ?: obj["muscles"]?.jsonObject ?: obj
                     target.mapValues { (_, v) -> json.decodeFromString<MuscleLandmark>(v.toString()) }
                 }.getOrDefault(emptyMap())
             }
@@ -226,6 +237,7 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             settingsDao.get("theme_mode")?.let { _themeMode.value = it.trim('"') }
             settingsDao.get("ui_scale")?.toIntOrNull()?.let { _uiScale.value = it }
             settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
+            settingsDao.get("distance_unit")?.let { _distanceUnit.value = it.trim('"') }
             settingsDao.get("volume_landmarks")?.let { raw ->
                 runCatching { _landmarkOverrides.value = json.decodeFromString(raw) }
             }
@@ -338,6 +350,11 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     fun setUnit(unit: String) {
         _unit.value = unit
         viewModelScope.launch { settingsDao.set(UserSettingEntity("display_unit", "\"$unit\"")) }
+    }
+
+    fun setDistanceUnit(unit: String) {
+        _distanceUnit.value = unit
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("distance_unit", "\"$unit\"")) }
     }
 
     fun logBodyWeight(displayWeight: Double) {
