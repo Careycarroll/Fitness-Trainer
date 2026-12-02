@@ -214,8 +214,9 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
             instructionsCache = runCatching {
                 val raw = getApplication<Application>().assets.open("data/instructions.json")
                     .bufferedReader().use { it.readText() }
-                val obj = json.parseToJsonElement(raw).jsonObject
-                obj.mapValues { (_, v) ->
+                val rootObj = json.parseToJsonElement(raw).jsonObject
+                val entriesObj = rootObj["instructions"]?.jsonObject ?: rootObj
+                entriesObj.mapValues { (_, v) ->
                     v.jsonObject["steps"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
                 }
             }.getOrDefault(emptyMap())

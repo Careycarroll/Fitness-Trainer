@@ -89,6 +89,7 @@ fun CatalogScreen(
 
     var detailExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     var detailSteps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var instructionsMap by remember { mutableStateOf<Map<String, List<String>>?>(null) }
 
     val parsedMeta = remember(exercises) {
         exercises.associate { ex ->
@@ -142,13 +143,17 @@ fun CatalogScreen(
 
     LaunchedEffect(detailExercise?.id) {
         val exId = detailExercise?.id ?: return@LaunchedEffect
-        detailSteps = withContext(Dispatchers.IO) {
+        val map = instructionsMap ?: withContext(Dispatchers.IO) {
             runCatching {
                 val raw = context.assets.open("data/instructions.json").bufferedReader().use { it.readText() }
-                val obj = catalogJson.parseToJsonElement(raw).jsonObject
-                obj[exId]?.jsonObject?.get("steps")?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
-            }.getOrDefault(emptyList())
-        }
+                val rootObj = catalogJson.parseToJsonElement(raw).jsonObject
+                val entriesObj = rootObj["instructions"]?.jsonObject ?: rootObj
+                entriesObj.mapValues { (_, v) ->
+                    v.jsonObject["steps"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+                }
+            }.getOrDefault(emptyMap())
+        }.also { instructionsMap = it }
+        detailSteps = map[exId] ?: emptyList()
     }
 
     Column(
@@ -302,9 +307,11 @@ fun CatalogScreen(
                     if (sec.isNotEmpty()) {
                         Text("Secondary: ${sec.joinToString(", ", transform = ::formatToken)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (eq.isNotEmpty()) {
-                        Text("Equipment: ${eq.joinToString(", ", transform = ::formatToken)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text(
+                        "Equipment: ${if (eq.isNotEmpty()) eq.joinToString(", ", transform = ::formatToken) else "Bodyweight"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     LazyColumn(modifier = Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (detailSteps.isEmpty()) {
                             item { Text("No form instructions recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

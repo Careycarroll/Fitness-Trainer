@@ -157,6 +157,30 @@ fun ExerciseTrackScreen(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (exObj != null) {
+                        item(key = "info_meta") {
+                            val eqList = runCatching {
+                                kotlinx.serialization.json.Json.decodeFromString<List<String>>(exObj.equipment)
+                            }.getOrDefault(emptyList())
+                            val primList = runCatching {
+                                kotlinx.serialization.json.Json.decodeFromString<List<String>>(exObj.primaryMuscles)
+                            }.getOrDefault(emptyList())
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (primList.isNotEmpty()) {
+                                    Text(
+                                        "Muscles: ${primList.joinToString(", ") { it.replace('_', ' ') }}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    "Equipment: ${if (eqList.isNotEmpty()) eqList.joinToString(", ") { it.replace('_', ' ') } else "Bodyweight"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     if (instructions.isEmpty()) {
                         item { Text("No instructions recorded.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
