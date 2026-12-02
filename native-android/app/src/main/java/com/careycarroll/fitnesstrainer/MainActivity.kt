@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DrawerValue
@@ -72,6 +73,7 @@ import com.careycarroll.fitnesstrainer.ui.planner.PlannerViewModel
 import com.careycarroll.fitnesstrainer.ui.secondary.MealsScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.SecondaryViewModel
 import com.careycarroll.fitnesstrainer.ui.secondary.SettingsScreen
+import com.careycarroll.fitnesstrainer.ui.secondary.SettingsSection
 import com.careycarroll.fitnesstrainer.ui.secondary.TrendsScreen
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
@@ -195,6 +197,7 @@ private fun FitnessTrainerAppContent(
         activeSessionId != null && activeExercise != null ->
             exerciseMap[activeExercise!!.exerciseId]?.name ?: activeExercise!!.exerciseId
         activeSessionId != null -> session?.title ?: "Active Workout"
+        currentDest == AppDestination.SETTINGS && settingsSection == SettingsSection.APP_SETTINGS -> "App Settings"
         else -> currentDest.title
     }
 
@@ -212,6 +215,9 @@ private fun FitnessTrainerAppContent(
                 activeExercise = activeExercise,
                 onSelectDestination = { dest ->
                     loggerVm.closeSession()
+                    if (dest == AppDestination.SETTINGS && settingsSection == SettingsSection.APP_SETTINGS) {
+                        secondaryVm.setSettingsSection(SettingsSection.GYM)
+                    }
                     currentDest = dest
                     scope.launch { drawerState.close() }
                 },
@@ -308,6 +314,15 @@ private fun FitnessTrainerAppContent(
                                     modifier = Modifier.padding(end = 8.dp)
                                 ) {
                                     Text("← Log")
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = {
+                                        secondaryVm.setSettingsSection(SettingsSection.APP_SETTINGS)
+                                        currentDest = AppDestination.SETTINGS
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Settings, contentDescription = "App Settings")
                                 }
                             }
                         },

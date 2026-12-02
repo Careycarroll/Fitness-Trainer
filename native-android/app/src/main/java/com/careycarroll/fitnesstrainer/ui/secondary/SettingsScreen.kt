@@ -129,53 +129,56 @@ fun SettingsScreen(
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "profile_header") {
-            val bwDisp = latestBodyWeightKg?.let { "${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit))} $unit" } ?: "—"
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("My Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (section != SettingsSection.APP_SETTINGS) {
+            item(key = "profile_header") {
+                val bwDisp = latestBodyWeightKg?.let { "${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit))} $unit" } ?: "—"
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("My Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${unit.uppercase()} · ${distanceUnit.uppercase()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Workouts: $workoutsCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Bodyweight: $bwDisp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("1RMs: ${knownMaxes.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(
-                            "${unit.uppercase()} · ${distanceUnit.uppercase()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            "Active Gym: ${activeProfile?.name ?: "None"} (${activeTokens.size} items)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Workouts: $workoutsCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Bodyweight: $bwDisp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("1RMs: ${knownMaxes.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        "Active Gym: ${activeProfile?.name ?: "None"} (${activeTokens.size} items)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-        }
 
-        item(key = "settings_tabs") {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SettingsSection.entries.forEach { sec ->
-                    FilterChip(
-                        selected = section == sec,
-                        onClick = { vm.setSettingsSection(sec) },
-                        label = { Text(sec.label) }
-                    )
+            item(key = "settings_tabs") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(SettingsSection.GYM, SettingsSection.DEFAULTS).forEach { sec ->
+                        FilterChip(
+                            selected = section == sec,
+                            onClick = { vm.setSettingsSection(sec) },
+                            label = { Text(sec.label, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -489,7 +492,23 @@ fun SettingsScreen(
 
             }
 
-            SettingsSection.PREFERENCES -> {
+            SettingsSection.APP_SETTINGS -> {
+                item(key = "back_to_profile") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { vm.setSettingsSection(SettingsSection.GYM) }) {
+                            Text("← My Profile")
+                        }
+                        Text(
+                            "Preferences & Database",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 item(key = "units_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -544,9 +563,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
 
-            SettingsSection.DATABASE -> {
                 item(key = "db_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

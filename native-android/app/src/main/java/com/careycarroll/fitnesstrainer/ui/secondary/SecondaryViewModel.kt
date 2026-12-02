@@ -89,8 +89,7 @@ private fun defaultTrendCards(): List<TrendCardConfig> = listOf(
 enum class SettingsSection(val key: String, val label: String) {
     GYM("gym", "🏋️ Gym & Equipment"),
     DEFAULTS("defaults", "🎛️ Defaults & 1RM"),
-    PREFERENCES("preferences", "⚙️ App Preferences"),
-    DATABASE("database", "💾 Database")
+    APP_SETTINGS("app_settings", "⚙️ App Settings")
 }
 
 @Serializable
