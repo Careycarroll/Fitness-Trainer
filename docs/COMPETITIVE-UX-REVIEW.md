@@ -80,15 +80,47 @@ Core product principle: **100% local-only, zero account/login wall, zero paywall
 
 ---
 
-## 4. Upcoming Reviews
+## 4. Liftosaur
 
-- [ ] **Liftosaur** — Evaluate programmable progression rules, minimal dark logger UX, and built-in program/template authoring.
+- **Account / Paywall:** Local-usable for logging and scripting; **Graphs / Charts** are paywalled.
+
+### Pros (Worth Borrowing)
+
+- **In-Workout Exercise Strip (`1/2`, `0/4`):** Horizontal quick-switcher at the top of the active workout showing set completion progress per exercise without backing out.
+- **Inline Plate Loader & Expandable Rest Timer:** `"See plates for each side"` link directly under the focused set, plus a compact floating rest timer (`00:10 / 03:00`) that expands with `-15s` / `+15s` / skip controls.
+- **Per-Exercise Settings (`Exercise Stats`):** `Default Rounding`, `Is Unilateral`, **`Two weights (count both)`** (clear dumbbell weight convention), `1 Rep Max` + calculator, and inline exercise notes.
+- **Multi-Week Side-by-Side Comparison (`Edit` grid):** `Week 1 | Week 2 | Week 3` columns make weekly `%` / weight progression easy to scan at a glance.
+- **Curated Preset Library (`programs/builtin`):** Proven community templates (`P-Zero Full Body`, `GZCLP`, `5/3/1 BBB`, `nSuns`, `PHUL`, etc.) driven by compact ramped-set + AMRAP specs.
+
+### Cons (Avoid)
+
+- **Too technical for everyday lifters:** Exposes raw script/template syntax (`me_upper tmpl`, `dp(5lb, 12, 20)`, `Playground`), and assumes the user already has a scripted program rather than generating one.
+- **Paywalls charts** (`Graphs` tab).
+
+### Gaps vs. Fitness-Trainer
+
+- **Where Fitness-Trainer is already ahead:** Procedural multi-week generator (`Program Builder` + `Daily HIIT & WODs`), joint-load safety gates, MV/MEV/MAV/MRV volume landmarks, and zero chart paywalls.
+- **Where Fitness-Trainer can improve:**
+  - Add a **horizontal exercise quick-switcher** (`1/3`, `0/4`) inside `ExerciseTrackScreen` and an inline **plate-loader** link under the active set.
+  - Add a **`Two weights (count both)`** / per-exercise rounding & 1RM editor on the Exercise Detail / Info sheet.
+  - Port a curated Top ~12 industry-standard presets (`M7.6` / `#79`) without exposing raw scripting syntax.
 
 ---
 
-## 5. Candidate Upgrade Backlog (For Final Review)
+## 5. Upcoming Reviews
+
+- [ ] **Fitnotes** (Drive folder ready)
+- [ ] **Gravl (AI)** (Drive folder ready)
+- [ ] **Jim Stoppani** (Drive folder ready)
+- [ ] **Lift Off** (Drive folder ready)
+
+---
+
+## 6. Candidate Upgrade Backlog (For Final Review)
 
 - [ ] **Catalog UX:** Cascading filter pills (`Muscle` → `Pattern` → `Equipment` → `Type`), live match count, A–Z headers, `Most used` sort, `Create` custom exercise, and `Custom only` toggle.
-- [ ] **Exercise Detail UX:** `Info` / `Instructions` (`Preparation`, `Execution`, `Key Tips`) / `History` tabs, inline `Add note`, and `Similar (N)` swap suggestions.
+- [ ] **Exercise Detail UX:** `Info` / `Instructions` (`Preparation`, `Execution`, `Key Tips`) / `History` tabs, inline `Add note`, `Similar (N)` swap suggestions, and per-exercise `Unilateral` / `Two weights` / `1RM` settings.
+- [ ] **Workout Logger UX:** Horizontal exercise progress strip (`1/3`, `0/4`), inline `See plates for each side` link under focused set, and expandable floating rest timer (`-15s` / `+15s`).
 - [ ] **Trends & Analytics:** Composable chart cards (`Exercise`, `Muscle`, `Training`, `Measurement`), timeframe selector (`1w`–`All`), weekly `M–S` activity strip, bodyweight chart, and unlocked logged-volume **Muscle Map** against `landmarks.json`.
-- [ ] **Settings & Defaults:** Grouped equipment checklist, configurable drop-set `%`, deload `%` / `RIR`, and warm-up / rest-timer presets by exercise size.
+- [ ] **Settings & Defaults:** Units (`lbs` vs `kg`, `mi` vs `km`), grouped equipment checklist, configurable drop-set `%`, deload `%` / `RIR`, and warm-up / rest-timer presets by exercise size.
+- [ ] **Program Presets (`#79` / `M7.6`):** Curated Top 12 industry-standard presets (`5/3/1`, `GZCLP`, `P-Zero Full Body`, `StrongLifts 5×5`, `Reddit PPL`, `PHUL`, etc.) with per-set `%` ramps and `AMRAP (+)` flags.
