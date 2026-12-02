@@ -178,7 +178,7 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val completedSets = trendsDao.observeCompletedSets()
     val workoutsCount: StateFlow<Int> = completedSets
-        .map { list -> list.map { it.sessionId }.distinct().size }
+        .map { list -> list.map { it.date }.distinct().size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val latestBodyWeightKg: StateFlow<Double?> = bodyMetrics
         .map { list -> list.firstOrNull { it.weightKg != null }?.weightKg }
