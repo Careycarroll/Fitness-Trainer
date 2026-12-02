@@ -1,27 +1,38 @@
 package com.careycarroll.fitnesstrainer.ui.secondary
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,24 +41,175 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.careycarroll.fitnesstrainer.data.db.BodyMetricEntity
+import com.careycarroll.fitnesstrainer.data.db.CompletedSetSummary
+import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.ui.logger.ExercisePickerDialog
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import kotlin.math.roundToInt
 
+private val trendsJson = Json { ignoreUnknownKeys = true }
+
+private fun formatMuscleLabel(tok: String): String =
+    tok.replace('_', ' ').split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+
+private fun decodeMuscles(raw: String): List<String> =
+    runCatching { trendsJson.parseToJsonElement(raw).jsonArray.map { it.jsonPrimitive.content } }
+        .getOrDefault(emptyList())
+
+private fun cutoffDateFor(tf: TrendTimeframe, today: LocalDate = LocalDate.now()): String? =
+    tf.days?.let { today.minusDays(it).toString() }
+
+private fun weekStartOf(dateStr: String): String =
+    runCatching {
+        LocalDate.parse(dateStr).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
+    }.getOrDefault(dateStr)
+
+private fun exerciseSeries(
+    sets: List<CompletedSetSummary>,
+    exerciseId: String,
+    metric: String,
+    unit: String,
+    cutoff: String?
+): List<Pair<String, Double>> {
+    val byDate = linkedMapOf<String, MutableList<CompletedSetSummary>>()
+    for (st in sets) {
+        if (st.exerciseId != exerciseId) continue
+        if (cutoff != null && st.date < cutoff) continue
+        byDate.getOrPut(st.date) { mutableListOf() }.add(st)
+    }
+    return byDate.entries.sortedBy { it.key }.mapNotNull { (date, daySets) ->
+        val value = when (metric) {
+            "best_weight" -> daySets.mapNotNull { it.weightKg }.maxOrNull()?.let { WorkoutLogic.kgToDisplay(it, unit) }
+            "volume" -> daySets.sumOf { s ->
+                val w = s.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
+                w * (s.reps ?: 0)
+            }
+            "reps" -> daySets.sumOf { it.reps ?: 0 }.toDouble()
+            else -> daySets.mapNotNull { s ->
+                val w = s.weightKg ?: return@mapNotNull null
+                val r = s.reps ?: return@mapNotNull null
+                if (w <= 0.0 || r <= 0) null else WorkoutLogic.kgToDisplay(WorkoutLogic.estimate1RmKg(w, r), unit)
+            }.maxOrNull()
+        }
+        value?.let { date to it }
+    }
+}
+
+private fun muscleWeeklySeries(
+    sets: List<CompletedSetSummary>,
+    exMap: Map<String, ExerciseEntity>,
+    muscle: String,
+    cutoff: String?
+): List<Pair<String, Double>> {
+    val byWeek = linkedMapOf<String, Double>()
+    for (st in sets) {
+        if (cutoff != null && st.date < cutoff) continue
+        val ex = exMap[st.exerciseId] ?: continue
+        val prim = decodeMuscles(ex.primaryMuscles)
+        val sec = decodeMuscles(ex.secondaryMuscles)
+        val credit = (if (muscle in prim) 1.0 else 0.0) + (if (muscle in sec) 0.5 else 0.0)
+        if (credit > 0.0) {
+            val wk = weekStartOf(st.date)
+            byWeek[wk] = (byWeek[wk] ?: 0.0) + credit
+        }
+    }
+    return byWeek.entries.sortedBy { it.key }.map { it.key to it.value }
+}
+
+private fun trainingWeeklySeries(
+    sets: List<CompletedSetSummary>,
+    metric: String,
+    unit: String,
+    cutoff: String?
+): List<Pair<String, Double>> {
+    val byWeek = linkedMapOf<String, MutableList<CompletedSetSummary>>()
+    for (st in sets) {
+        if (cutoff != null && st.date < cutoff) continue
+        byWeek.getOrPut(weekStartOf(st.date)) { mutableListOf() }.add(st)
+    }
+    return byWeek.entries.sortedBy { it.key }.map { (wk, wkSets) ->
+        val value = when (metric) {
+            "sets" -> wkSets.size.toDouble()
+            "volume" -> wkSets.sumOf { s ->
+                val w = s.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
+                w * (s.reps ?: 0)
+            }
+            else -> wkSets.map { it.date }.distinct().size.toDouble()
+        }
+        wk to value
+    }
+}
+
+private fun weeklyStreakCount(sets: List<CompletedSetSummary>, today: LocalDate = LocalDate.now()): Int {
+    val activeWeeks = sets.map { weekStartOf(it.date) }.toSet()
+    var wk = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    if (wk.toString() !in activeWeeks) {
+        wk = wk.minusWeeks(1)
+    }
+    var streak = 0
+    while (wk.toString() in activeWeeks) {
+        streak += 1
+        wk = wk.minusWeeks(1)
+    }
+    return streak
+}
+
+private fun measurementSeries(
+    metrics: List<BodyMetricEntity>,
+    metric: String,
+    unit: String,
+    cutoff: String?
+): List<Pair<String, Double>> {
+    return metrics
+        .filter { cutoff == null || it.date >= cutoff }
+        .sortedBy { it.date }
+        .mapNotNull { bm ->
+            val v = if (metric == "body_fat") bm.bodyFatPct else bm.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) }
+            v?.let { bm.date to it }
+        }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrendsScreen(
     vm: SecondaryViewModel,
     modifier: Modifier = Modifier
 ) {
+    val trendCards by vm.trendCards.collectAsStateWithLifecycle()
+    val timeframe by vm.trendTimeframe.collectAsStateWithLifecycle()
+    val completedSets by vm.allCompletedSets.collectAsStateWithLifecycle()
     val weeklyVol by vm.weeklyVolume.collectAsStateWithLifecycle()
-    val topLifts by vm.topLifts.collectAsStateWithLifecycle()
     val bodyMetrics by vm.bodyMetrics.collectAsStateWithLifecycle()
+    val exercises by vm.exercisesList.collectAsStateWithLifecycle()
+    val landmarks by vm.landmarks.collectAsStateWithLifecycle()
     val unit by vm.unit.collectAsStateWithLifecycle()
 
-    var bwText by remember { mutableStateOf("") }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<TrendCardConfig?>(null) }
+    var pickingExerciseForCard by remember { mutableStateOf<TrendCardConfig?>(null) }
+
+    val exMap = remember(exercises) { exercises.associateBy { it.id } }
+    val cutoff = remember(timeframe) { cutoffDateFor(timeframe) }
 
     LazyColumn(
         modifier = modifier
@@ -55,106 +217,676 @@ fun TrendsScreen(
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "bw_card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        item(key = "trends_controls") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("⚖️ Body Weight", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = bwText,
-                            onValueChange = { bwText = it },
-                            label = { Text("Weight ($unit)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TrendTimeframe.entries.forEach { tf ->
+                        FilterChip(
+                            selected = timeframe == tf,
+                            onClick = { vm.setTrendTimeframe(tf) },
+                            label = { Text(tf.label) }
                         )
-                        Button(onClick = {
-                            bwText.toDoubleOrNull()?.let {
-                                vm.logBodyWeight(it)
-                                bwText = ""
-                            }
-                        }) { Text("Log") }
                     }
-                    bodyMetrics.take(3).forEach { bm ->
-                        val disp = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(bm.weightKg, unit))
-                        Text("${bm.date}: $disp $unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                }
+                OutlinedButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text("+ Add")
                 }
             }
         }
 
-        item(key = "vol_header") {
-            Text("7-Day Muscle Volume (vs. MEV–MRV)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        }
-
-        items(weeklyVol, key = { it.muscle }) { row ->
-            val pct = (row.sets.toFloat() / row.landmark.mrv.coerceAtLeast(1)).coerceIn(0f, 1f)
-            val barColor = when {
-                row.sets > row.landmark.mrv -> Color(0xFFEF4444)
-                row.sets >= row.landmark.mav -> Color(0xFFEAB308)
-                row.sets >= row.landmark.mev -> Color(0xFF22C55E)
-                else -> Color(0xFF64748B)
-            }
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.muscle.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${row.sets} / ${row.landmark.mav}–${row.landmark.mrv} sets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(MaterialTheme.colorScheme.outline)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(pct)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(barColor)
-                        )
-                    }
-                }
-            }
-        }
-
-        item(key = "lifts_header") {
-            Text("🏆 Top Estimated 1RMs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        }
-
-        if (topLifts.isEmpty()) {
-            item(key = "no_lifts") {
-                Text("Complete strength sets to track estimated 1RMs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            items(topLifts, key = { it.exerciseId }) { lift ->
-                val e1rm = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(lift.bestEst1RmKg, unit))
-                val bestW = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(lift.bestWeightKg, unit))
+        if (trendCards.isEmpty()) {
+            item(key = "empty_trends") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(lift.exerciseName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("~$e1rm $unit (max $bestW)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text("No trend cards pinned yet.", style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = { showAddDialog = true }) { Text("+ Add Chart") }
                     }
+                }
+            }
+        } else {
+            items(trendCards, key = { it.id }) { card ->
+                when (card.type) {
+                    TrendCardType.EXERCISE -> ExerciseTrendCard(
+                        card = card,
+                        exName = exMap[card.exerciseId]?.name ?: card.exerciseId,
+                        sets = completedSets,
+                        unit = unit,
+                        cutoff = cutoff,
+                        onEdit = { editingCard = card }
+                    )
+
+                    TrendCardType.MUSCLE -> MuscleTrendCard(
+                        card = card,
+                        weeklyVol = weeklyVol,
+                        sets = completedSets,
+                        exMap = exMap,
+                        landmarks = landmarks,
+                        cutoff = cutoff,
+                        onEdit = { editingCard = card }
+                    )
+
+                    TrendCardType.TRAINING -> TrainingTrendCard(
+                        card = card,
+                        sets = completedSets,
+                        unit = unit,
+                        cutoff = cutoff,
+                        onEdit = { editingCard = card }
+                    )
+
+                    TrendCardType.MEASUREMENT -> MeasurementTrendCard(
+                        card = card,
+                        bodyMetrics = bodyMetrics,
+                        unit = unit,
+                        cutoff = cutoff,
+                        onLog = { wt, bf -> vm.logBodyMetric(wt, bf) },
+                        onEdit = { editingCard = card }
+                    )
                 }
             }
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+
+    if (showAddDialog) {
+        Dialog(onDismissRequest = { showAddDialog = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Add Chart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showAddDialog = false }) { Text("✕") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddChartTile(TrendCardType.EXERCISE, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.EXERCISE)
+                            showAddDialog = false
+                        }
+                        AddChartTile(TrendCardType.MUSCLE, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.MUSCLE)
+                            showAddDialog = false
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddChartTile(TrendCardType.TRAINING, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.TRAINING)
+                            showAddDialog = false
+                        }
+                        AddChartTile(TrendCardType.MEASUREMENT, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.MEASUREMENT)
+                            showAddDialog = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingCard?.let { card ->
+        ChartOptionsDialog(
+            card = card,
+            exName = exMap[card.exerciseId]?.name ?: card.exerciseId,
+            muscles = landmarks.keys.sorted(),
+            onPickExercise = {
+                editingCard = null
+                pickingExerciseForCard = card
+            },
+            onUpdate = { updated ->
+                vm.updateTrendCard(updated)
+                editingCard = updated
+            },
+            onRemove = {
+                vm.removeTrendCard(card.id)
+                editingCard = null
+            },
+            onDismiss = { editingCard = null }
+        )
+    }
+
+    pickingExerciseForCard?.let { card ->
+        ExercisePickerDialog(
+            title = "Select Exercise",
+            exercises = exercises,
+            onDismiss = { pickingExerciseForCard = null },
+            onPick = { ex, _ ->
+                val updated = card.copy(exerciseId = ex.id)
+                vm.updateTrendCard(updated)
+                pickingExerciseForCard = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddChartTile(
+    type: TrendCardType,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 18.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(type.icon, style = MaterialTheme.typography.headlineSmall)
+            Text(type.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun TrendCardHeader(
+    title: String,
+    badge: String,
+    onEdit: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(6.dp)
+            ) {
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            TextButton(onClick = onEdit) { Text("⚙") }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseTrendCard(
+    card: TrendCardConfig,
+    exName: String,
+    sets: List<CompletedSetSummary>,
+    unit: String,
+    cutoff: String?,
+    onEdit: () -> Unit
+) {
+    val points = remember(sets, card.exerciseId, card.metric, unit, cutoff) {
+        exerciseSeries(sets, card.exerciseId, card.metric, unit, cutoff)
+    }
+    val metricLabel = when (card.metric) {
+        "best_weight" -> "Best $unit"
+        "volume" -> "Volume"
+        "reps" -> "Reps"
+        else -> "Est. 1RM"
+    }
+    val unitSuffix = when (card.metric) {
+        "reps" -> "reps"
+        else -> unit
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TrendCardHeader("🏋️ $exName", metricLabel, onEdit)
+            if (points.isEmpty()) {
+                Text(
+                    "No completed sets for $exName in this timeframe.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val latest = WorkoutLogic.formatNum(points.last().second)
+                val best = WorkoutLogic.formatNum(points.maxOf { it.second })
+                Text(
+                    "Latest: $latest $unitSuffix · Best: $best $unitSuffix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LineTrendChart(points = points)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleTrendCard(
+    card: TrendCardConfig,
+    weeklyVol: List<MuscleVolumeRow>,
+    sets: List<CompletedSetSummary>,
+    exMap: Map<String, ExerciseEntity>,
+    landmarks: Map<String, MuscleLandmark>,
+    cutoff: String?,
+    onEdit: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (card.muscle == "all") {
+                TrendCardHeader("💪 Sets per Muscle (7d)", "vs. MEV–MRV", onEdit)
+                if (weeklyVol.isEmpty()) {
+                    Text("No muscle landmarks loaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        weeklyVol.forEach { row ->
+                            val pct = (row.sets.toFloat() / row.landmark.mrv.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val ringColor = when {
+                                row.sets > row.landmark.mrv -> Color(0xFFEF4444)
+                                row.sets >= row.landmark.mav -> Color(0xFFEAB308)
+                                row.sets >= row.landmark.mev -> Color(0xFF22C55E)
+                                row.sets > 0 -> Color(0xFF38BDF8)
+                                else -> Color(0xFF64748B)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(50.dp)) {
+                                    val trackColor = MaterialTheme.colorScheme.outline
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawArc(
+                                            color = trackColor,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f,
+                                            useCenter = false,
+                                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                        if (pct > 0f) {
+                                            drawArc(
+                                                color = ringColor,
+                                                startAngle = -90f,
+                                                sweepAngle = 360f * pct,
+                                                useCenter = false,
+                                                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+                                        }
+                                    }
+                                    Text("${row.sets}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    formatMuscleLabel(row.muscle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val points = remember(sets, exMap, card.muscle, cutoff) {
+                    muscleWeeklySeries(sets, exMap, card.muscle, cutoff)
+                }
+                val lm = landmarks[card.muscle]
+                TrendCardHeader("💪 ${formatMuscleLabel(card.muscle)}", "Weekly Sets", onEdit)
+                if (points.isEmpty()) {
+                    Text(
+                        "No logged sets for ${formatMuscleLabel(card.muscle)} in this timeframe.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    if (lm != null) {
+                        Text(
+                            "MEV ${lm.mev} · MAV ${lm.mav} · MRV ${lm.mrv} sets/wk",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    BarTrendChart(points = points, maxValueHint = lm?.mrv?.toDouble())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainingTrendCard(
+    card: TrendCardConfig,
+    sets: List<CompletedSetSummary>,
+    unit: String,
+    cutoff: String?,
+    onEdit: () -> Unit
+) {
+    val points = remember(sets, card.metric, unit, cutoff) {
+        trainingWeeklySeries(sets, card.metric, unit, cutoff)
+    }
+    val streak = remember(sets) { weeklyStreakCount(sets) }
+    val metricLabel = when (card.metric) {
+        "sets" -> "Sets / wk"
+        "volume" -> "Volume ($unit)"
+        else -> "Workouts / wk"
+    }
+    val today = remember { LocalDate.now() }
+    val monday = remember(today) { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+    val activeThisWeek = remember(sets, monday) {
+        val start = monday.toString()
+        sets.filter { it.date >= start }.map { it.date }.toSet()
+    }
+    val dayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TrendCardHeader("🔥 Training Consistency", metricLabel, onEdit)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Streak: ${streak}w · This week: ${activeThisWeek.size} workouts",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                dayLetters.forEachIndexed { idx, letter ->
+                    val dStr = monday.plusDays(idx.toLong()).toString()
+                    val active = dStr in activeThisWeek
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Text(
+                            letter,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            if (points.isNotEmpty()) {
+                BarTrendChart(points = points)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeasurementTrendCard(
+    card: TrendCardConfig,
+    bodyMetrics: List<BodyMetricEntity>,
+    unit: String,
+    cutoff: String?,
+    onLog: (Double?, Double?) -> Unit,
+    onEdit: () -> Unit
+) {
+    val isBf = card.metric == "body_fat"
+    val points = remember(bodyMetrics, card.metric, unit, cutoff) {
+        measurementSeries(bodyMetrics, card.metric, unit, cutoff)
+    }
+    var inputText by remember(card.metric) { mutableStateOf("") }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TrendCardHeader(
+                if (isBf) "⚖️ Body Fat %" else "⚖️ Body Weight",
+                if (isBf) "%" else unit,
+                onEdit
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    label = { Text(if (isBf) "Body Fat (%)" else "Weight ($unit)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(onClick = {
+                    val v = inputText.toDoubleOrNull()
+                    if (v != null && v > 0) {
+                        if (isBf) onLog(null, v) else onLog(v, null)
+                        inputText = ""
+                    }
+                }) { Text("Log") }
+            }
+            if (points.isNotEmpty()) {
+                val latest = WorkoutLogic.formatNum(points.last().second)
+                Text(
+                    "Latest: $latest ${if (isBf) "%" else unit}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LineTrendChart(points = points)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineTrendChart(points: List<Pair<String, Double>>) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outline
+    val minVal = points.minOf { it.second }
+    val maxVal = points.maxOf { it.second }
+    val span = (maxVal - minVal).takeIf { it > 0.0 } ?: 1.0
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .padding(vertical = 6.dp)
+        ) {
+            drawLine(gridColor, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+
+            if (points.size == 1) {
+                drawCircle(lineColor, radius = 6.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f))
+                return@Canvas
+            }
+
+            val path = Path()
+            val coords = points.mapIndexed { idx, (_, v) ->
+                val x = (idx.toFloat() / (points.size - 1).coerceAtLeast(1)) * size.width
+                val y = size.height - (((v - minVal) / span).toFloat() * size.height)
+                Offset(x, y)
+            }
+            coords.forEachIndexed { idx, pt ->
+                if (idx == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+            }
+            drawPath(path, color = lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+            coords.forEach { pt ->
+                drawCircle(lineColor, radius = 3.5.dp.toPx(), center = pt)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Min ${WorkoutLogic.formatNum(minVal)} · Max ${WorkoutLogic.formatNum(maxVal)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(points.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun BarTrendChart(
+    points: List<Pair<String, Double>>,
+    maxValueHint: Double? = null
+) {
+    val barColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outline
+    val maxVal = maxOf(points.maxOf { it.second }, maxValueHint ?: 0.0).takeIf { it > 0.0 } ?: 1.0
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .padding(vertical = 4.dp)
+        ) {
+            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+            val slotW = size.width / points.size.coerceAtLeast(1)
+            val barW = (slotW * 0.58f).coerceAtMost(28.dp.toPx())
+            points.forEachIndexed { idx, (_, v) ->
+                val h = ((v / maxVal).toFloat() * size.height).coerceAtLeast(3.dp.toPx())
+                val left = idx * slotW + (slotW - barW) / 2f
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset(left, size.height - h),
+                    size = Size(barW, h),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Peak: ${(maxVal * 10.0).roundToInt() / 10.0}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(points.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartOptionsDialog(
+    card: TrendCardConfig,
+    exName: String,
+    muscles: List<String>,
+    onPickExercise: () -> Unit,
+    onUpdate: (TrendCardConfig) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${card.type.icon} ${card.type.label} Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+
+                when (card.type) {
+                    TrendCardType.EXERCISE -> {
+                        OutlinedButton(onClick = onPickExercise, modifier = Modifier.fillMaxWidth()) {
+                            Text("Exercise: $exName", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("Metric", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("e1rm" to "Est. 1RM", "best_weight" to "Best Weight", "volume" to "Volume", "reps" to "Reps").forEach { (k, lbl) ->
+                                FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
+                            }
+                        }
+                    }
+
+                    TrendCardType.MUSCLE -> {
+                        Text("Muscle Group", style = MaterialTheme.typography.labelMedium)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = card.muscle == "all",
+                                onClick = { onUpdate(card.copy(muscle = "all")) },
+                                label = { Text("All (7d Rings)") }
+                            )
+                            muscles.forEach { m ->
+                                FilterChip(
+                                    selected = card.muscle == m,
+                                    onClick = { onUpdate(card.copy(muscle = m)) },
+                                    label = { Text(formatMuscleLabel(m)) }
+                                )
+                            }
+                        }
+                    }
+
+                    TrendCardType.TRAINING -> {
+                        Text("Metric", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("workouts" to "Workouts / wk", "sets" to "Sets / wk", "volume" to "Volume / wk").forEach { (k, lbl) ->
+                                FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
+                            }
+                        }
+                    }
+
+                    TrendCardType.MEASUREMENT -> {
+                        Text("Measurement", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = card.metric != "body_fat", onClick = { onUpdate(card.copy(metric = "weight")) }, label = { Text("Bodyweight") })
+                            FilterChip(selected = card.metric == "body_fat", onClick = { onUpdate(card.copy(metric = "body_fat")) }, label = { Text("Body Fat %") })
+                        }
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onRemove) {
+                        Text("Remove Chart", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }

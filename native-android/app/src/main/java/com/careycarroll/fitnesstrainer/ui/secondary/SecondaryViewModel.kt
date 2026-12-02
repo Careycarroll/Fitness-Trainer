@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.careycarroll.fitnesstrainer.data.db.AppDatabase
 import com.careycarroll.fitnesstrainer.data.db.BodyMetricEntity
+import com.careycarroll.fitnesstrainer.data.db.CompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
 import com.careycarroll.fitnesstrainer.data.db.MealLogEntity
 import com.careycarroll.fitnesstrainer.data.db.MealPresetEntity
@@ -50,6 +51,39 @@ data class TopLiftRow(
     val exerciseName: String,
     val bestEst1RmKg: Double,
     val bestWeightKg: Double
+)
+
+@Serializable
+enum class TrendCardType(val label: String, val icon: String) {
+    EXERCISE("Exercise", "🏋️"),
+    MUSCLE("Muscle", "💪"),
+    TRAINING("Training", "🔥"),
+    MEASUREMENT("Measurement", "⚖️")
+}
+
+enum class TrendTimeframe(val label: String, val days: Long?) {
+    W1("1W", 7L),
+    M1("1M", 30L),
+    M3("3M", 90L),
+    M6("6M", 180L),
+    Y1("1Y", 365L),
+    ALL("All", null)
+}
+
+@Serializable
+data class TrendCardConfig(
+    val id: String,
+    val type: TrendCardType,
+    val exerciseId: String = "back-squat",
+    val muscle: String = "all",
+    val metric: String = "e1rm"
+)
+
+private fun defaultTrendCards(): List<TrendCardConfig> = listOf(
+    TrendCardConfig(id = "tc_training", type = TrendCardType.TRAINING, metric = "workouts"),
+    TrendCardConfig(id = "tc_muscle_rings", type = TrendCardType.MUSCLE, muscle = "all", metric = "sets"),
+    TrendCardConfig(id = "tc_bw", type = TrendCardType.MEASUREMENT, metric = "weight"),
+    TrendCardConfig(id = "tc_ex_squat", type = TrendCardType.EXERCISE, exerciseId = "back-squat", metric = "e1rm")
 )
 
 enum class SettingsSection(val key: String, val label: String) {
@@ -163,6 +197,12 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _backupStatus = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
+    private val _trendTimeframe = MutableStateFlow(TrendTimeframe.M1)
+    val trendTimeframe: StateFlow<TrendTimeframe> = _trendTimeframe.asStateFlow()
+
+    private val _trendCards = MutableStateFlow(defaultTrendCards())
+    val trendCards: StateFlow<List<TrendCardConfig>> = _trendCards.asStateFlow()
+
     val bodyMetrics: StateFlow<List<BodyMetricEntity>> = trendsDao.observeBodyMetrics()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -177,6 +217,8 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val completedSets = trendsDao.observeCompletedSets()
+    val allCompletedSets: StateFlow<List<CompletedSetSummary>> = completedSets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val workoutsCount: StateFlow<Int> = completedSets
         .map { list -> list.map { it.date }.distinct().size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
@@ -250,6 +292,12 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             }
             settingsDao.get("planner_defaults")?.let { raw ->
                 runCatching { _plannerDefaults.value = json.decodeFromString(raw) }
+            }
+            settingsDao.get("trend_cards")?.let { raw ->
+                runCatching {
+                    val decoded = json.decodeFromString<List<TrendCardConfig>>(raw)
+                    if (decoded.isNotEmpty()) _trendCards.value = decoded
+                }
             }
             _availableStyles.value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -358,19 +406,52 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { settingsDao.set(UserSettingEntity("distance_unit", "\"$unit\"")) }
     }
 
-    fun logBodyWeight(displayWeight: Double) {
-        val kg = WorkoutLogic.displayToKg(displayWeight, _unit.value) ?: return
+    fun setTrendTimeframe(tf: TrendTimeframe) {
+        _trendTimeframe.value = tf
+    }
+
+    private fun persistTrendCards(list: List<TrendCardConfig>) {
+        _trendCards.value = list
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("trend_cards", json.encodeToString(list))) }
+    }
+
+    fun addTrendCard(type: TrendCardType) {
+        val id = "tc_${UUID.randomUUID()}"
+        val defaultEx = topLifts.value.firstOrNull()?.exerciseId ?: "back-squat"
+        val card = when (type) {
+            TrendCardType.EXERCISE -> TrendCardConfig(id = id, type = type, exerciseId = defaultEx, metric = "e1rm")
+            TrendCardType.MUSCLE -> TrendCardConfig(id = id, type = type, muscle = "chest", metric = "sets")
+            TrendCardType.TRAINING -> TrendCardConfig(id = id, type = type, metric = "workouts")
+            TrendCardType.MEASUREMENT -> TrendCardConfig(id = id, type = type, metric = "weight")
+        }
+        persistTrendCards(_trendCards.value + card)
+    }
+
+    fun updateTrendCard(updated: TrendCardConfig) {
+        persistTrendCards(_trendCards.value.map { if (it.id == updated.id) updated else it })
+    }
+
+    fun removeTrendCard(id: String) {
+        persistTrendCards(_trendCards.value.filterNot { it.id == id })
+    }
+
+    fun logBodyMetric(displayWeight: Double?, bodyFatPct: Double?) {
+        val kg = displayWeight?.let { WorkoutLogic.displayToKg(it, _unit.value) }
+        if (kg == null && bodyFatPct == null) return
         viewModelScope.launch {
             trendsDao.upsertBodyMetric(
                 BodyMetricEntity(
                     id = "bm_${UUID.randomUUID()}",
                     date = LocalDate.now().toString(),
                     weightKg = kg,
+                    bodyFatPct = bodyFatPct,
                     createdAt = Instant.now().toString()
                 )
             )
         }
     }
+
+    fun logBodyWeight(displayWeight: Double) = logBodyMetric(displayWeight, null)
 
     fun shiftMealDate(days: Long) {
         _mealDate.value = _mealDate.value.plusDays(days)
