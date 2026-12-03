@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,35 +26,35 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -76,7 +75,6 @@ import com.careycarroll.fitnesstrainer.ui.logger.ExerciseTrackScreen
 import com.careycarroll.fitnesstrainer.ui.logger.WorkoutLoggerViewModel
 import com.careycarroll.fitnesstrainer.ui.logger.WorkoutOverviewScreen
 import com.careycarroll.fitnesstrainer.ui.nav.AppDestination
-import com.careycarroll.fitnesstrainer.ui.nav.AppDrawerContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerScreen
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerViewModel
@@ -150,9 +148,9 @@ private fun FitnessTrainerAppContent(
     secondaryVm: SecondaryViewModel,
     context: android.content.Context
 ) {
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var currentDest by remember { mutableStateOf(AppDestination.LOG_HOME) }
+    var showMoreNavSheet by remember { mutableStateOf(false) }
     val settingsSection by secondaryVm.settingsSection.collectAsStateWithLifecycle()
 
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -222,162 +220,116 @@ private fun FitnessTrainerAppContent(
 
     val inExerciseLog = activeSessionId != null && activeExercise != null
     val hideTopBar = inExerciseLog || currentDest == AppDestination.SETTINGS
-    val edgeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
-    val openThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
-    var dragStartX by remember { mutableFloatStateOf(-1f) }
-    var dragTotalX by remember { mutableFloatStateOf(0f) }
 
     BackHandler(
-        enabled = drawerState.isOpen ||
+        enabled = showMoreNavSheet ||
             activeExercise != null ||
             activeSessionId != null ||
             currentDest != AppDestination.LOG_HOME
     ) {
         when {
-            drawerState.isOpen -> scope.launch { drawerState.close() }
+            showMoreNavSheet -> showMoreNavSheet = false
             activeExercise != null -> loggerVm.backToOverview()
             activeSessionId != null -> loggerVm.closeSession()
             else -> currentDest = AppDestination.LOG_HOME
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = drawerState.isOpen,
-        drawerContent = {
-            AppDrawerContent(
-                current = currentDest,
-                inWorkout = activeSessionId != null,
-                inExercise = activeExercise != null,
-                settingsSection = settingsSection,
-                blocks = blocks,
-                sets = sets,
-                exerciseMap = exerciseMap,
-                activeExercise = activeExercise,
-                onSelectDestination = { dest ->
-                    loggerVm.closeSession()
-                    if (dest == AppDestination.SETTINGS && settingsSection == SettingsSection.APP_SETTINGS) {
-                        secondaryVm.setSettingsSection(SettingsSection.GYM)
-                    }
-                    currentDest = dest
-                    scope.launch { drawerState.close() }
-                },
-                onSelectSettingsSection = { sec ->
-                    secondaryVm.setSettingsSection(sec)
-                    scope.launch { drawerState.close() }
-                },
-                onSelectExercise = { bId, eId ->
-                    loggerVm.selectExercise(bId, eId)
-                    scope.launch { drawerState.close() }
-                },
-                onBackToWorkout = {
-                    loggerVm.backToOverview()
-                    scope.launch { drawerState.close() }
-                },
-                onGoHome = {
-                    loggerVm.closeSession()
-                    currentDest = AppDestination.LOG_HOME
-                    scope.launch { drawerState.close() }
-                }
-            )
-        }
-    ) {
-        Scaffold(
-            topBar = {
-                if (!hideTopBar) {
-                    Surface(
-                        color = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
+    Scaffold(
+        topBar = {
+            if (!hideTopBar) {
+                Surface(
+                    color = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(44.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        Text(
+                            text = topTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .height(44.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                                .weight(1f)
+                                .padding(horizontal = 6.dp)
+                        )
+                        if (activeSessionId == null && currentDest == AppDestination.LOG_HOME) {
+                            val nextMode = if (logViewMode == LogViewMode.CALENDAR) LogViewMode.LIST else LogViewMode.CALENDAR
                             IconButton(
-                                onClick = { scope.launch { drawerState.open() } },
+                                onClick = { homeVm.setViewMode(nextMode) },
                                 modifier = Modifier.size(36.dp)
                             ) {
-                                Icon(Icons.Default.Menu, contentDescription = "Open menu")
-                            }
-                            Text(
-                                text = topTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp)
-                            )
-                            if (activeSessionId != null) {
-                                OutlinedButton(
-                                    onClick = { loggerVm.closeSession() },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                    modifier = Modifier.padding(end = 6.dp)
-                                ) {
-                                    Text("← Log", style = MaterialTheme.typography.labelMedium)
-                                }
-                            } else if (currentDest == AppDestination.LOG_HOME) {
-                                val nextMode = if (logViewMode == LogViewMode.CALENDAR) LogViewMode.LIST else LogViewMode.CALENDAR
-                                IconButton(
-                                    onClick = { homeVm.setViewMode(nextMode) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (logViewMode == LogViewMode.CALENDAR) {
-                                            Icons.AutoMirrored.Filled.List
-                                        } else {
-                                            Icons.Default.DateRange
-                                        },
-                                        contentDescription = if (logViewMode == LogViewMode.CALENDAR) {
-                                            "Switch to List view"
-                                        } else {
-                                            "Switch to Calendar view"
-                                        }
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (logViewMode == LogViewMode.CALENDAR) {
+                                        Icons.AutoMirrored.Filled.List
+                                    } else {
+                                        Icons.Default.DateRange
+                                    },
+                                    contentDescription = if (logViewMode == LogViewMode.CALENDAR) {
+                                        "Switch to List view"
+                                    } else {
+                                        "Switch to Calendar view"
+                                    }
+                                )
                             }
                         }
                     }
                 }
             }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = if (!hideTopBar) 8.dp else 0.dp)
-                    .imePadding()
-                    .pointerInput(drawerState.isOpen) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                dragStartX = offset.x
-                                dragTotalX = 0f
-                            },
-                            onDragEnd = {
-                                dragStartX = -1f
-                                dragTotalX = 0f
-                            },
-                            onDragCancel = {
-                                dragStartX = -1f
-                                dragTotalX = 0f
-                            },
-                            onHorizontalDrag = { _, dragAmount ->
-                                if (!drawerState.isOpen && dragStartX > edgeThresholdPx) {
-                                    dragTotalX += dragAmount
-                                    if (dragTotalX > openThresholdPx) {
-                                        dragStartX = -1f
-                                        dragTotalX = 0f
-                                        scope.launch { drawerState.open() }
-                                    }
-                                }
-                            }
-                        )
-                    }
-            ) {
+        },
+        bottomBar = {
+            if (activeSessionId == null) {
+                val isMoreDest = currentDest == AppDestination.SETTINGS ||
+                    currentDest == AppDestination.CATALOG ||
+                    currentDest == AppDestination.MEALS
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = currentDest == AppDestination.LOG_HOME,
+                        onClick = { currentDest = AppDestination.LOG_HOME },
+                        icon = { Icon(Icons.Default.DateRange, contentDescription = "Log") },
+                        label = { Text("Log") }
+                    )
+                    NavigationBarItem(
+                        selected = currentDest == AppDestination.PLANNER,
+                        onClick = { currentDest = AppDestination.PLANNER },
+                        icon = { Icon(Icons.Default.Build, contentDescription = "Plan") },
+                        label = { Text("Plan") }
+                    )
+                    NavigationBarItem(
+                        selected = currentDest == AppDestination.TRENDS,
+                        onClick = { currentDest = AppDestination.TRENDS },
+                        icon = { Icon(Icons.Default.Star, contentDescription = "Trends") },
+                        label = { Text("Trends") }
+                    )
+                    NavigationBarItem(
+                        selected = currentDest == AppDestination.WOD,
+                        onClick = { currentDest = AppDestination.WOD },
+                        icon = { Icon(Icons.Default.PlayArrow, contentDescription = "WODs") },
+                        label = { Text("WODs") }
+                    )
+                    NavigationBarItem(
+                        selected = isMoreDest,
+                        onClick = { showMoreNavSheet = true },
+                        icon = { Icon(Icons.Default.Menu, contentDescription = "More") },
+                        label = { Text("More") }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = if (!hideTopBar) 8.dp else 0.dp)
+                .imePadding()
+        ) {
             when {
                 inExerciseLog -> ExerciseTrackScreen(
                     vm = loggerVm,
@@ -438,6 +390,37 @@ private fun FitnessTrainerAppContent(
                     modifier = Modifier.padding(innerPadding)
                 )
             }
+        }
+    }
+
+    if (showMoreNavSheet) {
+        ModalBottomSheet(onDismissRequest = { showMoreNavSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("More", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                listOf(
+                    AppDestination.SETTINGS to "👤 My Profile",
+                    AppDestination.CATALOG to "📚 Exercise Catalog",
+                    AppDestination.MEALS to "🥗 Meal Tracker"
+                ).forEach { (dest, label) ->
+                    OutlinedButton(
+                        onClick = {
+                            currentDest = dest
+                            showMoreNavSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (currentDest == dest) "$label ✓" else label,
+                            fontWeight = if (currentDest == dest) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
     }

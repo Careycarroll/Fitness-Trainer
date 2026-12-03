@@ -24,8 +24,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,6 +53,7 @@ import kotlin.math.max
 
 data class TargetGroupOption(val blockId: String?, val label: String)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExercisePickerDialog(
     title: String,
@@ -79,86 +82,85 @@ fun ExercisePickerDialog(
         }.take(60)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = onDismiss) { Text("✕") }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
 
-                if (targetOptions.isNotEmpty()) {
-                    val curLabel = targetOptions.find { it.blockId == selectedTargetBlockId }?.label ?: "New standalone exercise"
-                    Box {
-                        OutlinedButton(onClick = { targetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Add as: $curLabel", maxLines = 1)
-                        }
-                        DropdownMenu(expanded = targetMenuOpen, onDismissRequest = { targetMenuOpen = false }) {
-                            targetOptions.forEach { opt ->
-                                DropdownMenuItem(
-                                    text = { Text(opt.label) },
-                                    onClick = {
-                                        selectedTargetBlockId = opt.blockId
-                                        targetMenuOpen = false
-                                    }
-                                )
-                            }
+            if (targetOptions.isNotEmpty()) {
+                val curLabel = targetOptions.find { it.blockId == selectedTargetBlockId }?.label ?: "New standalone exercise"
+                Box {
+                    OutlinedButton(onClick = { targetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Add as: $curLabel", maxLines = 1)
+                    }
+                    DropdownMenu(expanded = targetMenuOpen, onDismissRequest = { targetMenuOpen = false }) {
+                        targetOptions.forEach { opt ->
+                            DropdownMenuItem(
+                                text = { Text(opt.label) },
+                                onClick = {
+                                    selectedTargetBlockId = opt.blockId
+                                    targetMenuOpen = false
+                                }
+                            )
                         }
                     }
                 }
+            }
 
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search name, muscle, equipment…") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search name, muscle, equipment…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    chips.forEach { c ->
-                        FilterChip(
-                            selected = activeMuscle == c,
-                            onClick = { activeMuscle = c },
-                            label = { Text(if (c == "all") "All" else c) }
-                        )
-                    }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                chips.forEach { c ->
+                    FilterChip(
+                        selected = activeMuscle == c,
+                        onClick = { activeMuscle = c },
+                        label = { Text(if (c == "all") "All" else c) }
+                    )
                 }
+            }
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filtered, key = { it.id }) { ex ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(ex, selectedTargetBlockId) }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 200.dp, max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(filtered, key = { it.id }) { ex ->
+                    OutlinedButton(
+                        onClick = { onPick(ex, selectedTargetBlockId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(vertical = 2.dp)
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(ex.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${ex.trackingType} · ${ex.pattern ?: "general"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(ex.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${ex.trackingType} · ${ex.pattern ?: "general"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

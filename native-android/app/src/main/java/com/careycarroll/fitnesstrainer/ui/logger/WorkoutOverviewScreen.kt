@@ -18,13 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -46,7 +50,7 @@ import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutOverviewScreen(
     vm: WorkoutLoggerViewModel,
@@ -68,96 +72,96 @@ fun WorkoutOverviewScreen(
     var showNoteModal by remember { mutableStateOf(false) }
     var showSaveTemplate by remember { mutableStateOf(false) }
     var selectedGroupType by remember { mutableStateOf("superset") }
-    var groupTypeMenuOpen by remember { mutableStateOf(false) }
+    var showGroupTypeSheet by remember { mutableStateOf(false) }
     var locationText by remember(session?.id) { mutableStateOf(session?.location ?: "") }
 
     val activeSess = session ?: return
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item(key = "head_card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = locationText,
-                        onValueChange = {
-                            locationText = it
-                            vm.updateSessionLocation(it)
-                        },
-                        placeholder = { Text("📍 Location / Gym") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Button(onClick = { showAddExercise = true }) {
-                            Text("+ Add Exercise")
-                        }
-                        OutlinedButton(onClick = { showNoteModal = true }) {
-                            Text(if (!activeSess.notes.isNullOrBlank()) "📝 Notes ✓" else "📝 Notes")
-                        }
-                        OutlinedButton(onClick = vm::toggleEditOrder) {
-                            Text(if (editOrder) "✓ Done" else "⇅ Reorder / Group")
-                        }
-                        OutlinedButton(onClick = { showSaveTemplate = true }) {
-                            Text("Save Template")
-                        }
-                        Button(onClick = vm::startOrFinishSession) {
-                            Text(if (activeSess.status == "planned") "▶ Start" else "✓ Finish")
-                        }
-                    }
-
-                    if (editOrder) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth()
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "head_card") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FlowRow(
-                                modifier = Modifier.padding(8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            OutlinedTextField(
+                                value = locationText,
+                                onValueChange = {
+                                    locationText = it
+                                    vm.updateSessionLocation(it)
+                                },
+                                placeholder = { Text("📍 Location / Gym") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(onClick = vm::startOrFinishSession) {
+                                Text(if (activeSess.status == "planned") "▶ Start" else "✓ Finish")
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showNoteModal = true },
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text("${selectedBlockIds.size} selected", style = MaterialTheme.typography.bodySmall)
-                                Box {
-                                    OutlinedButton(onClick = { groupTypeMenuOpen = true }) {
-                                        Text(WorkoutLogic.blockLabel(selectedGroupType))
-                                    }
-                                    DropdownMenu(expanded = groupTypeMenuOpen, onDismissRequest = { groupTypeMenuOpen = false }) {
-                                        listOf("superset", "circuit", "emom", "amrap", "for_time", "tabata").forEach { t ->
-                                            DropdownMenuItem(
-                                                text = { Text(WorkoutLogic.blockLabel(t)) },
-                                                onClick = {
-                                                    selectedGroupType = t
-                                                    groupTypeMenuOpen = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                                Button(
-                                    onClick = { vm.groupSelectedBlocks(selectedGroupType) },
-                                    enabled = selectedBlockIds.size >= 2
+                                Text(if (!activeSess.notes.isNullOrBlank()) "📝 Notes ✓" else "📝 Notes", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = vm::toggleEditOrder,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (editOrder) "✓ Done" else "⇅ Reorder", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showSaveTemplate = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("💾 Save", maxLines = 1)
+                            }
+                        }
+
+                        if (editOrder) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text("🔗 Group")
-                                }
-                                if (selectedBlockIds.isNotEmpty()) {
-                                    TextButton(onClick = vm::clearBlockSelection) { Text("Clear") }
+                                    Text("${selectedBlockIds.size} selected", style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = { showGroupTypeSheet = true }) {
+                                        Text("${WorkoutLogic.blockLabel(selectedGroupType)} ▾")
+                                    }
+                                    Button(
+                                        onClick = { vm.groupSelectedBlocks(selectedGroupType) },
+                                        enabled = selectedBlockIds.size >= 2
+                                    ) {
+                                        Text("🔗 Group")
+                                    }
+                                    if (selectedBlockIds.isNotEmpty()) {
+                                        TextButton(onClick = vm::clearBlockSelection) { Text("Clear") }
+                                    }
                                 }
                             }
                         }
-                    }
 
                     if (!statusMsg.isNullOrBlank()) {
                         Text(
@@ -291,7 +295,47 @@ fun WorkoutOverviewScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        item { Spacer(modifier = Modifier.height(76.dp)) }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddExercise = true },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Add Exercise")
+        }
+    }
+
+    if (showGroupTypeSheet) {
+        ModalBottomSheet(onDismissRequest = { showGroupTypeSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Group Block Type", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                listOf("superset", "circuit", "emom", "amrap", "for_time", "tabata").forEach { t ->
+                    OutlinedButton(
+                        onClick = {
+                            selectedGroupType = t
+                            showGroupTypeSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (selectedGroupType == t) "${WorkoutLogic.blockLabel(t)} ✓" else WorkoutLogic.blockLabel(t),
+                            fontWeight = if (selectedGroupType == t) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showAddExercise) {
@@ -327,29 +371,29 @@ fun WorkoutOverviewScreen(
 
     if (showSaveTemplate) {
         var tmplName by remember { mutableStateOf(activeSess.title) }
-        Dialog(onDismissRequest = { showSaveTemplate = false }) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ModalBottomSheet(onDismissRequest = { showSaveTemplate = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Save Workout Template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = tmplName,
-                        onValueChange = { tmplName = it },
-                        label = { Text("Template Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showSaveTemplate = false }) { Text("Cancel") }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Button(onClick = {
-                            showSaveTemplate = false
-                            vm.saveAsTemplate(tmplName)
-                        }) { Text("Save") }
-                    }
-                }
+                Text("Save Workout Template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = tmplName,
+                    onValueChange = { tmplName = it },
+                    label = { Text("Template Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        showSaveTemplate = false
+                        vm.saveAsTemplate(tmplName)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Template") }
             }
         }
     }
