@@ -406,6 +406,9 @@ private fun FitnessTrainerAppContent(
                             loggerVm.openSession(id)
                         }
                     },
+                    onEditExercises = { tmplId ->
+                        loggerVm.openTemplateForEditing(tmplId)
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
                 else -> SettingsScreen(

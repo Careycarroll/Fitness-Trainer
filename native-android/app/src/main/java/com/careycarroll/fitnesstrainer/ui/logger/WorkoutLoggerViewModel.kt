@@ -114,6 +114,9 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
     private val _instructions = MutableStateFlow<List<String>>(emptyList())
     val instructions: StateFlow<List<String>> = _instructions.asStateFlow()
 
+    private val _editingTemplateId = MutableStateFlow<String?>(null)
+    val editingTemplateId: StateFlow<String?> = _editingTemplateId.asStateFlow()
+
     private var instructionsCache: Map<String, List<String>>? = null
 
     val session: StateFlow<WorkoutSessionEntity?> = _sessionId.flatMapLatest { sid ->
@@ -160,8 +163,13 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun closeSession() {
+        val draftSid = if (_editingTemplateId.value != null) _sessionId.value else null
         _sessionId.value = null
         _activeExercise.value = null
+        _editingTemplateId.value = null
+        if (draftSid != null) {
+            viewModelScope.launch { db.workoutDao().deleteSession(draftSid) }
+        }
     }
 
     fun selectExercise(blockId: String, exerciseId: String) {
@@ -472,6 +480,63 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                 )
             )
             _statusMsg.value = "Saved template \"$name\"."
+        }
+    }
+
+    fun openTemplateForEditing(templateId: String) {
+        _editingTemplateId.value = templateId
+        createSessionFromTemplate(templateId, "template_draft") { sessId ->
+            openSession(sessId)
+        }
+    }
+
+    fun saveEditedTemplate() {
+        val tmplId = _editingTemplateId.value ?: return
+        val sid = _sessionId.value ?: return
+        val curTitle = session.value?.title
+        viewModelScope.launch {
+            val existing = withContext(Dispatchers.IO) {
+                db.openHelper.readableDatabase.query(
+                    "SELECT name, category, created_at FROM workout_templates WHERE id = ? LIMIT 1",
+                    arrayOf(tmplId)
+                ).use { c ->
+                    if (c.moveToFirst()) Triple(c.getString(0), c.getString(1), c.getString(2)) else null
+                }
+            }
+            val curBlocks = loggerDao.getBlocks(sid)
+            val curSets = sets.value
+            val payload = TemplatePayload(
+                blocks = curBlocks.mapNotNull { blk ->
+                    val exList = curSets.filter { it.blockId == blk.id && it.parentSetId == null && it.setType != "warmup" }
+                        .map { st ->
+                            TemplateSetSpec(
+                                exerciseId = st.exerciseId,
+                                setType = st.setType,
+                                weightKg = st.weightKg,
+                                reps = st.reps,
+                                durationSec = st.durationSec,
+                                restSec = st.restSec
+                            )
+                        }
+                    if (exList.isEmpty()) null else TemplateBlockSpec(blk.blockType, blk.title, exList)
+                }
+            )
+            val now = Instant.now().toString()
+            templateDao.upsert(
+                WorkoutTemplateEntity(
+                    id = tmplId,
+                    name = (curTitle ?: existing?.first ?: "Workout Template").trim().ifEmpty { "Workout Template" },
+                    category = existing?.second ?: "custom",
+                    templateJson = json.encodeToString(payload),
+                    lastUsedAt = now,
+                    createdAt = existing?.third ?: now,
+                    updatedAt = now
+                )
+            )
+            _editingTemplateId.value = null
+            _sessionId.value = null
+            _activeExercise.value = null
+            db.workoutDao().deleteSession(sid)
         }
     }
 

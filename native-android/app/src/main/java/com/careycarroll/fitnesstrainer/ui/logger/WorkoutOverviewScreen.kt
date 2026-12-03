@@ -70,6 +70,8 @@ fun WorkoutOverviewScreen(
     val unit by vm.unit.collectAsStateWithLifecycle()
     val wodTimer by vm.wodTimer.collectAsStateWithLifecycle()
     val wodElapsedSec by vm.wodElapsedSec.collectAsStateWithLifecycle()
+    val editingTemplateId by vm.editingTemplateId.collectAsStateWithLifecycle()
+    val isTemplateEdit = editingTemplateId != null
 
     var showAddExercise by remember { mutableStateOf(false) }
     var showNoteModal by remember { mutableStateOf(false) }
@@ -94,23 +96,25 @@ fun WorkoutOverviewScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = locationText,
-                                onValueChange = {
-                                    locationText = it
-                                    vm.updateSessionLocation(it)
-                                },
-                                placeholder = { Text("📍 Location / Gym") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Button(onClick = vm::startOrFinishSession) {
-                                Text(if (activeSess.status == "planned") "▶ Start" else "✓ Finish")
+                        if (!isTemplateEdit) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = locationText,
+                                    onValueChange = {
+                                        locationText = it
+                                        vm.updateSessionLocation(it)
+                                    },
+                                    placeholder = { Text("📍 Location / Gym") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(onClick = vm::startOrFinishSession) {
+                                    Text(if (activeSess.status == "planned") "▶ Start" else "✓ Finish")
+                                }
                             }
                         }
 
@@ -130,11 +134,20 @@ fun WorkoutOverviewScreen(
                             ) {
                                 Text(if (editOrder) "✓ Done" else "✎ Edit", maxLines = 1)
                             }
-                            OutlinedButton(
-                                onClick = { showSaveTemplate = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("💾 Save", maxLines = 1)
+                            if (isTemplateEdit) {
+                                Button(
+                                    onClick = vm::saveEditedTemplate,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("💾 Save", maxLines = 1)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { showSaveTemplate = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("💾 Save", maxLines = 1)
+                                }
                             }
                         }
 

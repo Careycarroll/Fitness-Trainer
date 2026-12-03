@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
 fun TemplatesScreen(
     vm: SecondaryViewModel,
     onStartTemplate: (String) -> Unit,
+    onEditExercises: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val templates by vm.templates.collectAsStateWithLifecycle()
@@ -152,13 +154,20 @@ fun TemplatesScreen(
                         )
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        editingTemplate = null
+                        onEditExercises(tmpl.id)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("🏋️ Edit Exercises & Grouping") }
                 Button(
                     onClick = {
                         vm.updateTemplateMeta(tmpl, nameText, catText)
                         editingTemplate = null
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Changes") }
+                ) { Text("Save Name & Category") }
             }
         }
     }
