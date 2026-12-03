@@ -214,6 +214,7 @@ fun TrendsScreen(
     val unit by vm.unit.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showPresetsSheet by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<TrendCardConfig?>(null) }
     var pickingExerciseForCard by remember { mutableStateOf<TrendCardConfig?>(null) }
 
@@ -235,6 +236,11 @@ fun TrendsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = { showPresetsSheet = true },
+                        label = { Text("Presets ▾") }
+                    )
                     TrendTimeframe.entries.forEach { tf ->
                         FilterChip(
                             selected = timeframe == tf,
@@ -317,6 +323,49 @@ fun TrendsScreen(
                 .padding(16.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = "Add Chart")
+        }
+    }
+
+    if (showPresetsSheet) {
+        ModalBottomSheet(onDismissRequest = { showPresetsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Trend Presets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showPresetsSheet = false }) { Text("Done") }
+                }
+                HorizontalDivider()
+                TrendPreset.entries.forEach { preset ->
+                    OutlinedButton(
+                        onClick = {
+                            vm.applyTrendPreset(preset)
+                            showPresetsSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Text(preset.label, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                preset.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 

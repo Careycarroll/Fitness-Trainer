@@ -88,6 +88,13 @@ private fun defaultTrendCards(): List<TrendCardConfig> = listOf(
     TrendCardConfig(id = "tc_ex_squat", type = TrendCardType.EXERCISE, exerciseId = "back-squat", metric = "e1rm")
 )
 
+enum class TrendPreset(val label: String, val subtitle: String) {
+    OVERVIEW("Overview", "Workouts, 7d muscle rings, bodyweight & squat e1RM"),
+    STRENGTH("Strength (Big 4)", "Squat, Bench, Deadlift & Overhead Press e1RMs"),
+    HYPERTROPHY("Hypertrophy & Volume", "7d muscle rings + Chest, Lats, Quads & Side Delts"),
+    BODY("Body & Conditioning", "Bodyweight, Body Fat %, Workouts/wk & Total Volume")
+}
+
 enum class SettingsSection(val key: String, val label: String) {
     GYM("gym", "🏋️ Gym & Equipment"),
     DEFAULTS("defaults", "🎛️ Defaults & 1RM"),
@@ -452,6 +459,32 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setTrendTimeframe(tf: TrendTimeframe) {
         _trendTimeframe.value = tf
+    }
+
+    fun applyTrendPreset(preset: TrendPreset) {
+        val cards = when (preset) {
+            TrendPreset.OVERVIEW -> defaultTrendCards()
+            TrendPreset.STRENGTH -> listOf(
+                TrendCardConfig(id = "tc_str_squat", type = TrendCardType.EXERCISE, exerciseId = "back-squat", metric = "e1rm"),
+                TrendCardConfig(id = "tc_str_bench", type = TrendCardType.EXERCISE, exerciseId = "barbell-bench-press", metric = "e1rm"),
+                TrendCardConfig(id = "tc_str_dead", type = TrendCardType.EXERCISE, exerciseId = "conventional-deadlift", metric = "e1rm"),
+                TrendCardConfig(id = "tc_str_ohp", type = TrendCardType.EXERCISE, exerciseId = "overhead-press", metric = "e1rm")
+            )
+            TrendPreset.HYPERTROPHY -> listOf(
+                TrendCardConfig(id = "tc_hyp_rings", type = TrendCardType.MUSCLE, muscle = "all", metric = "sets"),
+                TrendCardConfig(id = "tc_hyp_chest", type = TrendCardType.MUSCLE, muscle = "chest", metric = "sets"),
+                TrendCardConfig(id = "tc_hyp_lats", type = TrendCardType.MUSCLE, muscle = "lats", metric = "sets"),
+                TrendCardConfig(id = "tc_hyp_quads", type = TrendCardType.MUSCLE, muscle = "quads", metric = "sets"),
+                TrendCardConfig(id = "tc_hyp_delts", type = TrendCardType.MUSCLE, muscle = "side_delts", metric = "sets")
+            )
+            TrendPreset.BODY -> listOf(
+                TrendCardConfig(id = "tc_body_wt", type = TrendCardType.MEASUREMENT, metric = "weight"),
+                TrendCardConfig(id = "tc_body_bf", type = TrendCardType.MEASUREMENT, metric = "body_fat"),
+                TrendCardConfig(id = "tc_body_wk", type = TrendCardType.TRAINING, metric = "workouts"),
+                TrendCardConfig(id = "tc_body_vol", type = TrendCardType.TRAINING, metric = "volume")
+            )
+        }
+        persistTrendCards(cards)
     }
 
     private fun persistTrendCards(list: List<TrendCardConfig>) {
