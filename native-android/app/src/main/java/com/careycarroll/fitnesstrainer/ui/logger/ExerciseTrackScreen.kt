@@ -64,6 +64,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.ui.catalog.ExerciseAnimationCard
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -254,12 +255,19 @@ fun ExerciseTrackScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (exObj != null) {
+                        val primList = runCatching {
+                            kotlinx.serialization.json.Json.decodeFromString<List<String>>(exObj.primaryMuscles)
+                        }.getOrDefault(emptyList())
+                        item(key = "info_anim") {
+                            ExerciseAnimationCard(
+                                exerciseId = exObj.id,
+                                pattern = exObj.pattern,
+                                primaryMuscles = primList
+                            )
+                        }
                         item(key = "info_meta") {
                             val eqList = runCatching {
                                 kotlinx.serialization.json.Json.decodeFromString<List<String>>(exObj.equipment)
-                            }.getOrDefault(emptyList())
-                            val primList = runCatching {
-                                kotlinx.serialization.json.Json.decodeFromString<List<String>>(exObj.primaryMuscles)
                             }.getOrDefault(emptyList())
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 if (primList.isNotEmpty()) {

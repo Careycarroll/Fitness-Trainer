@@ -99,8 +99,15 @@ fun CatalogScreen(
     var detailSteps by remember { mutableStateOf<List<String>>(emptyList()) }
     var instructionsMap by remember { mutableStateOf<Map<String, List<String>>?>(null) }
 
-    val parsedMeta = remember(exercises) {
-        exercises.associate { ex ->
+    val uniqueExercises = remember(exercises) {
+        exercises
+            .sortedBy { it.isCustom }
+            .distinctBy { it.name.trim().lowercase() }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    val parsedMeta = remember(uniqueExercises) {
+        uniqueExercises.associate { ex ->
             ex.id to Triple(
                 decodeStringList(ex.primaryMuscles),
                 decodeStringList(ex.secondaryMuscles),
@@ -109,12 +116,12 @@ fun CatalogScreen(
         }
     }
 
-    val facets = remember(exercises, parsedMeta) {
+    val facets = remember(uniqueExercises, parsedMeta) {
         val muscles = sortedSetOf<String>()
         val patterns = sortedSetOf<String>()
         val equipment = sortedSetOf<String>()
         val trackingTypes = sortedSetOf<String>()
-        for (ex in exercises) {
+        for (ex in uniqueExercises) {
             ex.pattern?.takeIf { it.isNotBlank() }?.let { patterns.add(it) }
             ex.trackingType.takeIf { it.isNotBlank() }?.let { trackingTypes.add(it) }
             val (prim, sec, eq) = parsedMeta[ex.id] ?: continue
@@ -126,11 +133,11 @@ fun CatalogScreen(
     }
 
     val filtered = remember(
-        exercises, parsedMeta, query, selectedMuscle, selectedPattern,
+        uniqueExercises, parsedMeta, query, selectedMuscle, selectedPattern,
         selectedEquipment, selectedTracking, onlyMyGym, ownedEquipment
     ) {
         val q = query.trim().lowercase()
-        exercises.filter { ex ->
+        uniqueExercises.filter { ex ->
             val (prim, sec, eq) = parsedMeta[ex.id] ?: Triple(emptyList(), emptyList(), emptyList())
             val patternOk = selectedPattern.isEmpty() || ex.pattern == selectedPattern
             val trackingOk = selectedTracking.isEmpty() || ex.trackingType == selectedTracking
@@ -188,6 +195,12 @@ fun CatalogScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            ExerciseAnimationCard(
+                exerciseId = ex.id,
+                pattern = ex.pattern,
+                primaryMuscles = prim
+            )
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -330,7 +343,7 @@ fun CatalogScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Showing ${filtered.size} of ${exercises.size} exercises",
+                text = "Showing ${filtered.size} of ${uniqueExercises.size} exercises",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

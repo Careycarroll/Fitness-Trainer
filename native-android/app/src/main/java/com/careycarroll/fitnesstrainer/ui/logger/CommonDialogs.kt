@@ -69,9 +69,15 @@ fun ExercisePickerDialog(
     var targetMenuOpen by remember { mutableStateOf(false) }
 
     val chips = listOf("all", "chest", "lats", "quads", "hamstrings", "glutes", "shoulders", "biceps", "triceps", "abs")
-    val filtered = remember(exercises, query, activeMuscle) {
+    val uniqueExercises = remember(exercises) {
+        exercises
+            .sortedBy { it.isCustom }
+            .distinctBy { it.name.trim().lowercase() }
+            .sortedBy { it.name.lowercase() }
+    }
+    val filtered = remember(uniqueExercises, query, activeMuscle) {
         val q = query.trim().lowercase()
-        exercises.filter { ex ->
+        uniqueExercises.filter { ex ->
             val muscleMatch = activeMuscle == "all" ||
                 ex.primaryMuscles.lowercase().contains(activeMuscle) ||
                 ex.secondaryMuscles.lowercase().contains(activeMuscle)
