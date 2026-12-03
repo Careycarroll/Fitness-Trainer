@@ -132,7 +132,8 @@ fun SettingsScreen(
     val exercises by vm.exercisesList.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
 
-    var showEquipTokens by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var activeEquipCategory by remember { mutableStateOf<String?>(null) }
     var showColorDialog by remember { mutableStateOf(false) }
     var showAccentDialog by remember { mutableStateOf(false) }
     var activeDefaultsSheet by remember { mutableStateOf<String?>(null) }
@@ -218,89 +219,35 @@ fun SettingsScreen(
         when (section) {
             SettingsSection.GYM -> {
                 item(key = "profiles_card") {
+                    val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Equipment Profiles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                profiles.forEach { pf ->
-                                    FilterChip(
-                                        selected = pf.id == activeProfile?.id,
-                                        onClick = { vm.selectActiveProfile(pf.id) },
-                                        label = { Text(pf.name) }
-                                    )
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = newProfileName,
-                                    onValueChange = { newProfileName = it },
-                                    placeholder = { Text("New profile name…") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedButton(onClick = {
-                                    if (newProfileName.isNotBlank()) {
-                                        vm.createProfile(newProfileName)
-                                        newProfileName = ""
-                                    }
-                                }) { Text("+ Create") }
-                            }
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Equipment Profiles",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            HorizontalDivider()
+                            HybridSettingRow(
+                                title = "Active Gym",
+                                subtitle = "${activeTokens.size} of ${allTokens.size} equipment selected",
+                                valueLabel = activeProfile?.name ?: "None",
+                                onClick = { showProfileSheet = true }
+                            )
                             if (activeProfile != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "${activeTokens.size} of ${allTokens.size} equipment selected",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                HorizontalDivider()
+                                groupedTokens.forEach { (category, tokens) ->
+                                    val selectedCount = tokens.count { it in activeTokens }
+                                    HybridSettingRow(
+                                        title = category,
+                                        subtitle = "${tokens.size} items",
+                                        valueLabel = "$selectedCount / ${tokens.size}",
+                                        onClick = { activeEquipCategory = category }
                                     )
-                                    TextButton(onClick = { showEquipTokens = !showEquipTokens }) {
-                                        Text(if (showEquipTokens) "Hide Equipment" else "Edit Equipment")
-                                    }
-                                }
-                                if (showEquipTokens) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { vm.saveProfileTokens(activeProfile.id, activeProfile.name, allTokens.toSet()) }) {
-                                            Text("Select All")
-                                        }
-                                        OutlinedButton(onClick = { vm.saveProfileTokens(activeProfile.id, activeProfile.name, emptySet()) }) {
-                                            Text("Clear All")
-                                        }
-                                    }
-                                    val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
-                                    groupedTokens.forEach { (category, tokens) ->
-                                        Text(
-                                            category,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(top = 6.dp)
-                                        )
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            tokens.forEach { tok ->
-                                                val has = tok in activeTokens
-                                                FilterChip(
-                                                    selected = has,
-                                                    onClick = {
-                                                        val next = if (has) activeTokens - tok else activeTokens + tok
-                                                        vm.saveProfileTokens(activeProfile.id, activeProfile.name, next)
-                                                    },
-                                                    label = { Text(tok.replace('_', ' ')) }
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -699,6 +646,103 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+    }
+
+    if (showProfileSheet) {
+        ModalBottomSheet(onDismissRequest = { showProfileSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Equipment Profiles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HorizontalDivider()
+                profiles.forEach { pf ->
+                    SheetOptionRow(
+                        label = pf.name,
+                        selected = pf.id == activeProfile?.id,
+                        onClick = {
+                            vm.selectActiveProfile(pf.id)
+                            showProfileSheet = false
+                        }
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newProfileName,
+                        onValueChange = { newProfileName = it },
+                        placeholder = { Text("New profile name…") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newProfileName.isNotBlank()) {
+                                vm.createProfile(newProfileName)
+                                newProfileName = ""
+                                showProfileSheet = false
+                            }
+                        }
+                    ) { Text("Create") }
+                }
+            }
+        }
+    }
+
+    if (activeEquipCategory != null && activeProfile != null) {
+        val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
+        val catTokens = groupedTokens.firstOrNull { it.first == activeEquipCategory }?.second.orEmpty()
+        ModalBottomSheet(onDismissRequest = { activeEquipCategory = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(activeEquipCategory!!, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row {
+                        TextButton(onClick = {
+                            vm.saveProfileTokens(activeProfile.id, activeProfile.name, activeTokens + catTokens)
+                        }) { Text("All") }
+                        TextButton(onClick = {
+                            vm.saveProfileTokens(activeProfile.id, activeProfile.name, activeTokens - catTokens.toSet())
+                        }) { Text("Clear") }
+                        TextButton(onClick = { activeEquipCategory = null }) { Text("Done") }
+                    }
+                }
+                HorizontalDivider()
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    catTokens.forEach { tok ->
+                        val has = tok in activeTokens
+                        FilterChip(
+                            selected = has,
+                            onClick = {
+                                val next = if (has) activeTokens - tok else activeTokens + tok
+                                vm.saveProfileTokens(activeProfile.id, activeProfile.name, next)
+                            },
+                            label = { Text(tok.replace('_', ' ')) }
+                        )
+                    }
+                }
+            }
         }
     }
 
