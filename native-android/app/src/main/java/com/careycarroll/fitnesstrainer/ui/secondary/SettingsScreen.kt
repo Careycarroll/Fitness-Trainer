@@ -67,21 +67,24 @@ import kotlinx.serialization.json.Json
 
 private val equipmentCategories: List<Pair<String, Set<String>>> = listOf(
     "Small Weights & Bands" to setOf("dumbbell", "kettlebell", "bands", "med_ball", "sandbag"),
-    "Bars & Plates" to setOf("barbell", "ez_bar", "safety_bar", "trap_bar", "landmine", "plate"),
-    "Benches & Racks" to setOf("bench", "rack", "pullup_bar", "dip_bar", "back_extension_bench", "captains_chair", "platform", "slant_board"),
+    "Bars & Plates" to setOf("barbell", "ez_bar", "safety_bar", "trap_bar", "swiss_bar", "landmine", "plate"),
+    "Benches & Racks" to setOf("bench", "rack", "pullup_bar", "dip_bar", "back_extension_bench", "captains_chair", "platform", "slant_board", "nordic_bench", "ghd"),
     "Machines & Cables" to setOf(
         "cable", "lat_pulldown", "seated_row", "chest_supported_row", "chest_press_machine",
         "incline_press_machine", "shoulder_press_machine", "pec_deck", "lateral_raise_machine",
         "preacher_curl_machine", "triceps_extension_machine", "leg_press", "hack_squat",
         "belt_squat", "smith_machine", "leg_extension_machine", "leg_curl_machine",
-        "hip_thrust_machine", "hip_abductor_machine", "calf_machine", "ab_crunch_machine"
+        "hip_thrust_machine", "hip_abductor_machine", "calf_machine", "ab_crunch_machine",
+        "pendulum_squat", "reverse_hyper", "t_bar_row"
     ),
     "Cardio & Conditioning" to setOf(
         "treadmill", "stationary_bike", "air_bike", "elliptical", "rower", "ski_erg",
         "stair_climber", "jump_rope", "battle_ropes", "sled", "heavy_bag"
     ),
     "Bodyweight & Accessories" to setOf(
-        "bodyweight", "ab_wheel", "box", "dip_belt", "rings", "stability_ball", "suspension_trainer"
+        "bodyweight", "ab_wheel", "box", "dip_belt", "rings", "parallettes",
+        "stability_ball", "suspension_trainer", "weight_vest", "ankle_straps",
+        "wrist_roller", "foam_roller"
     )
 )
 
