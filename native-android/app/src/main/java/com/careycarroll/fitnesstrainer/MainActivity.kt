@@ -4,11 +4,14 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,12 +44,14 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -201,8 +206,31 @@ private fun FitnessTrainerAppContent(
         else -> currentDest.title
     }
 
+    val inExerciseLog = activeSessionId != null && activeExercise != null
+    val edgeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val openThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+    var dragStartX by remember { mutableFloatStateOf(-1f) }
+    var dragTotalX by remember { mutableFloatStateOf(0f) }
+
+    BackHandler(
+        enabled = drawerState.isOpen ||
+            activeExercise != null ||
+            activeSessionId != null ||
+            currentDest != AppDestination.LOG_HOME
+    ) {
+        when {
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+            activeExercise != null -> loggerVm.backToOverview()
+            activeSessionId != null -> loggerVm.closeSession()
+            currentDest == AppDestination.SETTINGS && settingsSection == SettingsSection.APP_SETTINGS ->
+                secondaryVm.setSettingsSection(SettingsSection.GYM)
+            else -> currentDest = AppDestination.LOG_HOME
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             AppDrawerContent(
                 current = currentDest,
@@ -243,8 +271,9 @@ private fun FitnessTrainerAppContent(
     ) {
         Scaffold(
             topBar = {
-                Column {
-                    TopAppBar(
+                if (!inExerciseLog) {
+                    Column {
+                        TopAppBar(
                         title = {
                             Text(
                                 text = topTitle,
@@ -330,12 +359,47 @@ private fun FitnessTrainerAppContent(
                             containerColor = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface
                         )
                     )
+                    }
                 }
             }
         ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(drawerState.isOpen) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                dragStartX = offset.x
+                                dragTotalX = 0f
+                            },
+                            onDragEnd = {
+                                dragStartX = -1f
+                                dragTotalX = 0f
+                            },
+                            onDragCancel = {
+                                dragStartX = -1f
+                                dragTotalX = 0f
+                            },
+                            onHorizontalDrag = { _, dragAmount ->
+                                if (!drawerState.isOpen && dragStartX > edgeThresholdPx) {
+                                    dragTotalX += dragAmount
+                                    if (dragTotalX > openThresholdPx) {
+                                        dragStartX = -1f
+                                        dragTotalX = 0f
+                                        scope.launch { drawerState.open() }
+                                    }
+                                }
+                            }
+                        )
+                    }
+            ) {
             when {
-                activeSessionId != null && activeExercise != null -> ExerciseTrackScreen(
+                inExerciseLog -> ExerciseTrackScreen(
                     vm = loggerVm,
+                    restState = restState,
+                    timerDrawerOpen = timerDrawerOpen,
+                    onToggleTimerDrawer = { timerDrawerOpen = !timerDrawerOpen },
+                    onOpenMoreModal = { showMoreModal = true },
                     showMoreModal = showMoreModal,
                     onDismissMoreModal = { showMoreModal = false },
                     modifier = Modifier.padding(innerPadding)
@@ -388,6 +452,7 @@ private fun FitnessTrainerAppContent(
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)
                 )
+            }
             }
         }
     }

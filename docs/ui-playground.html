@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fitness-Trainer — Material 3 UI Playground</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #12161C;
+      --surface: #1E2632;
+      --surface-variant: #273140;
+      --border: #364354;
+      --text: #E6EDF3;
+      --muted: #9AA7B4;
+      --accent: #4C9AFF;
+      --accent-ink: #08121F;
+      --warn: #F0B429;
+      --error: #FF6B6B;
+      --ok: #3FB950;
+      --font: 'Roboto', system-ui, -apple-system, sans-serif;
+    }
+
+    [data-theme="light"] {
+      --bg: #F6F8FA;
+      --surface: #FFFFFF;
+      --surface-variant: #F0F4F8;
+      --border: #D7DEE6;
+      --text: #1A212A;
+      --muted: #5B6773;
+      --accent: #2563EB;
+      --accent-ink: #FFFFFF;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0B0E12;
+      color: #E6EDF3;
+      font-family: var(--font);
+      min-height: 100vh;
+      display: flex;
+      gap: 28px;
+      padding: 24px;
+      justify-content: center;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    /* Left control panel */
+    .controls {
+      width: 340px;
+      background: #161B22;
+      border: 1px solid #30363D;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .controls h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .controls p {
+      margin: 0;
+      font-size: 13px;
+      color: #9AA7B4;
+      line-height: 1.45;
+    }
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #9AA7B4;
+    }
+    .ctrl-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-btn {
+      background: #21262D;
+      color: #E6EDF3;
+      border: 1px solid #30363D;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .ctrl-btn.active {
+      background: #4C9AFF;
+      color: #08121F;
+      border-color: #4C9AFF;
+      font-weight: 600;
+    }
+    .prompt-box {
+      background: #0D1117;
+      border: 1px solid #30363D;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+      color: #9AA7B4;
+      line-height: 1.5;
+    }
+    .prompt-box code {
+      color: #4C9AFF;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Phone frame */
+    .phone {
+      width: 390px;
+      height: 820px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      border-radius: 36px;
+      border: 8px solid #262C36;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Status bar */
+    .status-bar {
+      height: 28px;
+      padding: 6px 20px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+      flex-shrink: 0;
+      z-index: 5;
+    }
+
+    /* Small TopAppBar (64dp -> 56px in preview) */
+    .top-app-bar {
+      height: 56px;
+      padding: 0 8px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      transition: margin-top 0.22s ease, opacity 0.2s ease;
+      z-index: 4;
+    }
+    .top-app-bar.collapsed {
+      margin-top: -56px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .top-app-bar.hidden {
+      display: none;
+    }
+    .top-title {
+      flex: 1;
+      font-size: 18px;
+      font-weight: 700;
+      padding-left: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Icon buttons & Tooltip */
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 20px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s;
+    }
+    .icon-btn:hover { background: var(--surface-variant); }
+    .icon-btn[data-tooltip]:hover::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      bottom: -28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab {
+      flex: 1;
+      padding: 11px 8px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* Scrollable content */
+    .screen-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+    .screen-body::-webkit-scrollbar { width: 4px; }
+    .screen-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Cards & Lists */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+
+    /* Search */
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 8px 14px;
+    }
+    .search-box input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    /* Chips */
+    .chip-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .chip.selected {
+      background: rgba(76, 154, 255, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* List items */
+    .list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .list-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .list-item-main { flex: 1; }
+    .list-item-title { font-size: 14px; font-weight: 600; }
+    .list-item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Switch */
+    .switch {
+      width: 44px;
+      height: 24px;
+      background: var(--surface-variant);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: 0.18s;
+    }
+    .switch::after {
+      content: '';
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--muted);
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: 0.18s;
+    }
+    .switch.on {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .switch.on::after {
+      background: var(--accent-ink);
+      left: 22px;
+    }
+
+    /* Radio group */
+    .radio-row {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+    .radio-opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .radio-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--muted);
+      display: grid;
+      place-items: center;
+    }
+    .radio-opt.selected .radio-dot {
+      border-color: var(--accent);
+    }
+    .radio-opt.selected .radio-dot::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    /* Text fields */
+    .field-row {
+      display: flex;
+      gap: 10px;
+    }
+    .text-field {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .text-field label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .text-field input, .text-field select {
+      background: var(--surface-variant);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .text-field input:focus { border-color: var(--accent); }
+
+    /* Progress indicators */
+    .progress-track {
+      height: 8px;
+      background: var(--surface-variant);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 4px;
+      transition: width 0.25s ease;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-variant);
+      border-radius: 12px;
+      padding: 4px 8px;
+    }
+
+    /* FAB & FAB Menu */
+    .fab-wrap {
+      position: absolute;
+      right: 16px;
+      bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      z-index: 10;
+    }
+    .fab-menu-items {
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .fab-menu-items.open { display: flex; }
+    .fab-mini {
+      background: var(--surface-variant);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      font-family: inherit;
+    }
+    .fab {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 24px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+      display: grid;
+      place-items: center;
+      transition: transform 0.18s;
+    }
+    .fab.open { transform: rotate(45deg); }
+
+    /* Navigation Drawer */
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      z-index: 20;
+    }
+    .scrim.open { display: block; }
+    .drawer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -280px;
+      width: 270px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 40px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: left 0.22s ease;
+      z-index: 25;
+    }
+    .drawer.open { left: 0; }
+    .drawer-item {
+      padding: 11px 14px;
+      border-radius: 24px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .drawer-item.active {
+      background: rgba(76, 154, 255, 0.18);
+      color: var(--accent);
+    }
+
+    /* Modal Bottom Sheet */
+    .bottom-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -100%;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-radius: 24px 24px 0 0;
+      padding: 12px 18px 28px;
+      transition: bottom 0.24s ease;
+      z-index: 26;
+      max-height: 75%;
+      overflow-y: auto;
+    }
+    .bottom-sheet.open { bottom: 0; }
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 0 auto 14px;
+    }
+
+    /* Dropdown Menu */
+    .menu-wrap { position: relative; }
+    .dropdown-menu {
+      position: absolute;
+      right: 0;
+      top: 42px;
+      background: var(--surface-variant);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      min-width: 170px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.45);
+      display: none;
+      z-index: 30;
+    }
+    .dropdown-menu.open { display: flex; flex-direction: column; }
+    .menu-item {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .menu-item:hover { background: rgba(255,255,255,0.06); }
+
+    /* System gesture bar */
+    .gesture-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 110px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--muted);
+      opacity: 0.5;
+      z-index: 15;
+    }
+    .edge-back-btn {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 120px;
+      background: rgba(76, 154, 255, 0.16);
+      border: none;
+      border-radius: 0 10px 10px 0;
+      color: var(--accent);
+      font-size: 12px;
+      cursor: pointer;
+      z-index: 15;
+      display: grid;
+      place-items: center;
+    }
+  </style>
+</head>
+<body>
+  <aside class="controls">
+    <h1>UI Playground</h1>
+    <p>Interactive Material 3 sandbox using Fitness-Trainer's exact palette from <code>Theme.kt</code>.</p>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">Theme</div>
+      <div class="ctrl-row">
+        <button class="ctrl-btn active" onclick="setTheme('dark', this)">Dark</button>
+        <button class="ctrl-btn" onclick="setTheme('light', this)">Light</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">App Header (Small TopAppBar)</div>
+      <div class="ctrl-row">
+        <button class="ctrl-btn active" onclick="setHeaderMode('collapsible', this)">Collapsible on Scroll</button>
+        <button class="ctrl-btn" onclick="setHeaderMode('pinned', this)">Pinned</button>
+        <button class="ctrl-btn" onclick="setHeaderMode('hidden', this)">Hidden</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">Font Family</div>
+      <div class="ctrl-row">
+        <button class="ctrl-btn active" onclick="setFont('Roboto', this)">Roboto (Current)</button>
+        <button class="ctrl-btn" onclick="setFont('Inter', this)">Inter</button>
+        <button class="ctrl-btn" onclick="setFont('Plus Jakarta Sans', this)">Jakarta</button>
+        <button class="ctrl-btn" onclick="setFont('Space Grotesk', this)">Space Grotesk</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">Quick Actions</div>
+      <div class="ctrl-row">
+        <button class="ctrl-btn" onclick="toggleSheet(true)">Open Settings Sheet</button>
+        <button class="ctrl-btn" onclick="toggleDrawer(true)">Open Drawer</button>
+        <button class="ctrl-btn" onclick="simulateBack()">Swipe Back ◀</button>
+      </div>
+    </div>
+
+    <div class="prompt-box">
+      <strong>Try it on the phone:</strong><br/>
+      • Scroll the phone list to watch the <code>Small TopAppBar</code> collapse.<br/>
+      • Tap the <code>⚙</code> gear icon for the <code>Modal Bottom Sheet</code>.<br/>
+      • Tap the blue left-edge tab (<code>‹</code>) to test <code>BackHandler</code> swipe-back.
+    </div>
+  </aside>
+
+  <main class="phone">
+    <div class="status-bar">
+      <span>12:48</span>
+      <span>5G  100%</span>
+    </div>
+
+    <header class="top-app-bar" id="topBar">
+      <button class="icon-btn" onclick="toggleDrawer(true)" data-tooltip="Menu">☰</button>
+      <div class="top-title" id="topTitle">Log Home</div>
+      <button class="icon-btn" onclick="toggleSheet(true)" data-tooltip="App Settings">⚙</button>
+      <div class="menu-wrap">
+        <button class="icon-btn" onclick="toggleMenu()" data-tooltip="More options">⋮</button>
+        <div class="dropdown-menu" id="overflowMenu">
+          <button class="menu-item" onclick="toggleMenu()">Sort: Most used</button>
+          <button class="menu-item" onclick="toggleMenu()">Export backup</button>
+          <button class="menu-item" onclick="toggleMenu(); toggleSheet(true)">Preferences</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('workout', this)">Workout</button>
+      <button class="tab" onclick="switchTab('catalog', this)">Catalog</button>
+      <button class="tab" onclick="switchTab('profile', this)">Profile</button>
+    </div>
+
+    <div class="screen-body" id="screenBody">
+      <!-- Tab 1: Workout -->
+      <section data-tab="workout">
+        <div class="card">
+          <div class="card-title">
+            <span>Upper Push — Week 2</span>
+            <span class="muted">3 / 5 sets</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width: 60%"></div></div>
+          <div class="toolbar">
+            <span class="muted">Rest: 01:45</span>
+            <div>
+              <button class="icon-btn" style="display:inline-grid" data-tooltip="Timer">⏱</button>
+              <button class="icon-btn" style="display:inline-grid" data-tooltip="History">📈</button>
+              <button class="icon-btn" style="display:inline-grid" data-tooltip="Exercise Info" onclick="toggleSheet(true)">ⓘ</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Incline DB Press</span><span class="chip selected">lb per db</span></div>
+          <div class="field-row">
+            <div class="text-field"><label>Weight</label><input type="number" value="65" /></div>
+            <div class="text-field"><label>Reps</label><input type="number" value="10" /></div>
+            <div class="text-field"><label>RIR</label><input type="number" value="2" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Schedule Date (Date Picker)</span></div>
+          <div class="field-row">
+            <div class="text-field"><label>Session Date</label><input type="date" value="2026-12-03" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Weekly Volume (MEV → MRV)</span><span class="muted">12 / 18 sets</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width: 67%; background: var(--ok)"></div></div>
+          <div class="muted">Scroll down to see the small TopAppBar collapse cleanly.</div>
+        </div>
+
+        <div class="card"><div class="card-title"><span>Cable Lateral Raise</span><span class="muted">4 × 12–15</span></div><div class="muted">RIR 1–2 · Rest 90s</div></div>
+        <div class="card"><div class="card-title"><span>Overhead Triceps Ext</span><span class="muted">3 × 10–12</span></div><div class="muted">RIR 2 · Rest 90s</div></div>
+      </section>
+
+      <!-- Tab 2: Catalog -->
+      <section data-tab="catalog" style="display:none">
+        <div class="search-box">
+          <span>🔍</span>
+          <input type="text" placeholder="Search exercises..." oninput="filterExercises(this.value)" />
+        </div>
+        <div class="chip-row" id="chipRow">
+          <button class="chip selected" onclick="toggleChip(this, 'All')">All</button>
+          <button class="chip" onclick="toggleChip(this, 'Chest')">Chest</button>
+          <button class="chip" onclick="toggleChip(this, 'Back')">Back</button>
+          <button class="chip" onclick="toggleChip(this, 'Legs')">Legs</button>
+          <button class="chip" onclick="toggleChip(this, 'Dumbbell')">Dumbbell</button>
+        </div>
+        <div class="card" id="exerciseList"></div>
+      </section>
+
+      <!-- Tab 3: Profile -->
+      <section data-tab="profile" style="display:none">
+        <div class="card">
+          <div class="card-title"><span>My Profile & Defaults</span></div>
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">Weight Units</div>
+              <div class="list-item-sub">Used across logger & plates</div>
+            </div>
+            <div class="radio-row">
+              <div class="radio-opt selected" onclick="selectRadio(this)"><span class="radio-dot"></span>lbs</div>
+              <div class="radio-opt" onclick="selectRadio(this)"><span class="radio-dot"></span>kg</div>
+            </div>
+          </div>
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">Auto-Start Rest Timer</div>
+              <div class="list-item-sub">Start countdown on set check</div>
+            </div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">Keep Screen Awake</div>
+              <div class="list-item-sub">During active workouts</div>
+            </div>
+            <div class="switch" onclick="this.classList.toggle('on')"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- FAB Menu -->
+    <div class="fab-wrap">
+      <div class="fab-menu-items" id="fabMenu">
+        <button class="fab-mini" onclick="toggleFab()">▶ Start Workout</button>
+        <button class="fab-mini" onclick="toggleFab()">⚖ Log Bodyweight</button>
+        <button class="fab-mini" onclick="toggleFab()">⚡ Quick WOD</button>
+      </div>
+      <button class="fab" id="fabBtn" onclick="toggleFab()">+</button>
+    </div>
+
+    <!-- Edge swipe-back simulator -->
+    <button class="edge-back-btn" title="Simulate Android Swipe-Back" onclick="simulateBack()">‹</button>
+    <div class="gesture-bar"></div>
+
+    <!-- Scrim + Drawer + Modal Bottom Sheet -->
+    <div class="scrim" id="scrim" onclick="closeOverlays()"></div>
+
+    <nav class="drawer" id="drawer">
+      <div style="font-size:16px;font-weight:700;padding:0 14px 12px">Fitness-Trainer</div>
+      <button class="drawer-item active" onclick="navTo('Log Home', 'workout', this)">Log Home</button>
+      <button class="drawer-item" onclick="navTo('Planner', 'workout', this)">Planner</button>
+      <button class="drawer-item" onclick="navTo('Catalog', 'catalog', this)">Catalog</button>
+      <button class="drawer-item" onclick="navTo('My Profile', 'profile', this)">My Profile</button>
+      <div style="flex:1"></div>
+      <button class="drawer-item" onclick="closeOverlays(); toggleSheet(true)">⚙ App Settings</button>
+    </nav>
+
+    <section class="bottom-sheet" id="bottomSheet">
+      <div class="sheet-handle"></div>
+      <div class="card-title" style="margin-bottom:10px">
+        <span>App Settings (Modal Bottom Sheet)</span>
+        <button class="ctrl-btn" onclick="toggleSheet(false)">Done</button>
+      </div>
+      <div class="list-item">
+        <div class="list-item-main">
+          <div class="list-item-title">Collapsible Header</div>
+          <div class="list-item-sub">Hide TopAppBar while scrolling</div>
+        </div>
+        <div class="switch on" onclick="this.classList.toggle('on')"></div>
+      </div>
+      <div class="list-item">
+        <div class="list-item-main">
+          <div class="list-item-title">Rest Timer Sound</div>
+          <div class="list-item-sub">Play chime when rest ends</div>
+        </div>
+        <div class="switch on" onclick="this.classList.toggle('on')"></div>
+      </div>
+      <div class="list-item">
+        <div class="list-item-main">
+          <div class="list-item-title">Drop-Set Reduction</div>
+          <div class="list-item-sub">Default % drop per step</div>
+        </div>
+        <div class="text-field" style="width:90px"><input type="number" value="20" /></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const exercises = [
+      { name: 'Barbell Bench Press', muscle: 'Chest', eq: 'Barbell' },
+      { name: 'Incline DB Press', muscle: 'Chest', eq: 'Dumbbell' },
+      { name: 'Chest-Supported Row', muscle: 'Back', eq: 'Dumbbell' },
+      { name: 'Romanian Deadlift', muscle: 'Legs', eq: 'Barbell' },
+      { name: 'Bulgarian Split Squat', muscle: 'Legs', eq: 'Dumbbell' }
+    ];
+    let activeFilter = 'All';
+    let searchQuery = '';
+    let headerMode = 'collapsible';
+    let lastScroll = 0;
+
+    function renderExercises() {
+      const list = document.getElementById('exerciseList');
+      const items = exercises.filter(e => {
+        const matchChip = activeFilter === 'All' || e.muscle === activeFilter || e.eq === activeFilter;
+        const matchSearch = e.name.toLowerCase().includes(searchQuery.toLowerCase());
+        return matchChip && matchSearch;
+      });
+      list.innerHTML = items.map(e => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title">${e.name}</div>
+            <div class="list-item-sub">${e.muscle} · ${e.eq}</div>
+          </div>
+          <button class="icon-btn" onclick="toggleSheet(true)">ⓘ</button>
+        </div>
+      `).join('') || '<div class="muted">No matching exercises</div>';
+    }
+    renderExercises();
+
+    function setTheme(theme, btn) {
+      document.documentElement.setAttribute('data-theme', theme);
+      btn.parentElement.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function setFont(font, btn) {
+      document.documentElement.style.setProperty('--font', `'${font}', system-ui, sans-serif`);
+      btn.parentElement.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function setHeaderMode(mode, btn) {
+      headerMode = mode;
+      const bar = document.getElementById('topBar');
+      bar.classList.remove('collapsed', 'hidden');
+      if (mode === 'hidden') bar.classList.add('hidden');
+      btn.parentElement.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    document.getElementById('screenBody').addEventListener('scroll', (e) => {
+      if (headerMode !== 'collapsible') return;
+      const st = e.target.scrollTop;
+      const bar = document.getElementById('topBar');
+      if (st > lastScroll && st > 24) bar.classList.add('collapsed');
+      else if (st < lastScroll) bar.classList.remove('collapsed');
+      lastScroll = st;
+    });
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('[data-tab]').forEach(s => s.style.display = s.dataset.tab === name ? 'flex' : 'none');
+      document.querySelectorAll('[data-tab]').forEach(s => { s.style.flexDirection = 'column'; s.style.gap = '14px'; });
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+    switchTab('workout', document.querySelector('.tab.active'));
+
+    function toggleChip(btn, filter) {
+      activeFilter = filter;
+      document.querySelectorAll('#chipRow .chip').forEach(c => c.classList.remove('selected'));
+      btn.classList.add('selected');
+      renderExercises();
+    }
+
+    function filterExercises(q) {
+      searchQuery = q;
+      renderExercises();
+    }
+
+    function selectRadio(el) {
+      el.parentElement.querySelectorAll('.radio-opt').forEach(r => r.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    function toggleFab() {
+      document.getElementById('fabMenu').classList.toggle('open');
+      document.getElementById('fabBtn').classList.toggle('open');
+    }
+
+    function toggleMenu() {
+      document.getElementById('overflowMenu').classList.toggle('open');
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById('scrim').classList.toggle('open', open);
+      document.getElementById('drawer').classList.toggle('open', open);
+    }
+
+    function toggleSheet(open) {
+      document.getElementById('scrim').classList.toggle('open', open);
+      document.getElementById('bottomSheet').classList.toggle('open', open);
+    }
+
+    function closeOverlays() {
+      document.getElementById('scrim').classList.remove('open');
+      document.getElementById('drawer').classList.remove('open');
+      document.getElementById('bottomSheet').classList.remove('open');
+      document.getElementById('overflowMenu').classList.remove('open');
+    }
+
+    function navTo(title, tabName, btn) {
+      document.getElementById('topTitle').textContent = title;
+      document.querySelectorAll('.drawer-item').forEach(d => d.classList.remove('active'));
+      btn.classList.add('active');
+      const tabIndex = { workout: 0, catalog: 1, profile: 2 }[tabName] ?? 0;
+      switchTab(tabName, document.querySelectorAll('.tab')[tabIndex]);
+      closeOverlays();
+    }
+
+    function simulateBack() {
+      if (document.getElementById('bottomSheet').classList.contains('open') ||
+          document.getElementById('drawer').classList.contains('open')) {
+        closeOverlays();
+        return;
+      }
+      document.getElementById('topTitle').textContent = 'Log Home';
+      switchTab('workout', document.querySelectorAll('.tab')[0]);
+    }
+  </script>
+</body>
+</html>
