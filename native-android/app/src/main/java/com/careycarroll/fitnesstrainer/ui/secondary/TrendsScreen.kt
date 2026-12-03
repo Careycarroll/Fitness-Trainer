@@ -23,16 +23,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.careycarroll.fitnesstrainer.data.db.BodyMetricEntity
 import com.careycarroll.fitnesstrainer.data.db.CompletedSetSummary
@@ -189,7 +198,7 @@ private fun measurementSeries(
         }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TrendsScreen(
     vm: SecondaryViewModel,
@@ -211,23 +220,20 @@ fun TrendsScreen(
     val exMap = remember(exercises) { exercises.associateBy { it.id } }
     val cutoff = remember(timeframe) { cutoffDateFor(timeframe) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item(key = "trends_controls") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "trends_controls") {
                 Row(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     TrendTimeframe.entries.forEach { tf ->
                         FilterChip(
@@ -237,14 +243,7 @@ fun TrendsScreen(
                         )
                     }
                 }
-                OutlinedButton(
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier.padding(start = 8.dp)
-                ) {
-                    Text("+ Add")
-                }
             }
-        }
 
         if (trendCards.isEmpty()) {
             item(key = "empty_trends") {
@@ -306,43 +305,57 @@ fun TrendsScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        item { Spacer(modifier = Modifier.height(76.dp)) }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddDialog = true },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Add Chart")
+        }
     }
 
     if (showAddDialog) {
-        Dialog(onDismissRequest = { showAddDialog = false }) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ModalBottomSheet(onDismissRequest = { showAddDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Add Chart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { showAddDialog = false }) { Text("✕") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Add Chart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showAddDialog = false }) { Text("Done") }
+                }
+                HorizontalDivider()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddChartTile(TrendCardType.EXERCISE, Modifier.weight(1f)) {
+                        vm.addTrendCard(TrendCardType.EXERCISE)
+                        showAddDialog = false
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AddChartTile(TrendCardType.EXERCISE, Modifier.weight(1f)) {
-                            vm.addTrendCard(TrendCardType.EXERCISE)
-                            showAddDialog = false
-                        }
-                        AddChartTile(TrendCardType.MUSCLE, Modifier.weight(1f)) {
-                            vm.addTrendCard(TrendCardType.MUSCLE)
-                            showAddDialog = false
-                        }
+                    AddChartTile(TrendCardType.MUSCLE, Modifier.weight(1f)) {
+                        vm.addTrendCard(TrendCardType.MUSCLE)
+                        showAddDialog = false
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AddChartTile(TrendCardType.TRAINING, Modifier.weight(1f)) {
-                            vm.addTrendCard(TrendCardType.TRAINING)
-                            showAddDialog = false
-                        }
-                        AddChartTile(TrendCardType.MEASUREMENT, Modifier.weight(1f)) {
-                            vm.addTrendCard(TrendCardType.MEASUREMENT)
-                            showAddDialog = false
-                        }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddChartTile(TrendCardType.TRAINING, Modifier.weight(1f)) {
+                        vm.addTrendCard(TrendCardType.TRAINING)
+                        showAddDialog = false
+                    }
+                    AddChartTile(TrendCardType.MEASUREMENT, Modifier.weight(1f)) {
+                        vm.addTrendCard(TrendCardType.MEASUREMENT)
+                        showAddDialog = false
                     }
                 }
             }
@@ -438,7 +451,9 @@ private fun TrendCardHeader(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
-            TextButton(onClick = onEdit) { Text("⚙") }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Chart options")
+            }
         }
     }
 }
@@ -803,7 +818,7 @@ private fun BarTrendChart(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ChartOptionsDialog(
     card: TrendCardConfig,
@@ -814,20 +829,26 @@ private fun ChartOptionsDialog(
     onRemove: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("${card.type.icon} ${card.type.label} Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = onDismiss) { Text("Done") }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${card.type.icon} ${card.type.label} Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+            HorizontalDivider()
 
                 when (card.type) {
                     TrendCardType.EXERCISE -> {
@@ -889,4 +910,3 @@ private fun ChartOptionsDialog(
             }
         }
     }
-}
