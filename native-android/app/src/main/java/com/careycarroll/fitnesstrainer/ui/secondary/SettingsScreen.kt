@@ -1,33 +1,53 @@
 package com.careycarroll.fitnesstrainer.ui.secondary
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
+import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +98,7 @@ private fun groupEquipmentTokens(tokens: List<String>): List<Pair<String, List<S
     return grouped
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: SecondaryViewModel,
@@ -90,6 +110,9 @@ fun SettingsScreen(
 ) {
     val section by vm.settingsSection.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val themeColor by vm.themeColor.collectAsStateWithLifecycle()
+    val accentColor by vm.accentColor.collectAsStateWithLifecycle()
+    val customAccentHex by vm.customAccentHex.collectAsStateWithLifecycle()
     val uiScale by vm.uiScale.collectAsStateWithLifecycle()
     val unit by vm.unit.collectAsStateWithLifecycle()
     val distanceUnit by vm.distanceUnit.collectAsStateWithLifecycle()
@@ -108,6 +131,8 @@ fun SettingsScreen(
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
 
     var showEquipTokens by remember { mutableStateOf(false) }
+    var showColorDialog by remember { mutableStateOf(false) }
+    var showAccentDialog by remember { mutableStateOf(false) }
     var showMaxPicker by remember { mutableStateOf(false) }
     var pendingMaxEx by remember { mutableStateOf<com.careycarroll.fitnesstrainer.data.db.ExerciseEntity?>(null) }
     var newProfileName by remember { mutableStateOf("") }
@@ -123,12 +148,32 @@ fun SettingsScreen(
             .getOrDefault(emptySet())
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val tabSections = listOf(
+        SettingsSection.GYM to "Gym & Equipment",
+        SettingsSection.DEFAULTS to "Defaults & 1RM",
+        SettingsSection.APP_SETTINGS to "App Preferences"
+    )
+    val selectedTabIndex = tabSections.indexOfFirst { it.first == section }.coerceAtLeast(0)
+
+    Column(modifier = modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = selectedTabIndex) {
+            tabSections.forEachIndexed { idx, (sec, label) ->
+                Tab(
+                    selected = selectedTabIndex == idx,
+                    onClick = { vm.setSettingsSection(sec) },
+                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         if (section != SettingsSection.APP_SETTINGS) {
             item(key = "profile_header") {
                 val bwDisp = latestBodyWeightKg?.let { "${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit))} $unit" } ?: "—"
@@ -161,22 +206,6 @@ fun SettingsScreen(
                             "Active Gym: ${activeProfile?.name ?: "None"} (${activeTokens.size} items)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            item(key = "settings_tabs") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(SettingsSection.GYM, SettingsSection.DEFAULTS).forEach { sec ->
-                        FilterChip(
-                            selected = section == sec,
-                            onClick = { vm.setSettingsSection(sec) },
-                            label = { Text(sec.label, maxLines = 1) },
-                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -493,22 +522,6 @@ fun SettingsScreen(
             }
 
             SettingsSection.APP_SETTINGS -> {
-                item(key = "back_to_profile") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = { vm.setSettingsSection(SettingsSection.GYM) }) {
-                            Text("← My Profile")
-                        }
-                        Text(
-                            "Preferences & Database",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
                 item(key = "units_card") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -541,6 +554,49 @@ fun SettingsScreen(
                                 FilterChip(selected = themeMode == "system", onClick = { vm.setThemeMode("system") }, label = { Text("System") })
                                 FilterChip(selected = themeMode == "dark", onClick = { vm.setThemeMode("dark") }, label = { Text("Dark") })
                                 FilterChip(selected = themeMode == "light", onClick = { vm.setThemeMode("light") }, label = { Text("Light") })
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Color", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                OutlinedButton(onClick = { showColorDialog = true }) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(themeColor.scheme.background)
+                                        )
+                                        Text(themeColor.label)
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Accent", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                OutlinedButton(onClick = { showAccentDialog = true }) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val (curAccent, _) = AppAccentColor.resolve(accentColor, customAccentHex)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(curAccent)
+                                        )
+                                        Text(if (accentColor == AppAccentColor.CUSTOM) customAccentHex else accentColor.label)
+                                    }
+                                }
                             }
                             Text("UI & Font Scale", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Row(
@@ -666,6 +722,312 @@ fun SettingsScreen(
                             if (v > 0) vm.saveKnownMax(ex, v)
                             pendingMaxEx = null
                         }) { Text("Save") }
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    if (showColorDialog) {
+        Dialog(onDismissRequest = { showColorDialog = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Theme Color", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showColorDialog = false }) { Text("Done") }
+                    }
+                    AppColorTheme.entries.forEach { option ->
+                        val isSelected = option == themeColor
+                        val s = option.withAccent(accentColor, customAccentHex)
+                        Surface(
+                            color = s.background,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) s.primary else s.outline
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    vm.setThemeColor(option)
+                                    if (themeMode == "light") vm.setThemeMode("dark")
+                                    showColorDialog = false
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(s.primary)
+                                        )
+                                        Text(
+                                            text = if (isSelected) "${option.label} ✓" else option.label,
+                                            color = s.onBackground,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Surface(
+                                        color = s.primary,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            "Start",
+                                            color = s.onPrimary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = s.surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, s.outline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Barbell Bench Press", color = s.onSurface, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        Text("3 × 8", color = s.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                Text(option.subtitle, color = s.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAccentDialog) {
+        var hexInput by remember(customAccentHex) { mutableStateOf(customAccentHex) }
+        val initColor = AppAccentColor.parseHexOrNull(hexInput) ?: Color(0xFFEF4444)
+        val initHsv = remember(customAccentHex) {
+            FloatArray(3).also { android.graphics.Color.colorToHSV(initColor.toArgb(), it) }
+        }
+        var hue by remember { mutableStateOf(initHsv[0]) }
+        var sat by remember { mutableStateOf(initHsv[1]) }
+        var value by remember { mutableStateOf(initHsv[2]) }
+        val customColor = Color.hsv(hue, sat, value)
+
+        Dialog(onDismissRequest = { showAccentDialog = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Accent Color", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showAccentDialog = false }) { Text("Done") }
+                    }
+                    AppAccentColor.entries.filter { it != AppAccentColor.CUSTOM }.forEach { option ->
+                        val isSelected = option == accentColor
+                        val s = themeColor.withAccent(option)
+                        Surface(
+                            color = s.background,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) option.primary else s.outline
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    vm.setAccentColor(option)
+                                    showAccentDialog = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(option.primary)
+                                    )
+                                    Text(
+                                        text = if (isSelected) "${option.label} ✓" else option.label,
+                                        color = option.primary,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Surface(
+                                    color = option.primary,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        "Sample",
+                                        color = option.onPrimary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val isCustomSelected = accentColor == AppAccentColor.CUSTOM
+                    val customPreviewHex = String.format("#%06X", 0xFFFFFF and customColor.toArgb())
+                    val (_, customOnPrimary) = AppAccentColor.resolve(AppAccentColor.CUSTOM, customPreviewHex)
+                    Surface(
+                        color = themeColor.scheme.background,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            width = if (isCustomSelected) 2.dp else 1.dp,
+                            color = if (isCustomSelected) customColor else themeColor.scheme.outline
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(customColor)
+                                    )
+                                    Text(
+                                        text = if (isCustomSelected) "Custom ✓" else "Custom",
+                                        color = customColor,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Surface(color = customColor, shape = RoundedCornerShape(6.dp)) {
+                                    Text(
+                                        "Sample",
+                                        color = customOnPrimary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Text("Hue", style = MaterialTheme.typography.labelSmall, color = themeColor.scheme.onSurfaceVariant)
+                            Slider(
+                                value = hue,
+                                onValueChange = {
+                                    hue = it
+                                    val c = Color.hsv(hue, sat, value)
+                                    hexInput = String.format("#%06X", 0xFFFFFF and c.toArgb())
+                                },
+                                valueRange = 0f..360f
+                            )
+                            Text("Saturation", style = MaterialTheme.typography.labelSmall, color = themeColor.scheme.onSurfaceVariant)
+                            Slider(
+                                value = sat,
+                                onValueChange = {
+                                    sat = it
+                                    val c = Color.hsv(hue, sat, value)
+                                    hexInput = String.format("#%06X", 0xFFFFFF and c.toArgb())
+                                },
+                                valueRange = 0f..1f
+                            )
+                            Text("Brightness", style = MaterialTheme.typography.labelSmall, color = themeColor.scheme.onSurfaceVariant)
+                            Slider(
+                                value = value,
+                                onValueChange = {
+                                    value = it
+                                    val c = Color.hsv(hue, sat, value)
+                                    hexInput = String.format("#%06X", 0xFFFFFF and c.toArgb())
+                                },
+                                valueRange = 0.2f..1f
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = hexInput,
+                                    onValueChange = { txt ->
+                                        hexInput = txt
+                                        AppAccentColor.parseHexOrNull(txt)?.let { parsed ->
+                                            val hsv = FloatArray(3)
+                                            android.graphics.Color.colorToHSV(parsed.toArgb(), hsv)
+                                            hue = hsv[0]
+                                            sat = hsv[1]
+                                            value = hsv[2]
+                                        }
+                                    },
+                                    label = { Text("Hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        val finalHex = if (AppAccentColor.parseHexOrNull(hexInput) != null) {
+                                            hexInput
+                                        } else {
+                                            customPreviewHex
+                                        }
+                                        vm.setCustomAccentHex(finalHex)
+                                        showAccentDialog = false
+                                    }
+                                ) {
+                                    Text("Apply")
+                                }
+                            }
+                        }
                     }
                 }
             }

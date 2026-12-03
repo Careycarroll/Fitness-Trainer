@@ -116,6 +116,9 @@ fun FitnessTrainerApp(
 ) {
     val context = LocalContext.current
     val themeMode by secondaryVm.themeMode.collectAsStateWithLifecycle()
+    val themeColor by secondaryVm.themeColor.collectAsStateWithLifecycle()
+    val accentColor by secondaryVm.accentColor.collectAsStateWithLifecycle()
+    val customAccentHex by secondaryVm.customAccentHex.collectAsStateWithLifecycle()
     val uiScale by secondaryVm.uiScale.collectAsStateWithLifecycle()
     val useDarkTheme = when (themeMode) {
         "dark" -> true
@@ -126,7 +129,12 @@ fun FitnessTrainerApp(
     val scaledDensity = Density(curDensity.density, fontScale = curDensity.fontScale * (uiScale / 100f))
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        FitnessTrainerTheme(darkTheme = useDarkTheme) {
+        FitnessTrainerTheme(
+            darkTheme = useDarkTheme,
+            colorTheme = themeColor,
+            accentColor = accentColor,
+            customAccentHex = customAccentHex
+        ) {
             FitnessTrainerAppContent(homeVm, loggerVm, plannerVm, secondaryVm, context)
         }
     }
@@ -212,6 +220,7 @@ private fun FitnessTrainerAppContent(
     }
 
     val inExerciseLog = activeSessionId != null && activeExercise != null
+    val hideTopBar = inExerciseLog || currentDest == AppDestination.SETTINGS
     val edgeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
     val openThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     var dragStartX by remember { mutableFloatStateOf(-1f) }
@@ -227,8 +236,6 @@ private fun FitnessTrainerAppContent(
             drawerState.isOpen -> scope.launch { drawerState.close() }
             activeExercise != null -> loggerVm.backToOverview()
             activeSessionId != null -> loggerVm.closeSession()
-            currentDest == AppDestination.SETTINGS && settingsSection == SettingsSection.APP_SETTINGS ->
-                secondaryVm.setSettingsSection(SettingsSection.GYM)
             else -> currentDest = AppDestination.LOG_HOME
         }
     }
@@ -276,7 +283,7 @@ private fun FitnessTrainerAppContent(
     ) {
         Scaffold(
             topBar = {
-                if (!inExerciseLog) {
+                if (!hideTopBar) {
                     Surface(
                         color = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth()
@@ -332,16 +339,6 @@ private fun FitnessTrainerAppContent(
                                         }
                                     )
                                 }
-                            } else if (currentDest == AppDestination.SETTINGS && settingsSection != SettingsSection.APP_SETTINGS) {
-                                IconButton(
-                                    onClick = {
-                                        secondaryVm.setSettingsSection(SettingsSection.APP_SETTINGS)
-                                        currentDest = AppDestination.SETTINGS
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Default.Settings, contentDescription = "App Settings")
-                                }
                             }
                         }
                     }
@@ -351,7 +348,7 @@ private fun FitnessTrainerAppContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = if (!inExerciseLog) 8.dp else 0.dp)
+                    .padding(top = if (!hideTopBar) 8.dp else 0.dp)
                     .pointerInput(drawerState.isOpen) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->

@@ -12,6 +12,8 @@ import com.careycarroll.fitnesstrainer.data.db.MealPresetEntity
 import com.careycarroll.fitnesstrainer.data.db.UserSettingEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
+import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,6 +186,15 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _themeMode = MutableStateFlow("system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    private val _themeColor = MutableStateFlow(AppColorTheme.SLATE_BLUE)
+    val themeColor: StateFlow<AppColorTheme> = _themeColor.asStateFlow()
+
+    private val _accentColor = MutableStateFlow(AppAccentColor.BLUE)
+    val accentColor: StateFlow<AppAccentColor> = _accentColor.asStateFlow()
+
+    private val _customAccentHex = MutableStateFlow("#EF4444")
+    val customAccentHex: StateFlow<String> = _customAccentHex.asStateFlow()
+
     private val _uiScale = MutableStateFlow(100)
     val uiScale: StateFlow<Int> = _uiScale.asStateFlow()
 
@@ -277,6 +288,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                 }.getOrDefault(emptyList())
             }
             settingsDao.get("theme_mode")?.let { _themeMode.value = it.trim('"') }
+            settingsDao.get("theme_color")?.let { _themeColor.value = AppColorTheme.fromKey(it.trim('"')) }
+            settingsDao.get("accent_color")?.let { _accentColor.value = AppAccentColor.fromKey(it.trim('"')) }
+            settingsDao.get("custom_accent_hex")?.let { _customAccentHex.value = it.trim('"') }
             settingsDao.get("ui_scale")?.toIntOrNull()?.let { _uiScale.value = it }
             settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
             settingsDao.get("distance_unit")?.let { _distanceUnit.value = it.trim('"') }
@@ -388,6 +402,26 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     fun setThemeMode(mode: String) {
         _themeMode.value = mode
         viewModelScope.launch { settingsDao.set(UserSettingEntity("theme_mode", "\"$mode\"")) }
+    }
+
+    fun setThemeColor(color: AppColorTheme) {
+        _themeColor.value = color
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("theme_color", "\"${color.key}\"")) }
+    }
+
+    fun setAccentColor(accent: AppAccentColor) {
+        _accentColor.value = accent
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("accent_color", "\"${accent.key}\"")) }
+    }
+
+    fun setCustomAccentHex(hex: String) {
+        val normalized = if (hex.startsWith("#")) hex.uppercase() else "#${hex.uppercase()}"
+        _customAccentHex.value = normalized
+        _accentColor.value = AppAccentColor.CUSTOM
+        viewModelScope.launch {
+            settingsDao.set(UserSettingEntity("custom_accent_hex", "\"$normalized\""))
+            settingsDao.set(UserSettingEntity("accent_color", "\"${AppAccentColor.CUSTOM.key}\""))
+        }
     }
 
     fun setUiScale(scalePct: Int) {
