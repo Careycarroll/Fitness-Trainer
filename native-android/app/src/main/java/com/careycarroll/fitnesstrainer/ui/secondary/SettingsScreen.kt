@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +35,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -146,6 +150,7 @@ fun SettingsScreen(
     var showColorDialog by remember { mutableStateOf(false) }
     var showAccentDialog by remember { mutableStateOf(false) }
     var activeDefaultsSheet by remember { mutableStateOf<String?>(null) }
+    var activePrefSheet by remember { mutableStateOf<String?>(null) }
     var showMaxPicker by remember { mutableStateOf(false) }
     var pendingMaxEx by remember { mutableStateOf<com.careycarroll.fitnesstrainer.data.db.ExerciseEntity?>(null) }
     var newProfileName by remember { mutableStateOf("") }
@@ -456,94 +461,49 @@ fun SettingsScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Units", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("Weight Unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = unit == "lb", onClick = { vm.setUnit("lb") }, label = { Text("Pounds (lb)") })
-                                FilterChip(selected = unit == "kg", onClick = { vm.setUnit("kg") }, label = { Text("Kilograms (kg)") })
-                            }
-                            Text("Distance Unit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = distanceUnit == "mi", onClick = { vm.setDistanceUnit("mi") }, label = { Text("Miles (mi)") })
-                                FilterChip(selected = distanceUnit == "km", onClick = { vm.setDistanceUnit("km") }, label = { Text("Kilometers (km)") })
-                            }
-                        }
-                    }
-                }
-
-                item(key = "theme_card") {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Color Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = themeMode == "system", onClick = { vm.setThemeMode("system") }, label = { Text("System") })
-                                FilterChip(selected = themeMode == "dark", onClick = { vm.setThemeMode("dark") }, label = { Text("Dark") })
-                                FilterChip(selected = themeMode == "light", onClick = { vm.setThemeMode("light") }, label = { Text("Light") })
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Color", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                OutlinedButton(onClick = { showColorDialog = true }) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clip(CircleShape)
-                                                .background(themeColor.scheme.background)
-                                        )
-                                        Text(themeColor.label)
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Accent", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                OutlinedButton(onClick = { showAccentDialog = true }) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        val (curAccent, _) = AppAccentColor.resolve(accentColor, customAccentHex)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clip(CircleShape)
-                                                .background(curAccent)
-                                        )
-                                        Text(if (accentColor == AppAccentColor.CUSTOM) customAccentHex else accentColor.label)
-                                    }
-                                }
-                            }
-                            Text("UI & Font Scale", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(100, 115, 130, 150).forEach { pct ->
-                                    FilterChip(
-                                        selected = uiScale == pct,
-                                        onClick = { vm.setUiScale(pct) },
-                                        label = { Text("$pct%") }
-                                    )
-                                }
-                            }
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "Sample: Barbell Back Squat · 3 × 8 @ 225 $unit · 1.0 $distanceUnit",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                "Units & Appearance",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            HorizontalDivider()
+                            HybridSettingRow(
+                                title = "Weight Unit",
+                                subtitle = "Logger, plates & 1RM",
+                                valueLabel = if (unit == "kg") "Kilograms (kg)" else "Pounds (lb)",
+                                onClick = { activePrefSheet = "weight_unit" }
+                            )
+                            HybridSettingRow(
+                                title = "Distance Unit",
+                                subtitle = "Conditioning & cardio",
+                                valueLabel = if (distanceUnit == "km") "Kilometers (km)" else "Miles (mi)",
+                                onClick = { activePrefSheet = "distance_unit" }
+                            )
+                            HybridSettingRow(
+                                title = "Theme Mode",
+                                subtitle = "System, Dark, or Light",
+                                valueLabel = themeMode.replaceFirstChar { it.uppercase() },
+                                onClick = { activePrefSheet = "theme_mode" }
+                            )
+                            HybridSettingRow(
+                                title = "Color",
+                                subtitle = "Background & surface palette",
+                                valueLabel = themeColor.label,
+                                onClick = { showColorDialog = true }
+                            )
+                            HybridSettingRow(
+                                title = "Accent",
+                                subtitle = "Buttons, chips & highlights",
+                                valueLabel = if (accentColor == AppAccentColor.CUSTOM) customAccentHex else accentColor.label,
+                                onClick = { showAccentDialog = true }
+                            )
+                            HybridSettingRow(
+                                title = "UI & Font Scale",
+                                subtitle = "Sample: 3 × 8 @ 225 $unit",
+                                valueLabel = "$uiScale%",
+                                onClick = { activePrefSheet = "ui_scale" }
                             )
                         }
                     }
@@ -910,6 +870,69 @@ fun SettingsScreen(
                             onClick = {
                                 vm.updatePlannerDefaults { it.copy(skillLevel = lvl) }
                                 activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (activePrefSheet != null) {
+        ModalBottomSheet(onDismissRequest = { activePrefSheet = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val prefTitle = when (activePrefSheet) {
+                    "weight_unit" -> "Weight Unit"
+                    "distance_unit" -> "Distance Unit"
+                    "theme_mode" -> "Theme Mode"
+                    else -> "UI & Font Scale"
+                }
+                Text(prefTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HorizontalDivider()
+                when (activePrefSheet) {
+                    "weight_unit" -> listOf("lb" to "Pounds (lb)", "kg" to "Kilograms (kg)").forEach { (k, lbl) ->
+                        SheetOptionRow(
+                            label = lbl,
+                            selected = unit == k,
+                            onClick = {
+                                vm.setUnit(k)
+                                activePrefSheet = null
+                            }
+                        )
+                    }
+                    "distance_unit" -> listOf("mi" to "Miles (mi)", "km" to "Kilometers (km)").forEach { (k, lbl) ->
+                        SheetOptionRow(
+                            label = lbl,
+                            selected = distanceUnit == k,
+                            onClick = {
+                                vm.setDistanceUnit(k)
+                                activePrefSheet = null
+                            }
+                        )
+                    }
+                    "theme_mode" -> listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (k, lbl) ->
+                        SheetOptionRow(
+                            label = lbl,
+                            selected = themeMode == k,
+                            onClick = {
+                                vm.setThemeMode(k)
+                                activePrefSheet = null
+                            }
+                        )
+                    }
+                    "ui_scale" -> listOf(100, 115, 130, 150).forEach { pct ->
+                        SheetOptionRow(
+                            label = "$pct%",
+                            selected = uiScale == pct,
+                            onClick = {
+                                vm.setUiScale(pct)
+                                activePrefSheet = null
                             }
                         )
                     }
@@ -1320,11 +1343,12 @@ private fun InfoTooltipIcon(
         },
         state = tooltipState
     ) {
-        TextButton(
-            onClick = { scope.launch { tooltipState.show() } },
-            modifier = Modifier.size(32.dp)
-        ) {
-            Text("ⓘ", color = MaterialTheme.colorScheme.primary)
+        IconButton(onClick = { scope.launch { tooltipState.show() } }) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
