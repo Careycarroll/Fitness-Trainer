@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
@@ -38,8 +43,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +69,7 @@ import com.careycarroll.fitnesstrainer.timer.RestTimerService
 import com.careycarroll.fitnesstrainer.ui.catalog.CatalogScreen
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeScreen
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeViewModel
+import com.careycarroll.fitnesstrainer.ui.home.LogViewMode
 import com.careycarroll.fitnesstrainer.ui.logger.ExerciseSubTab
 import com.careycarroll.fitnesstrainer.ui.logger.ExerciseTrackScreen
 import com.careycarroll.fitnesstrainer.ui.logger.WorkoutLoggerViewModel
@@ -180,6 +184,7 @@ private fun FitnessTrainerAppContent(
     val activeExercise by loggerVm.activeExercise.collectAsStateWithLifecycle()
     val subTab by loggerVm.subTab.collectAsStateWithLifecycle()
     val restState by RestTimerService.state.collectAsStateWithLifecycle()
+    val logViewMode by homeVm.viewMode.collectAsStateWithLifecycle()
 
     var timerDrawerOpen by remember { mutableStateOf(false) }
     var showMoreModal by remember { mutableStateOf(false) }
@@ -272,93 +277,73 @@ private fun FitnessTrainerAppContent(
         Scaffold(
             topBar = {
                 if (!inExerciseLog) {
-                    Column {
-                        TopAppBar(
-                        title = {
-                            Text(
-                                text = topTitle,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Surface(
+                        color = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .height(44.dp)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier.size(36.dp)
+                            ) {
                                 Icon(Icons.Default.Menu, contentDescription = "Open menu")
                             }
-                        },
-                        actions = {
-                            if (activeSessionId != null && activeExercise != null) {
-                                if (timerDrawerOpen || restState.active) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = if (restState.active) WorkoutLogic.formatClock(restState.remainingSec) else "Rest 60s",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            if (restState.active) {
-                                                TextButton(
-                                                    onClick = { RestTimerService.adjust(context, 15) },
-                                                    contentPadding = PaddingValues(horizontal = 4.dp)
-                                                ) { Text("+15s") }
-                                                TextButton(
-                                                    onClick = { RestTimerService.skip(context) },
-                                                    contentPadding = PaddingValues(horizontal = 4.dp)
-                                                ) { Text("Skip") }
-                                            } else {
-                                                TextButton(
-                                                    onClick = { RestTimerService.start(context, 60, "Rest") },
-                                                    contentPadding = PaddingValues(horizontal = 4.dp)
-                                                ) { Text("▶") }
-                                            }
-                                        }
-                                    }
-                                }
-                                IconButton(onClick = { timerDrawerOpen = !timerDrawerOpen }) {
-                                    Text("⏱️")
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val next = if (subTab == ExerciseSubTab.HISTORY) ExerciseSubTab.TRACK else ExerciseSubTab.HISTORY
-                                        loggerVm.setSubTab(next)
-                                    }
-                                ) {
-                                    Text("📈")
-                                }
-                                IconButton(onClick = { showMoreModal = true }) {
-                                    Text("⋮", fontWeight = FontWeight.Bold)
-                                }
-                            } else if (activeSessionId != null) {
+                            Text(
+                                text = topTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp)
+                            )
+                            if (activeSessionId != null) {
                                 OutlinedButton(
                                     onClick = { loggerVm.closeSession() },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.padding(end = 8.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(end = 6.dp)
                                 ) {
-                                    Text("← Log")
+                                    Text("← Log", style = MaterialTheme.typography.labelMedium)
                                 }
-                            } else {
+                            } else if (currentDest == AppDestination.LOG_HOME) {
+                                val nextMode = if (logViewMode == LogViewMode.CALENDAR) LogViewMode.LIST else LogViewMode.CALENDAR
+                                IconButton(
+                                    onClick = { homeVm.setViewMode(nextMode) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (logViewMode == LogViewMode.CALENDAR) {
+                                            Icons.AutoMirrored.Filled.List
+                                        } else {
+                                            Icons.Default.DateRange
+                                        },
+                                        contentDescription = if (logViewMode == LogViewMode.CALENDAR) {
+                                            "Switch to List view"
+                                        } else {
+                                            "Switch to Calendar view"
+                                        }
+                                    )
+                                }
+                            } else if (currentDest == AppDestination.SETTINGS && settingsSection != SettingsSection.APP_SETTINGS) {
                                 IconButton(
                                     onClick = {
                                         secondaryVm.setSettingsSection(SettingsSection.APP_SETTINGS)
                                         currentDest = AppDestination.SETTINGS
-                                    }
+                                    },
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(Icons.Default.Settings, contentDescription = "App Settings")
                                 }
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = activeGroupColor?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surface
-                        )
-                    )
+                        }
                     }
                 }
             }
@@ -366,6 +351,7 @@ private fun FitnessTrainerAppContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = if (!inExerciseLog) 8.dp else 0.dp)
                     .pointerInput(drawerState.isOpen) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
