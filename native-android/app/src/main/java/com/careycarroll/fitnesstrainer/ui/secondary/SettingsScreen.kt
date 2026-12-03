@@ -38,11 +38,17 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -549,7 +555,17 @@ fun SettingsScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("SQLite Database (.db)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("SQLite Database (.db)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                InfoTooltipIcon(
+                                    title = "Full Database Backup (.db)",
+                                    body = "Includes all workouts, sets, PRs, templates, custom exercises, body metrics, settings, and equipment profiles."
+                                )
+                            }
                             Text(
                                 "Import your .db backup from the web PWA to restore all past workouts, sets, PRs, custom exercises, and templates.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -568,7 +584,17 @@ fun SettingsScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("JSON Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("JSON Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                InfoTooltipIcon(
+                                    title = "Partial / Merge Backup (.json)",
+                                    body = "Only exports/imports Workout Templates, Body Metrics, and Meal Presets. Does not include workout history or settings."
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = onExportBackup) { Text("Export JSON") }
                                 OutlinedButton(onClick = onImportBackup) { Text("Import JSON") }
@@ -1271,6 +1297,34 @@ private fun SheetOptionRow(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoTooltipIcon(
+    title: String,
+    body: String
+) {
+    val tooltipState = rememberTooltipState(isPersistent = true)
+    val scope = rememberCoroutineScope()
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberRichTooltipPositionProvider(),
+        tooltip = {
+            RichTooltip(
+                title = { Text(title, fontWeight = FontWeight.Bold) }
+            ) {
+                Text(body)
+            }
+        },
+        state = tooltipState
+    ) {
+        TextButton(
+            onClick = { scope.launch { tooltipState.show() } },
+            modifier = Modifier.size(32.dp)
+        ) {
+            Text("ⓘ", color = MaterialTheme.colorScheme.primary)
         }
     }
 }

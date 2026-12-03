@@ -44,7 +44,7 @@ NOTE = (
 # equipment. Order encodes "what is actually loading the movement": a barbell
 # bench press needs a bench and a rack, but the load is the bar.
 LOAD_TYPE_PRECEDENCE: list[tuple[str, tuple[str, ...]]] = [
-    ("barbell",    ("barbell", "trap_bar", "safety_bar", "ez_bar", "smith_machine")),
+    ("barbell",    ("barbell", "trap_bar", "safety_bar", "ez_bar", "swiss_bar", "smith_machine")),
     ("dumbbell",   ("dumbbell",)),
     ("kettlebell", ("kettlebell",)),
     ("cable",      ("cable",)),
@@ -62,11 +62,13 @@ LOAD_TYPE_PRECEDENCE: list[tuple[str, tuple[str, ...]]] = [
                     "chest_press_machine", "incline_press_machine",
                     "shoulder_press_machine", "lateral_raise_machine",
                     "preacher_curl_machine", "triceps_extension_machine",
-                    "ab_crunch_machine", "hip_thrust_machine")),
+                    "ab_crunch_machine", "hip_thrust_machine",
+                    "ghd", "reverse_hyper", "pendulum_squat", "t_bar_row", "nordic_bench")),
     ("band",       ("bands",)),
     ("implement",  ("sled", "med_ball", "plate", "ab_wheel", "suspension_trainer",
                     "stability_ball", "slant_board", "landmine", "platform",
-                    "dip_belt", "parallettes", "rings", "sandbag")),
+                    "dip_belt", "parallettes", "rings", "sandbag",
+                    "weight_vest", "ankle_straps", "wrist_roller", "foam_roller")),
     ("bodyweight", ("bodyweight", "pullup_bar", "dip_bar", "box", "bench", "rack")),
 ]
 

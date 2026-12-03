@@ -75,7 +75,7 @@ export const DOMAINS = ['load', 'time', 'mobility'];
 export const EQUIPMENT = [
   // free weights and bars
   'barbell', 'dumbbell', 'kettlebell', 'ez_bar', 'trap_bar', 'safety_bar',
-  'plate', 'med_ball',
+  'swiss_bar', 'plate', 'med_ball',
   'bodyweight',              // the null-equipment token; never remove
 
   // supports and structures
@@ -92,6 +92,7 @@ export const EQUIPMENT = [
   'sandbag',                 // LOAD_TYPE_PRECEDENCE already names these two,
                              // and two lists that disagree is the defect this
                              // enum exists to prevent
+  'weight_vest', 'ankle_straps', 'wrist_roller', 'foam_roller',
 
   // resistance
   'bands',                   // ONE token. Type, size and resistance are all
@@ -120,6 +121,7 @@ export const EQUIPMENT = [
                              // machine for it.
   'shoulder_press_machine', 'lateral_raise_machine', 'preacher_curl_machine',
   'triceps_extension_machine', 'ab_crunch_machine', 'hip_thrust_machine',
+  'ghd', 'reverse_hyper', 'pendulum_squat', 't_bar_row', 'nordic_bench',
 
   // conditioning
   'treadmill', 'stationary_bike', 'air_bike', 'rower', 'ski_erg', 'elliptical',
