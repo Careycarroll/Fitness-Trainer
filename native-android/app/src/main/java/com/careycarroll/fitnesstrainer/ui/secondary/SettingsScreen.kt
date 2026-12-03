@@ -32,7 +32,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -133,6 +135,7 @@ fun SettingsScreen(
     var showEquipTokens by remember { mutableStateOf(false) }
     var showColorDialog by remember { mutableStateOf(false) }
     var showAccentDialog by remember { mutableStateOf(false) }
+    var activeDefaultsSheet by remember { mutableStateOf<String?>(null) }
     var showMaxPicker by remember { mutableStateOf(false) }
     var pendingMaxEx by remember { mutableStateOf<com.careycarroll.fitnesstrainer.data.db.ExerciseEntity?>(null) }
     var newProfileName by remember { mutableStateOf("") }
@@ -307,128 +310,98 @@ fun SettingsScreen(
 
             SettingsSection.DEFAULTS -> {
                 item(key = "defaults_card") {
+                    val jointsSummary = if (defaults.avoidJoints.isEmpty()) {
+                        "None"
+                    } else if (defaults.avoidJoints.size == 1) {
+                        defaults.avoidJoints.first().replace('_', ' ')
+                    } else {
+                        "${defaults.avoidJoints.size} selected"
+                    }
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Training & Bar Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("Plate Increment ($unit)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(10.0, 5.0, 2.5, 1.0, 0.5).forEach { inc ->
-                                    FilterChip(
-                                        selected = defaults.plateIncrement == inc,
-                                        onClick = { vm.updateTrainingDefaults { it.copy(plateIncrement = inc) } },
-                                        label = { Text(WorkoutLogic.formatNum(inc)) }
-                                    )
-                                }
-                            }
-
-                            Text("Drop-Set Weight Drop %", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(15, 20, 25, 30).forEach { pct ->
-                                    FilterChip(
-                                        selected = defaults.dropSetPct == pct,
-                                        onClick = { vm.updateTrainingDefaults { it.copy(dropSetPct = pct) } },
-                                        label = { Text("-$pct%") }
-                                    )
-                                }
-                            }
-
-                            Text("WOD Prep Countdown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0, 5, 10).forEach { sec ->
-                                    FilterChip(
-                                        selected = defaults.wodPrepSec == sec,
-                                        onClick = { vm.updateTrainingDefaults { it.copy(wodPrepSec = sec) } },
-                                        label = { Text("${sec}s") }
-                                    )
-                                }
-                            }
-
-                            Text("Joint / Injury Exclusions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf("shoulder", "lower_back", "knee", "elbow", "wrist", "hip", "ankle", "neck").forEach { j ->
-                                    val active = j in defaults.avoidJoints
-                                    FilterChip(
-                                        selected = active,
-                                        onClick = {
-                                            vm.updateTrainingDefaults { d ->
-                                                val next = if (active) d.avoidJoints - j else d.avoidJoints + j
-                                                d.copy(avoidJoints = next)
-                                            }
-                                        },
-                                        label = { Text(j.replace('_', ' ')) }
-                                    )
-                                }
-                            }
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Training & Bar Defaults",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            HorizontalDivider()
+                            HybridSettingRow(
+                                title = "Plate Increment",
+                                subtitle = "Rounding step ($unit)",
+                                valueLabel = "${WorkoutLogic.formatNum(defaults.plateIncrement)} $unit",
+                                onClick = { activeDefaultsSheet = "plate" }
+                            )
+                            HybridSettingRow(
+                                title = "Drop-Set Reduction",
+                                subtitle = "Weight drop per step",
+                                valueLabel = "-${defaults.dropSetPct}%",
+                                onClick = { activeDefaultsSheet = "drop" }
+                            )
+                            HybridSettingRow(
+                                title = "WOD Prep Countdown",
+                                subtitle = "Countdown before work starts",
+                                valueLabel = "${defaults.wodPrepSec}s",
+                                onClick = { activeDefaultsSheet = "wod" }
+                            )
+                            HybridSettingRow(
+                                title = "Joint Exclusions",
+                                subtitle = "Avoid flagged movements",
+                                valueLabel = jointsSummary,
+                                onClick = { activeDefaultsSheet = "joints" }
+                            )
                         }
                     }
                 }
 
                 item(key = "planner_defaults_card") {
                     val curStyleName = availableStyles.find { it.first == plannerDefaults.styleId }?.second ?: plannerDefaults.styleId
-                    val curSplitName = plannerDefaults.splitId?.let { id -> availableSplits.find { it.first == id }?.second } ?: "Auto (match sessions/week)"
+                    val curSplitName = plannerDefaults.splitId?.let { id -> availableSplits.find { it.first == id }?.second } ?: "Auto"
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Planner Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Box {
-                                OutlinedButton(onClick = { pStyleMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Default Style: $curStyleName", maxLines = 1)
-                                }
-                                DropdownMenu(expanded = pStyleMenuOpen, onDismissRequest = { pStyleMenuOpen = false }) {
-                                    availableStyles.forEach { (id, name) ->
-                                        DropdownMenuItem(text = { Text(name) }, onClick = {
-                                            pStyleMenuOpen = false
-                                            vm.updatePlannerDefaults { it.copy(styleId = id) }
-                                        })
-                                    }
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { pSplitMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Default Split: $curSplitName", maxLines = 1)
-                                }
-                                DropdownMenu(expanded = pSplitMenuOpen, onDismissRequest = { pSplitMenuOpen = false }) {
-                                    DropdownMenuItem(text = { Text("Auto (match sessions/week)") }, onClick = {
-                                        pSplitMenuOpen = false
-                                        vm.updatePlannerDefaults { it.copy(splitId = null) }
-                                    })
-                                    availableSplits.forEach { (id, name) ->
-                                        DropdownMenuItem(text = { Text(name) }, onClick = {
-                                            pSplitMenuOpen = false
-                                            vm.updatePlannerDefaults { it.copy(splitId = id) }
-                                        })
-                                    }
-                                }
-                            }
-                            Text("Default Sessions / Week", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (1..7).forEach { d ->
-                                    FilterChip(selected = plannerDefaults.daysPerWeek == d, onClick = { vm.updatePlannerDefaults { it.copy(daysPerWeek = d) } }, label = { Text("$d") })
-                                }
-                            }
-                            Text("Default Block Weeks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
-                                    FilterChip(selected = plannerDefaults.blockWeeks == w, onClick = { vm.updatePlannerDefaults { it.copy(blockWeeks = w) } }, label = { Text("${w}w") })
-                                }
-                            }
-                            Text("Default Experience Level", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (1..5).forEach { lvl ->
-                                    FilterChip(selected = plannerDefaults.skillLevel == lvl, onClick = { vm.updatePlannerDefaults { it.copy(skillLevel = lvl) } }, label = { Text("$lvl") })
-                                }
-                            }
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Planner Defaults",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            HorizontalDivider()
+                            HybridSettingRow(
+                                title = "Training Style",
+                                subtitle = "Preset for new blocks",
+                                valueLabel = curStyleName,
+                                onClick = { activeDefaultsSheet = "style" }
+                            )
+                            HybridSettingRow(
+                                title = "Weekly Split",
+                                subtitle = "Matches sessions per week",
+                                valueLabel = curSplitName,
+                                onClick = { activeDefaultsSheet = "split" }
+                            )
+                            HybridSettingRow(
+                                title = "Sessions / Week",
+                                subtitle = "Default weekly frequency",
+                                valueLabel = "${plannerDefaults.daysPerWeek} days",
+                                onClick = { activeDefaultsSheet = "days" }
+                            )
+                            HybridSettingRow(
+                                title = "Block Length",
+                                subtitle = "Default mesocycle weeks",
+                                valueLabel = "${plannerDefaults.blockWeeks}w",
+                                onClick = { activeDefaultsSheet = "weeks" }
+                            )
+                            HybridSettingRow(
+                                title = "Experience Level",
+                                subtitle = "Volume & complexity tier",
+                                valueLabel = "Lv ${plannerDefaults.skillLevel}",
+                                onClick = { activeDefaultsSheet = "skill" }
+                            )
                         }
                     }
                 }
@@ -726,6 +699,149 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+    }
+
+    if (activeDefaultsSheet != null) {
+        ModalBottomSheet(onDismissRequest = { activeDefaultsSheet = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val sheetTitle = when (activeDefaultsSheet) {
+                    "plate" -> "Plate Increment ($unit)"
+                    "drop" -> "Drop-Set Reduction"
+                    "wod" -> "WOD Prep Countdown"
+                    "joints" -> "Joint / Injury Exclusions"
+                    "style" -> "Default Training Style"
+                    "split" -> "Default Weekly Split"
+                    "days" -> "Default Sessions / Week"
+                    "weeks" -> "Default Block Length"
+                    else -> "Default Experience Level"
+                }
+                Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HorizontalDivider()
+
+                when (activeDefaultsSheet) {
+                    "plate" -> listOf(10.0, 5.0, 2.5, 1.0, 0.5).forEach { inc ->
+                        SheetOptionRow(
+                            label = "${WorkoutLogic.formatNum(inc)} $unit",
+                            selected = defaults.plateIncrement == inc,
+                            onClick = {
+                                vm.updateTrainingDefaults { it.copy(plateIncrement = inc) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "drop" -> listOf(15, 20, 25, 30).forEach { pct ->
+                        SheetOptionRow(
+                            label = "-$pct%",
+                            selected = defaults.dropSetPct == pct,
+                            onClick = {
+                                vm.updateTrainingDefaults { it.copy(dropSetPct = pct) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "wod" -> listOf(0, 5, 10).forEach { sec ->
+                        SheetOptionRow(
+                            label = "${sec}s",
+                            selected = defaults.wodPrepSec == sec,
+                            onClick = {
+                                vm.updateTrainingDefaults { it.copy(wodPrepSec = sec) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "joints" -> {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("shoulder", "lower_back", "knee", "elbow", "wrist", "hip", "ankle", "neck").forEach { j ->
+                                val active = j in defaults.avoidJoints
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        vm.updateTrainingDefaults { d ->
+                                            val next = if (active) d.avoidJoints - j else d.avoidJoints + j
+                                            d.copy(avoidJoints = next)
+                                        }
+                                    },
+                                    label = { Text(j.replace('_', ' ')) }
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { activeDefaultsSheet = null },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Done") }
+                    }
+                    "style" -> availableStyles.forEach { (id, name) ->
+                        SheetOptionRow(
+                            label = name,
+                            selected = plannerDefaults.styleId == id,
+                            onClick = {
+                                vm.updatePlannerDefaults { it.copy(styleId = id) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "split" -> {
+                        SheetOptionRow(
+                            label = "Auto (match sessions/week)",
+                            selected = plannerDefaults.splitId == null,
+                            onClick = {
+                                vm.updatePlannerDefaults { it.copy(splitId = null) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                        availableSplits.forEach { (id, name) ->
+                            SheetOptionRow(
+                                label = name,
+                                selected = plannerDefaults.splitId == id,
+                                onClick = {
+                                    vm.updatePlannerDefaults { it.copy(splitId = id) }
+                                    activeDefaultsSheet = null
+                                }
+                            )
+                        }
+                    }
+                    "days" -> (1..7).forEach { d ->
+                        SheetOptionRow(
+                            label = "$d days / week",
+                            selected = plannerDefaults.daysPerWeek == d,
+                            onClick = {
+                                vm.updatePlannerDefaults { it.copy(daysPerWeek = d) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "weeks" -> listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
+                        SheetOptionRow(
+                            label = "$w weeks",
+                            selected = plannerDefaults.blockWeeks == w,
+                            onClick = {
+                                vm.updatePlannerDefaults { it.copy(blockWeeks = w) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                    "skill" -> (1..5).forEach { lvl ->
+                        SheetOptionRow(
+                            label = "Level $lvl",
+                            selected = plannerDefaults.skillLevel == lvl,
+                            onClick = {
+                                vm.updatePlannerDefaults { it.copy(skillLevel = lvl) }
+                                activeDefaultsSheet = null
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1030,6 +1146,83 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HybridSettingRow(
+    title: String,
+    subtitle: String,
+    valueLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        ) {
+            Text(
+                text = valueLabel,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+            if (selected) {
+                Text(
+                    text = "✓",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,12 +45,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,7 +192,9 @@ fun LogHomeScreen(
                     month = currentMonth,
                     selectedDate = selectedDate,
                     sessionsByDate = sessionsByDate,
-                    onSelectDate = vm::selectDate
+                    onSelectDate = vm::selectDate,
+                    onPrevMonth = vm::prevMonth,
+                    onNextMonth = vm::nextMonth
                 )
             }
 
@@ -402,17 +408,39 @@ private fun CalendarMonthCard(
     month: YearMonth,
     selectedDate: LocalDate,
     sessionsByDate: Map<String, List<WorkoutSessionEntity>>,
-    onSelectDate: (LocalDate) -> Unit
+    onSelectDate: (LocalDate) -> Unit,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit
 ) {
     val today = LocalDate.now()
     val firstDay = month.atDay(1)
     val startOffset = firstDay.dayOfWeek.value % 7 // Sunday = 0
     val daysInMonth = month.lengthOfMonth()
     val totalCells = ((startOffset + daysInMonth + 6) / 7) * 7
+    val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    var dragTotal by remember(month) { mutableFloatStateOf(0f) }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.pointerInput(month) {
+            detectHorizontalDragGestures(
+                onDragStart = { dragTotal = 0f },
+                onDragEnd = {
+                    if (dragTotal <= -swipeThresholdPx) {
+                        onNextMonth()
+                    } else if (dragTotal >= swipeThresholdPx) {
+                        onPrevMonth()
+                    }
+                    dragTotal = 0f
+                },
+                onDragCancel = { dragTotal = 0f },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    dragTotal += dragAmount
+                }
+            )
+        }
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth()) {
