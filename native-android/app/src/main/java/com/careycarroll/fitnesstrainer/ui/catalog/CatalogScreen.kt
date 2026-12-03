@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -416,7 +417,10 @@ fun CatalogScreen(
             "Equipment" -> Triple(facets[2], selectedEquipment) { v: String -> selectedEquipment = v }
             else -> Triple(facets[3], selectedTracking) { v: String -> selectedTracking = v }
         }
-        ModalBottomSheet(onDismissRequest = { activeFacet = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { activeFacet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -436,7 +440,7 @@ fun CatalogScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 400.dp),
+                        .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     item {

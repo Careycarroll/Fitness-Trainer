@@ -490,6 +490,10 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         _mealDate.value = _mealDate.value.plusDays(days)
     }
 
+    fun setMealDate(date: java.time.LocalDate) {
+        _mealDate.value = date
+    }
+
     fun addMeal(name: String, slot: String, calories: Int?, protein: Double?, carbs: Double?, fat: Double?, savePreset: Boolean) {
         val cleanName = name.trim().ifEmpty { return }
         val now = Instant.now().toString()
@@ -545,6 +549,20 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun deleteMeal(id: String) {
         viewModelScope.launch { mealDao.deleteMeal(id) }
+    }
+
+    fun updateTemplateMeta(tmpl: WorkoutTemplateEntity, name: String, category: String) {
+        val cleanName = name.trim().ifEmpty { return }
+        val cleanCat = category.trim().ifEmpty { "custom" }
+        viewModelScope.launch {
+            templateDao.upsert(
+                tmpl.copy(
+                    name = cleanName,
+                    category = cleanCat,
+                    updatedAt = Instant.now().toString()
+                )
+            )
+        }
     }
 
     fun deleteTemplate(id: String) {

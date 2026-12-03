@@ -673,58 +673,96 @@ object PlannerEngine {
 
         val profile = defs.equipmentProfiles.find { it.id == equipmentProfileId } ?: defs.equipmentProfiles.first()
         val availableEquip = profile.available.toSet()
-        val eligible = defs.exercises.filter { ex ->
+        val slowSetupEquip = setOf("barbell", "smith_machine", "rack", "leg_press", "hack_squat", "belt_squat")
+        val eligibleAll = defs.exercises.filter { ex ->
             ex.selectable &&
                 ex.skill <= skillLevel &&
-                ex.equipment.all { it in availableEquip } &&
-                (ex.scoring == "time" || ex.scoring == "both")
+                ex.equipment.all { it in availableEquip }
         }
+        val hiitFast = eligibleAll.filter { ex -> ex.equipment.none { it in slowSetupEquip } }
         val rng = SeededRng(seed)
-        val targetPatterns = listOf("squat", "push_h", "pull_h", "hinge", "core", "monostructural")
-        val chosen = mutableListOf<EngineExerciseDef>()
-        for (pat in targetPatterns) {
-            val pool = eligible.filter { it.pattern == pat && it.id !in chosen.map { c -> c.id } }
-            val pick = rng.pick(pool.take(6))
-            if (pick != null) chosen.add(pick)
+        val (workSec, restSec) = when {
+            skillLevel <= 2 -> 30 to 30
+            skillLevel == 3 -> 40 to 20
+            else -> 45 to 15
         }
-        if (chosen.size < 4) {
-            val fallback = eligible.filter { ex -> chosen.none { it.id == ex.id } }
-            while (chosen.size < 4 && fallback.isNotEmpty()) {
-                val pick = rng.pick(fallback) ?: break
-                if (chosen.none { it.id == pick.id }) chosen.add(pick) else break
+        val usedIds = mutableSetOf<String>()
+
+        fun pickStations(patterns: List<String>, count: Int): List<EngineExerciseDef> {
+            val picked = mutableListOf<EngineExerciseDef>()
+            for (pat in patterns) {
+                if (picked.size >= count) break
+                val fastPool = hiitFast.filter { it.pattern == pat && it.id !in usedIds }
+                val pool = fastPool.ifEmpty {
+                    eligibleAll.filter { it.pattern == pat && it.id !in usedIds }
+                }
+                val ex = rng.pick(pool)
+                if (ex != null) {
+                    picked.add(ex)
+                    usedIds.add(ex.id)
+                }
             }
+            if (picked.size < count) {
+                val fallback = (hiitFast.ifEmpty { eligibleAll }).filter { it.id !in usedIds }
+                while (picked.size < count) {
+                    val rem = fallback.filter { it.id !in usedIds }
+                    val ex = rng.pick(rem) ?: break
+                    picked.add(ex)
+                    usedIds.add(ex.id)
+                }
+            }
+            return picked
         }
-        val rounds = when {
-            sessionMinutes <= 15 -> 3
-            sessionMinutes <= 20 -> 4
-            sessionMinutes <= 30 -> 5
-            sessionMinutes <= 45 -> 6
-            else -> 8
-        }
-        val items = chosen.map { ex ->
-            GeneratedSetSpec(
-                exerciseId = ex.id,
-                exerciseName = ex.name,
-                trackingType = "time",
-                setCount = rounds,
-                durationSec = 40,
-                restSec = 20,
-                rir = 2
+
+        fun toBlock(blockTitle: String, stations: List<EngineExerciseDef>, rounds: Int): GeneratedBlock {
+            val items = stations.map { ex ->
+                GeneratedSetSpec(
+                    exerciseId = ex.id,
+                    exerciseName = ex.name,
+                    trackingType = "time",
+                    setCount = rounds,
+                    durationSec = workSec,
+                    restSec = restSec,
+                    rir = 2
+                )
+            }
+            return GeneratedBlock(
+                blockType = "circuit",
+                title = blockTitle,
+                timeCapSec = stations.size * rounds * (workSec + restSec),
+                roundsTarget = rounds,
+                items = items
             )
         }
+
+        val blockAPatterns = listOf("squat", "push_h", "hinge", "pull_h", "core", "monostructural")
+        val blockBPatterns = listOf("lunge", "push_v", "hinge", "pull_v", "core", "carry", "monostructural")
+
+        val blocks = when {
+            sessionMinutes <= 15 -> listOf(toBlock("Circuit (3 rounds)", pickStations(blockAPatterns, 4), 3))
+            sessionMinutes <= 20 -> listOf(toBlock("Circuit (4 rounds)", pickStations(blockAPatterns, 5), 4))
+            sessionMinutes <= 30 -> listOf(toBlock("Circuit (4 rounds)", pickStations(blockAPatterns, 6), 4))
+            sessionMinutes <= 45 -> listOf(
+                toBlock("Block A · Strength & Power (4 rounds)", pickStations(blockAPatterns, 4), 4),
+                toBlock("Block B · Metabolic Finisher (4 rounds)", pickStations(blockBPatterns, 4), 4)
+            )
+            else -> listOf(
+                toBlock("Block A · Strength & Power (4 rounds)", pickStations(blockAPatterns, 5), 4),
+                toBlock("Block B · Metabolic Finisher (4 rounds)", pickStations(blockBPatterns, 5), 4)
+            )
+        }
+
+        val totalExercises = blocks.sumOf { it.items.size }
         val title = "Daily Full-Body HIIT (${sessionMinutes}m)"
-        val desc = "$rounds rounds · 40s work / 20s rest · ${chosen.size} stations"
+        val desc = if (blocks.size > 1) {
+            "2 blocks · $totalExercises stations · ${workSec}s work / ${restSec}s rest"
+        } else {
+            val r = blocks.firstOrNull()?.roundsTarget ?: 4
+            "$r rounds · ${workSec}s work / ${restSec}s rest · $totalExercises stations"
+        }
         return GeneratedSession(
             dayLabel = title,
-            blocks = listOf(
-                GeneratedBlock(
-                    blockType = "circuit",
-                    title = title,
-                    timeCapSec = sessionMinutes * 60,
-                    roundsTarget = rounds,
-                    items = items
-                )
-            )
+            blocks = blocks
         ) to desc
     }
 }

@@ -28,9 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +84,7 @@ import com.careycarroll.fitnesstrainer.ui.secondary.MealsScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.SecondaryViewModel
 import com.careycarroll.fitnesstrainer.ui.secondary.SettingsScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.SettingsSection
+import com.careycarroll.fitnesstrainer.ui.secondary.TemplatesScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.TrendsScreen
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
@@ -151,6 +154,7 @@ private fun FitnessTrainerAppContent(
     val scope = rememberCoroutineScope()
     var currentDest by remember { mutableStateOf(AppDestination.LOG_HOME) }
     var showMoreNavSheet by remember { mutableStateOf(false) }
+    var showRenameWorkoutSheet by remember { mutableStateOf(false) }
     val settingsSection by secondaryVm.settingsSection.collectAsStateWithLifecycle()
 
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -189,6 +193,7 @@ private fun FitnessTrainerAppContent(
     val sets by loggerVm.sets.collectAsStateWithLifecycle()
     val exerciseMap by loggerVm.exerciseMap.collectAsStateWithLifecycle()
     val activeExercise by loggerVm.activeExercise.collectAsStateWithLifecycle()
+    val editOrder by loggerVm.editOrder.collectAsStateWithLifecycle()
     val subTab by loggerVm.subTab.collectAsStateWithLifecycle()
     val restState by RestTimerService.state.collectAsStateWithLifecycle()
     val logViewMode by homeVm.viewMode.collectAsStateWithLifecycle()
@@ -219,7 +224,10 @@ private fun FitnessTrainerAppContent(
     }
 
     val inExerciseLog = activeSessionId != null && activeExercise != null
-    val hideTopBar = inExerciseLog || currentDest == AppDestination.SETTINGS
+    val hideTopBar = inExerciseLog ||
+        currentDest == AppDestination.SETTINGS ||
+        currentDest == AppDestination.PLANNER ||
+        currentDest == AppDestination.WOD
 
     BackHandler(
         enabled = showMoreNavSheet ||
@@ -260,7 +268,16 @@ private fun FitnessTrainerAppContent(
                                 .weight(1f)
                                 .padding(horizontal = 6.dp)
                         )
-                        if (activeSessionId == null && currentDest == AppDestination.LOG_HOME) {
+                        if (activeSessionId != null) {
+                            if (editOrder) {
+                                IconButton(
+                                    onClick = { showRenameWorkoutSheet = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Rename workout")
+                                }
+                            }
+                        } else if (currentDest == AppDestination.LOG_HOME) {
                             val nextMode = if (logViewMode == LogViewMode.CALENDAR) LogViewMode.LIST else LogViewMode.CALENDAR
                             IconButton(
                                 onClick = { homeVm.setViewMode(nextMode) },
@@ -288,6 +305,7 @@ private fun FitnessTrainerAppContent(
             if (activeSessionId == null) {
                 val isMoreDest = currentDest == AppDestination.SETTINGS ||
                     currentDest == AppDestination.CATALOG ||
+                    currentDest == AppDestination.TEMPLATES ||
                     currentDest == AppDestination.MEALS
                 NavigationBar {
                     NavigationBarItem(
@@ -381,6 +399,15 @@ private fun FitnessTrainerAppContent(
                     secondaryVm = secondaryVm,
                     modifier = Modifier.padding(innerPadding)
                 )
+                currentDest == AppDestination.TEMPLATES -> TemplatesScreen(
+                    vm = secondaryVm,
+                    onStartTemplate = { tmplId ->
+                        loggerVm.createSessionFromTemplate(tmplId, java.time.LocalDate.now().toString()) { id ->
+                            loggerVm.openSession(id)
+                        }
+                    },
+                    modifier = Modifier.padding(innerPadding)
+                )
                 else -> SettingsScreen(
                     vm = secondaryVm,
                     onExportDb = { exportDbLauncher.launch("fitness-trainer-backup.db") },
@@ -389,6 +416,37 @@ private fun FitnessTrainerAppContent(
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)
                 )
+            }
+        }
+    }
+
+    if (showRenameWorkoutSheet && session != null) {
+        var workoutTitle by remember(session!!.id, session!!.title) { mutableStateOf(session!!.title) }
+        ModalBottomSheet(onDismissRequest = { showRenameWorkoutSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Rename Workout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = workoutTitle,
+                    onValueChange = { workoutTitle = it },
+                    label = { Text("Workout Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        if (workoutTitle.isNotBlank()) {
+                            loggerVm.updateSessionTitle(workoutTitle.trim())
+                        }
+                        showRenameWorkoutSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Name") }
             }
         }
     }
@@ -406,6 +464,7 @@ private fun FitnessTrainerAppContent(
                 listOf(
                     AppDestination.SETTINGS to "👤 My Profile",
                     AppDestination.CATALOG to "📚 Exercise Catalog",
+                    AppDestination.TEMPLATES to "📋 Saved Templates",
                     AppDestination.MEALS to "🥗 Meal Tracker"
                 ).forEach { (dest, label) ->
                     OutlinedButton(

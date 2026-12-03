@@ -29,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +102,7 @@ fun ExerciseTrackScreen(
 
     var noteTargetSet by remember { mutableStateOf<LoggedSetEntity?>(null) }
     var editingSetId by remember(key) { mutableStateOf<String?>(null) }
+    var showExerciseSwitcher by remember { mutableStateOf(false) }
     var showPlateCalc by remember { mutableStateOf(false) }
     var showSwapPicker by remember { mutableStateOf(false) }
     val editingSet = exSets.find { it.id == editingSetId }
@@ -125,6 +127,14 @@ fun ExerciseTrackScreen(
         ExerciseSubTab.HISTORY -> 1
         ExerciseSubTab.INFO -> 2
     }
+    val sessionExercises = remember(blocks, sets) {
+        blocks.flatMap { b ->
+            sets.filter { it.blockId == b.id }
+                .map { it.exerciseId }
+                .distinct()
+                .map { eId -> b.id to eId }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -134,12 +144,20 @@ fun ExerciseTrackScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = exObj?.name ?: key.exerciseId,
+                text = if (sessionExercises.size > 1) "${exObj?.name ?: key.exerciseId} ▾" else (exObj?.name ?: key.exerciseId),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (sessionExercises.size > 1) {
+                            Modifier.clickable { showExerciseSwitcher = true }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
             if (timerDrawerOpen || restState.active) {
                 Surface(
@@ -445,6 +463,41 @@ fun ExerciseTrackScreen(
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
+    }
+
+    if (showExerciseSwitcher) {
+        ModalBottomSheet(onDismissRequest = { showExerciseSwitcher = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Workout Exercises", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HorizontalDivider()
+                sessionExercises.forEach { (bId, eId) ->
+                    val exSetsForItem = sets.filter { it.blockId == bId && it.exerciseId == eId && it.setType != "warmup" && it.parentSetId == null }
+                    val doneCount = exSetsForItem.count { it.isComplete == 1 }
+                    val totalCount = exSetsForItem.size
+                    val isCurrent = bId == key.blockId && eId == key.exerciseId
+                    val name = exerciseMap[eId]?.name ?: eId
+                    val status = if (totalCount > 0 && doneCount == totalCount) "✓" else "$doneCount/$totalCount"
+                    OutlinedButton(
+                        onClick = {
+                            showExerciseSwitcher = false
+                            vm.selectExercise(bId, eId)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isCurrent) "$name · $status (Current)" else "$name · $status",
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (editingSet != null) {

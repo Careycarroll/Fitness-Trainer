@@ -43,6 +43,7 @@ enum class AppDestination(val title: String, val icon: String) {
     TRENDS("Trends & Analytics", "📈"),
     MEALS("Meal Tracker", "🥗"),
     CATALOG("Exercise Catalog", "📚"),
+    TEMPLATES("Saved Templates", "📋"),
     SETTINGS("My Profile", "👤")
 }
 

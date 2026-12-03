@@ -110,7 +110,9 @@ object WorkoutLogic {
         roundsTarget: Int?,
         timeCapSec: Int?,
         movements: List<String>,
-        roundLabels: List<String>
+        roundLabels: List<String>,
+        intervalWorkSec: Int? = null,
+        intervalRestSec: Int = 0
     ): ConditioningState {
         val mvs = movements.ifEmpty { listOf("Work") }
         val elapsed = max(0, elapsedSec)
@@ -181,6 +183,40 @@ object WorkoutLogic {
                 totalRounds = totalRounds,
                 currentMovement = mvs[roundIdx % mvs.size],
                 nextMovement = if (completed) "Finished" else if (isWork) "Rest (10s)" else mvs[(roundIdx + 1) % mvs.size]
+            )
+        }
+
+        if (mode == "circuit" && intervalWorkSec != null && intervalWorkSec > 0) {
+            val workSec = intervalWorkSec
+            val restSec = max(0, intervalRestSec)
+            val stepSec = workSec + restSec
+            val stations = mvs.size
+            val totalRounds = max(1, roundsTarget ?: 3)
+            val totalSteps = stations * totalRounds
+            val totalSec = totalSteps * stepSec
+            val clamped = min(elapsed, totalSec)
+            val completed = elapsed >= totalSec
+            val stepIdx = min(totalSteps - 1, clamped / stepSec)
+            val inStep = clamped % stepSec
+            val isWork = !completed && inStep < workSec
+            val rem = if (completed) 0 else if (isWork) workSec - inStep else stepSec - inStep
+            val curRound = (stepIdx / stations) + 1
+            val curStation = stepIdx % stations
+            val nextStation = (stepIdx + 1) % stations
+            return ConditioningState(
+                mode = mode,
+                completed = completed,
+                displayClock = formatClock(rem),
+                totalClock = formatClock(max(0, totalSec - clamped)),
+                currentRound = curRound,
+                totalRounds = totalRounds,
+                currentMovement = if (isWork) mvs[curStation] else "Rest · Next: ${mvs[nextStation]}",
+                nextMovement = when {
+                    completed -> "Finished"
+                    isWork && restSec > 0 -> "Rest (${restSec}s) → ${mvs[nextStation]}"
+                    stepIdx + 1 < totalSteps -> mvs[nextStation]
+                    else -> "Final Station"
+                }
             )
         }
 

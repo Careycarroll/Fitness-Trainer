@@ -1,15 +1,18 @@
 package com.careycarroll.fitnesstrainer.ui.planner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,13 +22,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,10 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlannerScreen(
     vm: PlannerViewModel,
@@ -52,11 +63,10 @@ fun PlannerScreen(
     val wodSess by vm.wodSession.collectAsStateWithLifecycle()
     val wodDesc by vm.wodDescription.collectAsStateWithLifecycle()
 
-    var styleMenuOpen by remember { mutableStateOf(false) }
-    var profileMenuOpen by remember { mutableStateOf(false) }
-    var splitMenuOpen by remember { mutableStateOf(false) }
-    var wodBenchmarkMenuOpen by remember { mutableStateOf(false) }
-    var wodEquipMenuOpen by remember { mutableStateOf(false) }
+    var activePlannerSheet by remember { mutableStateOf<String?>(null) }
+    var activeWodSheet by remember { mutableStateOf<String?>(null) }
+    var showPlannerControls by remember { mutableStateOf(true) }
+    var showWodControls by remember { mutableStateOf(true) }
 
     val loadedDefs = defs
     if (loadedDefs == null) {
@@ -81,90 +91,76 @@ fun PlannerScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Daily HIIT & WODs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Daily HIIT & WODs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (!showWodControls) {
+                                    Text(
+                                        text = "${if (wodReq.track == "hiit") "${wodReq.sessionMinutes}m HIIT" else curBmName} · ${curWodEquip?.name ?: ""} · Lv ${wodReq.skillLevel}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { showWodControls = !showWodControls }) {
+                                Text(if (showWodControls) "Hide ▴" else "Edit ▾")
+                            }
+                        }
+                        if (showWodControls) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = wodReq.track == "hiit",
                                 onClick = { vm.updateWodRequest { it.copy(track = "hiit") } },
-                                label = { Text("Daily Full-Body HIIT") }
+                                label = { Text("Daily Full-Body HIIT") },
+                                modifier = Modifier.weight(1f)
                             )
                             FilterChip(
                                 selected = wodReq.track == "crossfit",
                                 onClick = { vm.updateWodRequest { it.copy(track = "crossfit") } },
-                                label = { Text("CrossFit Challenge") }
+                                label = { Text("CrossFit Challenge") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        HorizontalDivider()
+
+                        if (wodReq.track == "hiit") {
+                            PlannerSummaryRow(
+                                title = "Time Limit",
+                                subtitle = "Session duration",
+                                valueLabel = "${wodReq.sessionMinutes}m",
+                                onClick = { activeWodSheet = "time" }
+                            )
+                        } else {
+                            PlannerSummaryRow(
+                                title = "Challenge",
+                                subtitle = "CrossFit benchmark WOD",
+                                valueLabel = curBmName,
+                                onClick = { activeWodSheet = "benchmark" }
                             )
                         }
 
-                        if (wodReq.track == "hiit") {
-                            Text("Time Limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(15, 20, 30, 45, 60).forEach { m ->
-                                    FilterChip(
-                                        selected = wodReq.sessionMinutes == m,
-                                        onClick = { vm.updateWodRequest { it.copy(sessionMinutes = m) } },
-                                        label = { Text("${m}m") }
-                                    )
-                                }
-                            }
-                        } else {
-                            Box {
-                                OutlinedButton(onClick = { wodBenchmarkMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Challenge: $curBmName", maxLines = 1)
-                                }
-                                DropdownMenu(expanded = wodBenchmarkMenuOpen, onDismissRequest = { wodBenchmarkMenuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("Daily Benchmark (Rotates Daily)") },
-                                        onClick = {
-                                            wodBenchmarkMenuOpen = false
-                                            vm.updateWodRequest { it.copy(benchmarkId = "daily") }
-                                        }
-                                    )
-                                    loadedDefs.benchmarks.forEach { bm ->
-                                        DropdownMenuItem(
-                                            text = { Text("${bm.name} (${bm.category})") },
-                                            onClick = {
-                                                wodBenchmarkMenuOpen = false
-                                                vm.updateWodRequest { it.copy(benchmarkId = bm.id) }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Box {
-                            OutlinedButton(onClick = { wodEquipMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Equipment: ${curWodEquip?.name ?: "Select"}", maxLines = 1)
-                            }
-                            DropdownMenu(expanded = wodEquipMenuOpen, onDismissRequest = { wodEquipMenuOpen = false }) {
-                                loadedDefs.equipmentProfiles.forEach { pf ->
-                                    DropdownMenuItem(
-                                        text = { Text(pf.name) },
-                                        onClick = {
-                                            wodEquipMenuOpen = false
-                                            vm.updateWodRequest { it.copy(equipmentProfileId = pf.id) }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Text("Experience Level", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (1..5).forEach { lvl ->
-                                FilterChip(
-                                    selected = wodReq.skillLevel == lvl,
-                                    onClick = { vm.updateWodRequest { it.copy(skillLevel = lvl) } },
-                                    label = { Text("$lvl") }
-                                )
-                            }
-                        }
+                        PlannerSummaryRow(
+                            title = "Equipment",
+                            subtitle = "Available gear profile",
+                            valueLabel = curWodEquip?.name ?: "Select",
+                            onClick = { activeWodSheet = "equip" }
+                        )
+                        PlannerSummaryRow(
+                            title = "Experience Level",
+                            subtitle = "Movement & pacing tier",
+                            valueLabel = "Lv ${wodReq.skillLevel}",
+                            onClick = { activeWodSheet = "skill" }
+                        )
 
                         OutlinedButton(onClick = vm::regenerateWod, modifier = Modifier.fillMaxWidth()) {
                             Text("↻ Regenerate Workout")
+                        }
                         }
                     }
                 }
@@ -198,9 +194,20 @@ fun PlannerScreen(
                             if (wodDesc.isNotBlank()) {
                                 Text(wodDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            sess.blocks.flatMap { it.items }.forEach { itSpec ->
-                                val target = itSpec.durationSec?.let { "${it}s work / ${itSpec.restSec}s rest" } ?: "${itSpec.reps ?: 0} reps"
-                                Text("• ${itSpec.exerciseName}: ${itSpec.setCount} × $target", style = MaterialTheme.typography.bodySmall)
+                            sess.blocks.forEach { blk ->
+                                if (sess.blocks.size > 1 && !blk.title.isNullOrBlank()) {
+                                    Text(
+                                        text = blk.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                blk.items.forEach { itSpec ->
+                                    val target = itSpec.durationSec?.let { "${it}s work / ${itSpec.restSec}s rest" } ?: "${itSpec.reps ?: 0} reps"
+                                    Text("• ${itSpec.exerciseName}: ${itSpec.setCount} × $target", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -208,6 +215,94 @@ fun PlannerScreen(
             }
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
+        }
+
+        if (activeWodSheet != null) {
+            ModalBottomSheet(
+                onDismissRequest = { activeWodSheet = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val sheetTitle = when (activeWodSheet) {
+                        "time" -> "Time Limit"
+                        "benchmark" -> "CrossFit Benchmark"
+                        "equip" -> "Equipment Profile"
+                        else -> "Experience Level"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { activeWodSheet = null }) { Text("Done") }
+                    }
+                    HorizontalDivider()
+                    when (activeWodSheet) {
+                        "time" -> listOf(15, 20, 30, 45, 60).forEach { m ->
+                            PlannerSheetOption(
+                                label = "$m minutes",
+                                selected = wodReq.sessionMinutes == m,
+                                onClick = {
+                                    vm.updateWodRequest { it.copy(sessionMinutes = m) }
+                                    activeWodSheet = null
+                                }
+                            )
+                        }
+                        "benchmark" -> LazyColumn(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                PlannerSheetOption(
+                                    label = "Daily Benchmark (Rotates Daily)",
+                                    selected = wodReq.benchmarkId == "daily",
+                                    onClick = {
+                                        vm.updateWodRequest { it.copy(benchmarkId = "daily") }
+                                        activeWodSheet = null
+                                    }
+                                )
+                            }
+                            items(loadedDefs.benchmarks) { bm ->
+                                PlannerSheetOption(
+                                    label = "${bm.name} (${bm.category})",
+                                    selected = wodReq.benchmarkId == bm.id,
+                                    onClick = {
+                                        vm.updateWodRequest { it.copy(benchmarkId = bm.id) }
+                                        activeWodSheet = null
+                                    }
+                                )
+                            }
+                        }
+                        "equip" -> loadedDefs.equipmentProfiles.forEach { pf ->
+                            PlannerSheetOption(
+                                label = pf.name,
+                                selected = wodReq.equipmentProfileId == pf.id,
+                                onClick = {
+                                    vm.updateWodRequest { it.copy(equipmentProfileId = pf.id) }
+                                    activeWodSheet = null
+                                }
+                            )
+                        }
+                        "skill" -> (1..5).forEach { lvl ->
+                            PlannerSheetOption(
+                                label = "Level $lvl",
+                                selected = wodReq.skillLevel == lvl,
+                                onClick = {
+                                    vm.updateWodRequest { it.copy(skillLevel = lvl) }
+                                    activeWodSheet = null
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
         return
     }
@@ -228,144 +323,70 @@ fun PlannerScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Program Builder", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            OutlinedButton(onClick = { styleMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Style: ${curStyle?.name ?: "Select"}", maxLines = 1)
-                            }
-                            DropdownMenu(expanded = styleMenuOpen, onDismissRequest = { styleMenuOpen = false }) {
-                                loadedDefs.styles.forEach { st ->
-                                    DropdownMenuItem(
-                                        text = { Text("${st.name} (${st.domain})") },
-                                        onClick = {
-                                            styleMenuOpen = false
-                                            vm.updateRequest { it.copy(styleId = st.id, splitId = null) }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        Box(modifier = Modifier.weight(1f)) {
-                            OutlinedButton(onClick = { profileMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Gym: ${curProfile?.name ?: "Select"}", maxLines = 1)
-                            }
-                            DropdownMenu(expanded = profileMenuOpen, onDismissRequest = { profileMenuOpen = false }) {
-                                loadedDefs.equipmentProfiles.forEach { pf ->
-                                    DropdownMenuItem(
-                                        text = { Text(pf.name) },
-                                        onClick = {
-                                            profileMenuOpen = false
-                                            vm.updateRequest { it.copy(equipmentProfileId = pf.id) }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val curSplitLabel = request.splitId?.let { id -> loadedDefs.splits.find { it.id == id }?.name }
-                        ?: "Auto (${program?.splitName ?: "${request.daysPerWeek}d"})"
-                    Box {
-                        OutlinedButton(onClick = { splitMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Split: $curSplitLabel", maxLines = 1)
-                        }
-                        DropdownMenu(expanded = splitMenuOpen, onDismissRequest = { splitMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Auto (match sessions/week)") },
-                                onClick = {
-                                    splitMenuOpen = false
-                                    vm.updateRequest { it.copy(splitId = null) }
-                                }
-                            )
-                            loadedDefs.splits.forEach { sp ->
-                                DropdownMenuItem(
-                                    text = { Text("${sp.name} (${sp.daysPerWeek}d)") },
-                                    onClick = {
-                                        splitMenuOpen = false
-                                        vm.updateRequest { it.copy(splitId = sp.id, daysPerWeek = sp.daysPerWeek) }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Text("Days I can train", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val curSplitLabel = request.splitId?.let { id -> loadedDefs.splits.find { it.id == id }?.name }
+                    ?: "Auto (${program?.splitName ?: "${request.daysPerWeek}d"})"
+                val daysLabel = request.availableDays.joinToString(", ") { it.take(2).replaceFirstChar { c -> c.uppercase() } }
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").forEach { d ->
-                            val active = d in request.availableDays
-                            FilterChip(
-                                selected = active,
-                                onClick = {
-                                    vm.updateRequest { r ->
-                                        val next = if (active && r.availableDays.size > 1) r.availableDays - d else if (!active) r.availableDays + d else r.availableDays
-                                        r.copy(availableDays = next)
-                                    }
-                                },
-                                label = { Text(d.replaceFirstChar { it.uppercase() }) }
-                            )
-                        }
-                    }
-
-                    Text("Sessions / week", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        (1..7).forEach { d ->
-                            FilterChip(
-                                selected = request.daysPerWeek == d,
-                                onClick = { vm.updateRequest { it.copy(daysPerWeek = d, splitId = null) } },
-                                label = { Text("$d") }
-                            )
-                        }
-                    }
-
-                    Text("Block length (weeks)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
-                            FilterChip(
-                                selected = request.blockWeeks == w,
-                                onClick = { vm.updateRequest { it.copy(blockWeeks = w) } },
-                                label = { Text("${w}w") }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Exp:", style = MaterialTheme.typography.bodySmall)
-                            (1..5).forEach { lvl ->
-                                FilterChip(
-                                    selected = request.skillLevel == lvl,
-                                    onClick = { vm.updateRequest { it.copy(skillLevel = lvl) } },
-                                    label = { Text("$lvl") }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Program Builder", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            if (!showPlannerControls) {
+                                Text(
+                                    text = "${curStyle?.name ?: "Program"} · ${request.daysPerWeek}d × ${request.blockWeeks}w · Lv ${request.skillLevel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        OutlinedButton(onClick = { vm.updateRequest { it.copy(seed = it.seed + 1L) } }) {
-                            Text("🎲 Reseed")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (showPlannerControls) {
+                                OutlinedButton(onClick = { vm.updateRequest { it.copy(seed = it.seed + 1L) } }) {
+                                    Text("🎲 Reseed")
+                                }
+                            }
+                            TextButton(onClick = { showPlannerControls = !showPlannerControls }) {
+                                Text(if (showPlannerControls) "Hide ▴" else "Edit ▾")
+                            }
                         }
                     }
-
-                    if (program != null) {
-                        Text(
-                            text = "${program!!.styleName} · ${program!!.splitName} · ${weeks.size} weeks",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (showPlannerControls) {
+                    HorizontalDivider()
+                    PlannerSummaryRow(
+                        title = "Training Style",
+                        subtitle = curStyle?.domain?.replaceFirstChar { it.uppercase() } ?: "Program focus",
+                        valueLabel = curStyle?.name ?: "Select",
+                        onClick = { activePlannerSheet = "style" }
+                    )
+                    PlannerSummaryRow(
+                        title = "Equipment Profile",
+                        subtitle = "Available gym gear",
+                        valueLabel = curProfile?.name ?: "Select",
+                        onClick = { activePlannerSheet = "gym" }
+                    )
+                    PlannerSummaryRow(
+                        title = "Weekly Split",
+                        subtitle = "Session structure",
+                        valueLabel = curSplitLabel,
+                        onClick = { activePlannerSheet = "split" }
+                    )
+                    PlannerSummaryRow(
+                        title = "Schedule",
+                        subtitle = daysLabel,
+                        valueLabel = "${request.daysPerWeek}d / wk",
+                        onClick = { activePlannerSheet = "schedule" }
+                    )
+                    PlannerSummaryRow(
+                        title = "Block & Level",
+                        subtitle = "Mesocycle weeks & experience",
+                        valueLabel = "${request.blockWeeks}w · Lv ${request.skillLevel}",
+                        onClick = { activePlannerSheet = "block_level" }
+                    )
                     }
                 }
             }
@@ -373,15 +394,15 @@ fun PlannerScreen(
 
         if (weeks.isNotEmpty()) {
             item(key = "week_tabs") {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedWeekIdx.coerceIn(0, weeks.lastIndex),
+                    edgePadding = 0.dp
                 ) {
                     weeks.forEachIndexed { idx, w ->
-                        FilterChip(
+                        Tab(
                             selected = idx == selectedWeekIdx,
                             onClick = { vm.selectWeek(idx) },
-                            label = { Text(if (w.isDeload) "Week ${w.week} (Deload)" else "Week ${w.week}") }
+                            text = { Text(if (w.isDeload) "W${w.week} (Deload)" else "Week ${w.week}", maxLines = 1) }
                         )
                     }
                 }
@@ -494,5 +515,207 @@ fun PlannerScreen(
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+
+    if (activePlannerSheet != null) {
+        ModalBottomSheet(
+            onDismissRequest = { activePlannerSheet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val sheetTitle = when (activePlannerSheet) {
+                    "style" -> "Training Style"
+                    "gym" -> "Equipment Profile"
+                    "split" -> "Weekly Split"
+                    "schedule" -> "Schedule & Frequency"
+                    else -> "Block Length & Experience"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { activePlannerSheet = null }) { Text("Done") }
+                }
+                HorizontalDivider()
+
+                when (activePlannerSheet) {
+                    "style" -> LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(loadedDefs.styles) { st ->
+                            PlannerSheetOption(
+                                label = "${st.name} (${st.domain})",
+                                selected = request.styleId == st.id,
+                                onClick = {
+                                    vm.updateRequest { it.copy(styleId = st.id, splitId = null) }
+                                    activePlannerSheet = null
+                                }
+                            )
+                        }
+                    }
+                    "gym" -> loadedDefs.equipmentProfiles.forEach { pf ->
+                        PlannerSheetOption(
+                            label = pf.name,
+                            selected = request.equipmentProfileId == pf.id,
+                            onClick = {
+                                vm.updateRequest { it.copy(equipmentProfileId = pf.id) }
+                                activePlannerSheet = null
+                            }
+                        )
+                    }
+                    "split" -> LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            PlannerSheetOption(
+                                label = "Auto (match sessions/week)",
+                                selected = request.splitId == null,
+                                onClick = {
+                                    vm.updateRequest { it.copy(splitId = null) }
+                                    activePlannerSheet = null
+                                }
+                            )
+                        }
+                        items(loadedDefs.splits) { sp ->
+                            PlannerSheetOption(
+                                label = "${sp.name} (${sp.daysPerWeek}d)",
+                                selected = request.splitId == sp.id,
+                                onClick = {
+                                    vm.updateRequest { it.copy(splitId = sp.id, daysPerWeek = sp.daysPerWeek) }
+                                    activePlannerSheet = null
+                                }
+                            )
+                        }
+                    }
+                    "schedule" -> {
+                        Text("Days I can train", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").forEach { d ->
+                                val active = d in request.availableDays
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        vm.updateRequest { r ->
+                                            val next = if (active && r.availableDays.size > 1) r.availableDays - d else if (!active) r.availableDays + d else r.availableDays
+                                            r.copy(availableDays = next)
+                                        }
+                                    },
+                                    label = { Text(d.replaceFirstChar { it.uppercase() }) }
+                                )
+                            }
+                        }
+                        Text("Sessions / week", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..7).forEach { d ->
+                                FilterChip(
+                                    selected = request.daysPerWeek == d,
+                                    onClick = { vm.updateRequest { it.copy(daysPerWeek = d, splitId = null) } },
+                                    label = { Text("$d") }
+                                )
+                            }
+                        }
+                    }
+                    "block_level" -> {
+                        Text("Block length (weeks)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
+                                FilterChip(
+                                    selected = request.blockWeeks == w,
+                                    onClick = { vm.updateRequest { it.copy(blockWeeks = w) } },
+                                    label = { Text("${w}w") }
+                                )
+                            }
+                        }
+                        Text("Experience Level", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..5).forEach { lvl ->
+                                FilterChip(
+                                    selected = request.skillLevel == lvl,
+                                    onClick = { vm.updateRequest { it.copy(skillLevel = lvl) } },
+                                    label = { Text("Lv $lvl") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlannerSummaryRow(
+    title: String,
+    subtitle: String,
+    valueLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        ) {
+            Text(
+                text = valueLabel,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlannerSheetOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = if (selected) "$label ✓" else label,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+        )
     }
 }

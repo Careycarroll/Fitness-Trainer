@@ -339,6 +339,13 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun updateBlockTitle(blockId: String, title: String) {
+        val blk = blocks.value.find { it.id == blockId } ?: return
+        viewModelScope.launch {
+            loggerDao.upsertBlock(blk.copy(title = title.trim().ifEmpty { null }))
+        }
+    }
+
     fun unlinkExercise(blockId: String, exerciseId: String) {
         val sid = _sessionId.value ?: return
         viewModelScope.launch {
@@ -377,6 +384,25 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
             val item = list.removeAt(idx)
             list.add(next, item)
             loggerDao.upsertBlocks(list.mapIndexed { i, b -> b.copy(orderIndex = i) })
+        }
+    }
+
+    fun moveExerciseInBlock(blockId: String, exerciseId: String, dir: Int) {
+        val blkSets = sets.value.filter { it.blockId == blockId }
+        val grouped = blkSets.groupBy { it.exerciseId }.entries.toMutableList()
+        val idx = grouped.indexOfFirst { it.key == exerciseId }
+        val target = idx + dir
+        if (idx < 0 || target !in grouped.indices) return
+        val tmp = grouped[idx]
+        grouped[idx] = grouped[target]
+        grouped[target] = tmp
+        viewModelScope.launch {
+            var order = 0
+            for ((_, exSets) in grouped) {
+                for (st in exSets) {
+                    loggerDao.upsertSet(st.copy(orderIndex = order++))
+                }
+            }
         }
     }
 
@@ -599,6 +625,26 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
             loggerDao.upsertSet(updated)
+            if (checked) {
+                val blk = blocks.value.find { it.id == updated.blockId }
+                if (blk != null && WorkoutLogic.isGroupedBlockType(blk.blockType)) {
+                    val blkSets = sets.value.filter { it.blockId == blk.id }
+                    val groupExIds = blkSets.map { it.exerciseId }.distinct()
+                    if (groupExIds.size > 1) {
+                        val curIdx = groupExIds.indexOf(updated.exerciseId)
+                        val nextExId = (1..groupExIds.size).firstNotNullOfOrNull { offset ->
+                            val candidate = groupExIds[(curIdx + offset) % groupExIds.size]
+                            val hasOpen = blkSets.any {
+                                it.exerciseId == candidate && it.id != updated.id && it.isComplete == 0
+                            }
+                            if (hasOpen) candidate else null
+                        }
+                        if (nextExId != null && nextExId != updated.exerciseId) {
+                            selectExercise(blk.id, nextExId)
+                        }
+                    }
+                }
+            }
         }
     }
 

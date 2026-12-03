@@ -36,7 +36,7 @@ data class WodRequest(
     val benchmarkId: String = "daily",
     val equipmentProfileId: String = "commercial-gym",
     val skillLevel: Int = 2,
-    val seed: Long = 1337L
+    val seed: Long = LocalDate.now().toEpochDay()
 )
 
 class PlannerViewModel(application: Application) : AndroidViewModel(application) {
@@ -94,6 +94,30 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)
             refreshWod(_wodRequest.value, loaded)
+
+            var firstDbEmission = true
+            db.profileDao().observeAll().collect { dbProfiles ->
+                if (dbProfiles.isEmpty()) return@collect
+                val mapped = dbProfiles.map { p ->
+                    val tokens = runCatching { json.decodeFromString<List<String>>(p.tokensJson) }
+                        .getOrDefault(emptyList())
+                    EquipmentProfileDef(id = p.id, name = p.name, available = tokens)
+                }
+                val activeId = dbProfiles.firstOrNull { it.isActive == 1 }?.id ?: mapped.first().id
+                val updatedDefs = loaded.copy(equipmentProfiles = mapped)
+                _defs.value = updatedDefs
+
+                if (firstDbEmission || mapped.none { it.id == _request.value.equipmentProfileId }) {
+                    _request.value = _request.value.copy(equipmentProfileId = activeId)
+                }
+                if (firstDbEmission || mapped.none { it.id == _wodRequest.value.equipmentProfileId }) {
+                    _wodRequest.value = _wodRequest.value.copy(equipmentProfileId = activeId)
+                }
+                firstDbEmission = false
+
+                _program.value = PlannerEngine.generate(_request.value, updatedDefs)
+                refreshWod(_wodRequest.value, updatedDefs)
+            }
         }
     }
 

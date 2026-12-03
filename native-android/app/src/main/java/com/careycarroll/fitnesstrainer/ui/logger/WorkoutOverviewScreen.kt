@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,6 +29,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -73,6 +76,7 @@ fun WorkoutOverviewScreen(
     var showSaveTemplate by remember { mutableStateOf(false) }
     var selectedGroupType by remember { mutableStateOf("superset") }
     var showGroupTypeSheet by remember { mutableStateOf(false) }
+    var editingGroupBlock by remember { mutableStateOf<WorkoutBlockEntity?>(null) }
     var locationText by remember(session?.id) { mutableStateOf(session?.location ?: "") }
 
     val activeSess = session ?: return
@@ -124,7 +128,7 @@ fun WorkoutOverviewScreen(
                                 onClick = vm::toggleEditOrder,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(if (editOrder) "✓ Done" else "⇅ Reorder", maxLines = 1)
+                                Text(if (editOrder) "✓ Done" else "✎ Edit", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { showSaveTemplate = true },
@@ -190,13 +194,21 @@ fun WorkoutOverviewScreen(
                 }
             }
         } else {
-            var ssIdx = 0
+            val groupColorByBlockId = buildMap {
+                var idx = 0
+                for (b in blocks) {
+                    val count = sets.filter { it.blockId == b.id }.map { it.exerciseId }.distinct().size
+                    if (WorkoutLogic.isGroupedBlockType(b.blockType) && count > 1) {
+                        put(b.id, AppColors.GroupPaletteDark[idx++ % AppColors.GroupPaletteDark.size])
+                    }
+                }
+            }
             itemsIndexed(blocks, key = { _, b -> b.id }) { bIdx, blk ->
                 val blkSets = sets.filter { it.blockId == blk.id }
                 val exIds = blkSets.map { it.exerciseId }.distinct()
                 if (exIds.isEmpty()) return@itemsIndexed
                 val isGrouped = WorkoutLogic.isGroupedBlockType(blk.blockType) && exIds.size > 1
-                val groupColor = if (isGrouped) AppColors.GroupPaletteDark[ssIdx++ % AppColors.GroupPaletteDark.size] else null
+                val groupColor = if (isGrouped) groupColorByBlockId[blk.id] else null
 
                 if (isGrouped && groupColor != null) {
                     Card(
@@ -215,14 +227,32 @@ fun WorkoutOverviewScreen(
                                 } else {
                                     "${WorkoutLogic.blockLabel(blk.blockType)} (${exIds.size})"
                                 }
-                                Surface(color = groupColor.copy(alpha = 0.22f), shape = RoundedCornerShape(6.dp)) {
-                                    Text(
-                                        text = grpTitle,
-                                        color = groupColor,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Surface(color = groupColor.copy(alpha = 0.22f), shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            text = grpTitle,
+                                            color = groupColor,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    if (editOrder) {
+                                        IconButton(
+                                            onClick = { editingGroupBlock = blk },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Rename group",
+                                                tint = groupColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                                 if (editOrder) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,7 +281,7 @@ fun WorkoutOverviewScreen(
                                 )
                             }
 
-                            exIds.forEach { exId ->
+                            exIds.forEachIndexed { eIdx, exId ->
                                 val exName = exerciseMap[exId]?.name ?: exId
                                 OverviewExerciseCard(
                                     name = exName,
@@ -259,6 +289,10 @@ fun WorkoutOverviewScreen(
                                     unit = unit,
                                     editOrder = editOrder,
                                     canUnlink = true,
+                                    canMoveUp = eIdx > 0,
+                                    canMoveDown = eIdx < exIds.lastIndex,
+                                    onMoveUp = { vm.moveExerciseInBlock(blk.id, exId, -1) },
+                                    onMoveDown = { vm.moveExerciseInBlock(blk.id, exId, 1) },
                                     onSelect = { vm.selectExercise(blk.id, exId) },
                                     onUnlink = { vm.unlinkExercise(blk.id, exId) }
                                 )
@@ -285,9 +319,16 @@ fun WorkoutOverviewScreen(
                             name = exName,
                             sets = blkSets.filter { it.exerciseId == exId },
                             unit = unit,
-                            editOrder = false,
+                            editOrder = editOrder,
+                            isSelected = blk.id in selectedBlockIds,
                             canUnlink = false,
-                            onSelect = { vm.selectExercise(blk.id, exId) },
+                            onSelect = {
+                                if (editOrder) {
+                                    vm.toggleBlockSelection(blk.id)
+                                } else {
+                                    vm.selectExercise(blk.id, exId)
+                                }
+                            },
                             onUnlink = {}
                         )
                     }
@@ -397,6 +438,36 @@ fun WorkoutOverviewScreen(
             }
         }
     }
+
+    editingGroupBlock?.let { blk ->
+        var titleText by remember(blk.id) { mutableStateOf(blk.title ?: "") }
+        ModalBottomSheet(onDismissRequest = { editingGroupBlock = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Rename Group", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = { titleText = it },
+                    label = { Text("Group Name") },
+                    placeholder = { Text(WorkoutLogic.blockLabel(blk.blockType)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        vm.updateBlockTitle(blk.id, titleText)
+                        editingGroupBlock = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Name") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -405,13 +476,23 @@ private fun OverviewExerciseCard(
     sets: List<LoggedSetEntity>,
     unit: String,
     editOrder: Boolean,
+    isSelected: Boolean = false,
     canUnlink: Boolean,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
     onSelect: () -> Unit,
     onUnlink: () -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onSelect)
@@ -424,8 +505,12 @@ private fun OverviewExerciseCard(
             ) {
                 Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (editOrder && canUnlink) {
-                    TextButton(onClick = onUnlink) { Text("Unlink") }
-                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("↑") }
+                        TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("↓") }
+                        TextButton(onClick = onUnlink) { Text("Unlink") }
+                    }
+                } else if (!editOrder) {
                     Text("Track →", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -491,13 +576,16 @@ private fun WodGroupPanel(
         val repTxt = st.reps?.let { "$it " } ?: st.durationSec?.let { "${it}s " } ?: ""
         "$repTxt${exerciseNames[st.exerciseId] ?: st.exerciseId}"
     }
+    val firstTimed = blkSets.firstOrNull { it.setType != "warmup" && it.durationSec != null && it.durationSec > 0 }
     val wst = WorkoutLogic.computeConditioningState(
         mode = blk.blockType,
         elapsedSec = elapsedSec,
         roundsTarget = blk.roundsTarget,
         timeCapSec = blk.timeCapSec,
         movements = movements,
-        roundLabels = roundLabels
+        roundLabels = roundLabels,
+        intervalWorkSec = firstTimed?.durationSec,
+        intervalRestSec = firstTimed?.restSec ?: 0
     )
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
