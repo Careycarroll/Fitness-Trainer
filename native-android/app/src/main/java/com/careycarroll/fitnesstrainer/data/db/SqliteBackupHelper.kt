@@ -3,6 +3,7 @@ package com.careycarroll.fitnesstrainer.data.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,9 +34,48 @@ object SqliteBackupHelper {
     suspend fun exportDbToUri(context: Context, uri: Uri, db: AppDatabase) = withContext(Dispatchers.IO) {
         db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").close()
         val dbFile = context.getDatabasePath("fitness_trainer.db")
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            dbFile.inputStream().use { it.copyTo(out) }
+        } ?: context.contentResolver.openOutputStream(uri)?.use { out ->
             dbFile.inputStream().use { it.copyTo(out) }
         }
+    }
+
+    suspend fun exportDbToTreeUri(
+        context: Context,
+        treeUri: Uri,
+        db: AppDatabase,
+        fileName: String = "fitness-trainer-backup.db"
+    ) = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        var targetDocUri: Uri? = null
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val docId = cursor.getString(0)
+                val name = cursor.getString(1)
+                if (name == fileName) {
+                    targetDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    break
+                }
+            }
+        }
+        val docUri = targetDocUri ?: run {
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            DocumentsContract.createDocument(resolver, parentDocUri, "application/octet-stream", fileName)
+                ?: error("Unable to create backup file in selected folder")
+        }
+        exportDbToUri(context, docUri, db)
     }
 
     suspend fun importDbFromUri(context: Context, uri: Uri, db: AppDatabase): DbImportSummary = withContext(Dispatchers.IO) {

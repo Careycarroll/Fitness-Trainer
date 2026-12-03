@@ -186,6 +186,11 @@ private fun FitnessTrainerAppContent(
     ) { uri ->
         if (uri != null) secondaryVm.importSqliteDb(uri)
     }
+    val autoBackupFolderLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) secondaryVm.setAutoBackupFolder(uri)
+    }
 
     val activeSessionId by loggerVm.sessionId.collectAsStateWithLifecycle()
     val session by loggerVm.session.collectAsStateWithLifecycle()
@@ -415,6 +420,7 @@ private fun FitnessTrainerAppContent(
                     vm = secondaryVm,
                     onExportDb = { exportDbLauncher.launch("fitness-trainer-backup.db") },
                     onImportDb = { importDbLauncher.launch(arrayOf("*/*")) },
+                    onPickAutoBackupFolder = { autoBackupFolderLauncher.launch(null) },
                     onExportBackup = { exportLauncher.launch("fitness-trainer-backup.json") },
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)

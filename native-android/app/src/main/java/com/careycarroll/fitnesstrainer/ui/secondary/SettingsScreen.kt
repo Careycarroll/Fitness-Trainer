@@ -45,6 +45,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,6 +120,7 @@ fun SettingsScreen(
     vm: SecondaryViewModel,
     onExportDb: () -> Unit,
     onImportDb: () -> Unit,
+    onPickAutoBackupFolder: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     modifier: Modifier = Modifier
@@ -144,6 +146,8 @@ fun SettingsScreen(
     val availableSplits by vm.availableSplits.collectAsStateWithLifecycle()
     val exercises by vm.exercisesList.collectAsStateWithLifecycle()
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
+    val autoBackupEnabled by vm.autoBackupEnabled.collectAsStateWithLifecycle()
+    val autoBackupFolderUri by vm.autoBackupFolderUri.collectAsStateWithLifecycle()
 
     var showProfileSheet by remember { mutableStateOf(false) }
     var activeEquipCategory by remember { mutableStateOf<String?>(null) }
@@ -534,6 +538,41 @@ fun SettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = onImportDb) { Text("Restore .db") }
                                 OutlinedButton(onClick = onExportDb) { Text("Export .db") }
+                            }
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Auto-backup on workout finish", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (autoBackupFolderUri != null) "Folder configured" else "Choose a folder to enable",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = autoBackupEnabled && autoBackupFolderUri != null,
+                                    onCheckedChange = { checked ->
+                                        if (checked && autoBackupFolderUri == null) {
+                                            onPickAutoBackupFolder()
+                                        } else {
+                                            vm.setAutoBackupEnabled(checked)
+                                        }
+                                    }
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onPickAutoBackupFolder) {
+                                    Text(if (autoBackupFolderUri == null) "Choose Folder" else "Change Folder")
+                                }
+                                if (autoBackupFolderUri != null) {
+                                    OutlinedButton(onClick = vm::runAutoBackupNow) {
+                                        Text("Back Up Now")
+                                    }
+                                }
                             }
                         }
                     }

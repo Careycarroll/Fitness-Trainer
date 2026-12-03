@@ -267,7 +267,24 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                 s.copy(status = "completed", completedAt = now)
             }
             loggerDao.upsertSession(updated)
-            _statusMsg.value = if (updated.status == "completed") "Workout finished!" else "Workout started!"
+            if (updated.status == "completed") {
+                val enabled = db.settingsDao().get("auto_backup_enabled")?.trim('"') == "true"
+                val folderUri = db.settingsDao().get("auto_backup_folder_uri")?.trim('"')
+                if (enabled && !folderUri.isNullOrEmpty()) {
+                    val backedUp = runCatching {
+                        com.careycarroll.fitnesstrainer.data.db.SqliteBackupHelper.exportDbToTreeUri(
+                            getApplication(),
+                            android.net.Uri.parse(folderUri),
+                            db
+                        )
+                    }.isSuccess
+                    _statusMsg.value = if (backedUp) "Workout finished & backed up!" else "Workout finished!"
+                } else {
+                    _statusMsg.value = "Workout finished!"
+                }
+            } else {
+                _statusMsg.value = "Workout started!"
+            }
         }
     }
 

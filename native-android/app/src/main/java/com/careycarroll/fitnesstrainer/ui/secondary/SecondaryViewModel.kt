@@ -207,6 +207,12 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _backupStatus = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
+    private val _autoBackupEnabled = MutableStateFlow(false)
+    val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+
+    private val _autoBackupFolderUri = MutableStateFlow<String?>(null)
+    val autoBackupFolderUri: StateFlow<String?> = _autoBackupFolderUri.asStateFlow()
+
     private val _trendTimeframe = MutableStateFlow(TrendTimeframe.M1)
     val trendTimeframe: StateFlow<TrendTimeframe> = _trendTimeframe.asStateFlow()
 
@@ -291,6 +297,11 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             settingsDao.get("theme_color")?.let { _themeColor.value = AppColorTheme.fromKey(it.trim('"')) }
             settingsDao.get("accent_color")?.let { _accentColor.value = AppAccentColor.fromKey(it.trim('"')) }
             settingsDao.get("custom_accent_hex")?.let { _customAccentHex.value = it.trim('"') }
+            settingsDao.get("auto_backup_enabled")?.let { _autoBackupEnabled.value = it.trim('"') == "true" }
+            settingsDao.get("auto_backup_folder_uri")?.let { raw ->
+                val clean = raw.trim('"')
+                if (clean.isNotEmpty()) _autoBackupFolderUri.value = clean
+            }
             settingsDao.get("ui_scale")?.toIntOrNull()?.let { _uiScale.value = it }
             settingsDao.get("display_unit")?.let { _unit.value = it.trim('"') }
             settingsDao.get("distance_unit")?.let { _distanceUnit.value = it.trim('"') }
@@ -617,6 +628,49 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                 _backupStatus.value = "Exported SQLite database (.db)."
             }.onFailure { err ->
                 _backupStatus.value = "DB export failed: ${err.message}"
+            }
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        _autoBackupEnabled.value = enabled
+        viewModelScope.launch {
+            settingsDao.set(UserSettingEntity("auto_backup_enabled", if (enabled) "true" else "false"))
+        }
+    }
+
+    fun setAutoBackupFolder(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { app.contentResolver.takePersistableUriPermission(uri, flags) }
+        val uriStr = uri.toString()
+        _autoBackupFolderUri.value = uriStr
+        _autoBackupEnabled.value = true
+        viewModelScope.launch {
+            settingsDao.set(UserSettingEntity("auto_backup_folder_uri", "\"$uriStr\""))
+            settingsDao.set(UserSettingEntity("auto_backup_enabled", "true"))
+            runCatching {
+                com.careycarroll.fitnesstrainer.data.db.SqliteBackupHelper.exportDbToTreeUri(app, uri, db)
+                _backupStatus.value = "Auto-backup folder set and initial .db exported."
+            }.onFailure { err ->
+                _backupStatus.value = "Folder set, but export failed: ${err.message}"
+            }
+        }
+    }
+
+    fun runAutoBackupNow() {
+        val uriStr = _autoBackupFolderUri.value ?: return
+        viewModelScope.launch {
+            runCatching {
+                com.careycarroll.fitnesstrainer.data.db.SqliteBackupHelper.exportDbToTreeUri(
+                    getApplication(),
+                    android.net.Uri.parse(uriStr),
+                    db
+                )
+                _backupStatus.value = "Backed up .db to folder."
+            }.onFailure { err ->
+                _backupStatus.value = "Folder backup failed: ${err.message}"
             }
         }
     }
