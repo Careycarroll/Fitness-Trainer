@@ -229,6 +229,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _autoBackupFolderUri = MutableStateFlow<String?>(null)
     val autoBackupFolderUri: StateFlow<String?> = _autoBackupFolderUri.asStateFlow()
 
+    private val _trendAddByChart = MutableStateFlow(false)
+    val trendAddByChart: StateFlow<Boolean> = _trendAddByChart.asStateFlow()
+
     private val _trendTimeframe = MutableStateFlow(TrendTimeframe.M1)
     val trendTimeframe: StateFlow<TrendTimeframe> = _trendTimeframe.asStateFlow()
 
@@ -344,6 +347,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             }
             settingsDao.get("custom_trend_presets")?.let { raw ->
                 runCatching { _customTrendPresets.value = json.decodeFromString(raw) }
+            }
+            settingsDao.get("trend_add_mode")?.let { raw ->
+                _trendAddByChart.value = (raw == "chart")
             }
             _availableStyles.value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -528,14 +534,46 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { settingsDao.set(UserSettingEntity("trend_cards", json.encodeToString(list))) }
     }
 
-    fun addTrendCard(type: TrendCardType) {
+    fun setTrendAddByChart(byChart: Boolean) {
+        _trendAddByChart.value = byChart
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("trend_add_mode", if (byChart) "chart" else "data")) }
+    }
+
+    fun addTrendCard(
+        type: TrendCardType,
+        chartStyle: String = "auto",
+        metric: String? = null,
+        muscle: String? = null
+    ) {
         val id = "tc_${UUID.randomUUID()}"
         val defaultEx = topLifts.value.firstOrNull()?.exerciseId ?: "back-squat"
         val card = when (type) {
-            TrendCardType.EXERCISE -> TrendCardConfig(id = id, type = type, exerciseId = defaultEx, metric = "e1rm")
-            TrendCardType.MUSCLE -> TrendCardConfig(id = id, type = type, muscle = "chest", metric = "sets")
-            TrendCardType.TRAINING -> TrendCardConfig(id = id, type = type, metric = "workouts")
-            TrendCardType.MEASUREMENT -> TrendCardConfig(id = id, type = type, metric = "weight")
+            TrendCardType.EXERCISE -> TrendCardConfig(
+                id = id,
+                type = type,
+                exerciseId = defaultEx,
+                metric = metric ?: "e1rm",
+                chartStyle = chartStyle
+            )
+            TrendCardType.MUSCLE -> TrendCardConfig(
+                id = id,
+                type = type,
+                muscle = muscle ?: "chest",
+                metric = metric ?: "sets",
+                chartStyle = chartStyle
+            )
+            TrendCardType.TRAINING -> TrendCardConfig(
+                id = id,
+                type = type,
+                metric = metric ?: "workouts",
+                chartStyle = chartStyle
+            )
+            TrendCardType.MEASUREMENT -> TrendCardConfig(
+                id = id,
+                type = type,
+                metric = metric ?: "weight",
+                chartStyle = chartStyle
+            )
         }
         persistTrendCards(_trendCards.value + card)
     }

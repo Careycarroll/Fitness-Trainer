@@ -214,6 +214,7 @@ fun TrendsScreen(
     val exercises by vm.exercisesList.collectAsStateWithLifecycle()
     val landmarks by vm.landmarks.collectAsStateWithLifecycle()
     val unit by vm.unit.collectAsStateWithLifecycle()
+    val addByChart by vm.trendAddByChart.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showPresetsSheet by remember { mutableStateOf(false) }
@@ -421,6 +422,7 @@ fun TrendsScreen(
     }
 
     if (showAddDialog) {
+        var selectedAddChartStyle by remember { mutableStateOf("line") }
         ModalBottomSheet(onDismissRequest = { showAddDialog = false }) {
             Column(
                 modifier = Modifier
@@ -435,27 +437,101 @@ fun TrendsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Add Chart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { showAddDialog = false }) { Text("Done") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            selected = !addByChart,
+                            onClick = { vm.setTrendAddByChart(false) },
+                            label = { Text("By Data") }
+                        )
+                        FilterChip(
+                            selected = addByChart,
+                            onClick = { vm.setTrendAddByChart(true) },
+                            label = { Text("By Chart") }
+                        )
+                        TextButton(onClick = { showAddDialog = false }) { Text("Done") }
+                    }
                 }
                 HorizontalDivider()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddChartTile(TrendCardType.EXERCISE, Modifier.weight(1f)) {
-                        vm.addTrendCard(TrendCardType.EXERCISE)
-                        showAddDialog = false
+                if (!addByChart) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddChartTile(TrendCardType.EXERCISE, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.EXERCISE)
+                            showAddDialog = false
+                        }
+                        AddChartTile(TrendCardType.MUSCLE, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.MUSCLE)
+                            showAddDialog = false
+                        }
                     }
-                    AddChartTile(TrendCardType.MUSCLE, Modifier.weight(1f)) {
-                        vm.addTrendCard(TrendCardType.MUSCLE)
-                        showAddDialog = false
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddChartTile(TrendCardType.TRAINING, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.TRAINING)
+                            showAddDialog = false
+                        }
+                        AddChartTile(TrendCardType.MEASUREMENT, Modifier.weight(1f)) {
+                            vm.addTrendCard(TrendCardType.MEASUREMENT)
+                            showAddDialog = false
+                        }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddChartTile(TrendCardType.TRAINING, Modifier.weight(1f)) {
-                        vm.addTrendCard(TrendCardType.TRAINING)
-                        showAddDialog = false
+                } else {
+                    Text("1. Choose Chart Type", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "line" to "📈 Line",
+                            "area" to "⛰️ Area",
+                            "bar" to "📊 Bar",
+                            "donut" to "🍩 Donut",
+                            "heatmap" to "🟩 Heatmap"
+                        ).forEach { (styleKey, styleLabel) ->
+                            FilterChip(
+                                selected = selectedAddChartStyle == styleKey,
+                                onClick = { selectedAddChartStyle = styleKey },
+                                label = { Text(styleLabel) }
+                            )
+                        }
                     }
-                    AddChartTile(TrendCardType.MEASUREMENT, Modifier.weight(1f)) {
-                        vm.addTrendCard(TrendCardType.MEASUREMENT)
-                        showAddDialog = false
+                    Text("2. Choose Data", style = MaterialTheme.typography.labelMedium)
+                    when (selectedAddChartStyle) {
+                        "donut" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("🔥", "Rep Ranges", "1–5 / 6–12 / 13+", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "donut", metric = "rep_ranges")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("🔥", "RIR Zones", "0–1 / 2 / 3+ RIR", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "donut", metric = "rir_zones")
+                                    showAddDialog = false
+                                }
+                            }
+                        }
+                        "heatmap" -> {
+                            AddDataOptionTile("🔥", "12-Week Consistency", "Daily training activity", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "heatmap", metric = "consistency")
+                                showAddDialog = false
+                            }
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("🏋️", "Exercise", "Est. 1RM", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = selectedAddChartStyle, metric = "e1rm")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("💪", "Muscle", "Weekly sets", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = selectedAddChartStyle, metric = "sets", muscle = "chest")
+                                    showAddDialog = false
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("🔥", "Training", "Workouts / wk", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = selectedAddChartStyle, metric = "workouts")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("⚖️", "Bodyweight", "Body metric", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.MEASUREMENT, chartStyle = selectedAddChartStyle, metric = "weight")
+                                    showAddDialog = false
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -516,6 +592,32 @@ private fun AddChartTile(
         ) {
             Text(type.icon, style = MaterialTheme.typography.headlineSmall)
             Text(type.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun AddDataOptionTile(
+    icon: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(icon, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
