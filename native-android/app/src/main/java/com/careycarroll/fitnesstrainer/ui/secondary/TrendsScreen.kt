@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +76,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 private val trendsJson = Json { ignoreUnknownKeys = true }
 
@@ -480,7 +485,10 @@ fun TrendsScreen(
                             "line" to "📈 Line",
                             "area" to "⛰️ Area",
                             "bar" to "📊 Bar",
+                            "scatter" to "🔵 Scatter",
+                            "stacked" to "📶 Stacked",
                             "donut" to "🍩 Donut",
+                            "radar" to "🕸️ Radar",
                             "heatmap" to "🟩 Heatmap"
                         ).forEach { (styleKey, styleLabel) ->
                             FilterChip(
@@ -492,6 +500,30 @@ fun TrendsScreen(
                     }
                     Text("2. Choose Data", style = MaterialTheme.typography.labelMedium)
                     when (selectedAddChartStyle) {
+                        "scatter" -> {
+                            AddDataOptionTile("🏋️", "Exercise Correlation", "Weight / 1RM vs Reps", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "scatter", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "stacked" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("🔥", "Rep Ranges / wk", "1–5 / 6–12 / 13+", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "stacked", metric = "rep_ranges")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("🔥", "RIR Zones / wk", "0–1 / 2 / 3+ RIR", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "stacked", metric = "rir_zones")
+                                    showAddDialog = false
+                                }
+                            }
+                        }
+                        "radar" -> {
+                            AddDataOptionTile("💪", "Muscle Balance", "7d Sets vs MAV Target", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = "radar", muscle = "all", metric = "sets")
+                                showAddDialog = false
+                            }
+                        }
                         "donut" -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AddDataOptionTile("🔥", "Rep Ranges", "1–5 / 6–12 / 13+", Modifier.weight(1f)) {
@@ -718,7 +750,32 @@ private fun ExerciseTrendCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val resolvedStyle = if (card.chartStyle == "auto") "line" else card.chartStyle
-                if (resolvedStyle == "bar" && overlayPoints.isEmpty()) {
+                if (resolvedStyle == "scatter") {
+                    val xMetric = card.overlayMetric?.takeIf { it != card.metric }
+                        ?: if (card.metric == "reps") "best_weight" else "reps"
+                    val yMetric = card.metric
+                    val scatterPts = remember(sets, card.exerciseId, xMetric, yMetric, unit, cutoff) {
+                        sets.filter { it.exerciseId == card.exerciseId && (cutoff == null || it.date >= cutoff) }
+                            .mapNotNull { st ->
+                                val x = setMetricValue(st, xMetric, unit) ?: return@mapNotNull null
+                                val y = setMetricValue(st, yMetric, unit) ?: return@mapNotNull null
+                                x to y
+                            }
+                    }
+                    if (scatterPts.isEmpty()) {
+                        Text(
+                            "No sets with both metrics in this timeframe.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        ScatterTrendChart(
+                            points = scatterPts,
+                            xLabel = exerciseMetricLabel(xMetric, unit),
+                            yLabel = exerciseMetricLabel(yMetric, unit)
+                        )
+                    }
+                } else if (resolvedStyle == "bar" && overlayPoints.isEmpty()) {
                     BarTrendChart(points = points)
                 } else {
                     LineTrendChart(
@@ -751,9 +808,16 @@ private fun MuscleTrendCard(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.muscle == "all") {
-                TrendCardHeader("💪 Sets per Muscle (7d)", "vs. MEV–MRV", onEdit)
+                val isRadar = card.chartStyle == "radar"
+                TrendCardHeader(
+                    if (isRadar) "🕸️ Muscle Balance (7d)" else "💪 Sets per Muscle (7d)",
+                    if (isRadar) "vs. MAV Target" else "vs. MEV–MRV",
+                    onEdit
+                )
                 if (weeklyVol.isEmpty()) {
                     Text("No muscle landmarks loaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (isRadar) {
+                    MuscleRadarChart(weeklyVol = weeklyVol)
                 } else {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -937,6 +1001,17 @@ private fun TrainingTrendCard(
             }
             if (isConsistency) {
                 ConsistencyHeatmapChart(sets = sets)
+            } else if (card.chartStyle == "stacked" && (isRepRanges || isRirZones)) {
+                val stackedWeeks = remember(sets, card.metric, cutoff) {
+                    weeklyZoneBuckets(sets, isRirZones, cutoff)
+                }
+                if (stackedWeeks.isEmpty()) {
+                    Text("No completed sets in this timeframe.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val labels = if (isRirZones) listOf("RIR 0–1", "RIR 2", "RIR 3+") else listOf("1–5 Str", "6–12 Hyp", "13+ End")
+                    val colors = listOf(Color(0xFFEF4444), Color(0xFFF0B429), Color(0xFF2EAD6B))
+                    StackedBarChart(weeks = stackedWeeks, seriesLabels = labels, colors = colors)
+                }
             } else if (points.isNotEmpty()) {
                 val resolvedStyle = if (card.chartStyle == "auto") {
                     if (isRepRanges || isRirZones) "donut" else "bar"
@@ -1128,6 +1203,265 @@ private fun LineTrendChart(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun setMetricValue(st: CompletedSetSummary, metric: String, unit: String): Double? = when (metric) {
+    "best_weight" -> st.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) }
+    "reps" -> st.reps?.toDouble()
+    "volume" -> {
+        val w = st.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: return null
+        val r = st.reps ?: return null
+        w * r
+    }
+    else -> {
+        val w = st.weightKg ?: return null
+        val r = st.reps ?: return null
+        if (w <= 0.0 || r <= 0) null else WorkoutLogic.kgToDisplay(WorkoutLogic.estimate1RmKg(w, r), unit)
+    }
+}
+
+private fun weeklyZoneBuckets(
+    sets: List<CompletedSetSummary>,
+    isRir: Boolean,
+    cutoff: String?
+): List<Pair<String, List<Double>>> {
+    val byWeek = linkedMapOf<String, IntArray>()
+    for (st in sets) {
+        if (cutoff != null && st.date < cutoff) continue
+        val bucket = if (isRir) {
+            val rir = st.rir ?: continue
+            when {
+                rir <= 1.0 -> 0
+                rir <= 2.5 -> 1
+                else -> 2
+            }
+        } else {
+            val r = st.reps ?: continue
+            when {
+                r <= 5 -> 0
+                r <= 12 -> 1
+                else -> 2
+            }
+        }
+        val wk = weekStartOf(st.date)
+        byWeek.getOrPut(wk) { IntArray(3) }[bucket]++
+    }
+    return byWeek.entries.sortedBy { it.key }.takeLast(12).map { (wk, arr) ->
+        wk to listOf(arr[0].toDouble(), arr[1].toDouble(), arr[2].toDouble())
+    }
+}
+
+@Composable
+private fun ScatterTrendChart(
+    points: List<Pair<Double, Double>>,
+    xLabel: String,
+    yLabel: String
+) {
+    val dotColor = MaterialTheme.colorScheme.primary
+    val trendColor = Color(0xFFF0B429)
+    val gridColor = MaterialTheme.colorScheme.outline
+    val xMin = points.minOf { it.first }
+    val xMax = points.maxOf { it.first }
+    val yMin = points.minOf { it.second }
+    val yMax = points.maxOf { it.second }
+    val xSpan = (xMax - xMin).takeIf { it > 0.0 } ?: 1.0
+    val ySpan = (yMax - yMin).takeIf { it > 0.0 } ?: 1.0
+
+    val pearson = remember(points) {
+        if (points.size < 3) null else {
+            val mx = points.sumOf { it.first } / points.size
+            val my = points.sumOf { it.second } / points.size
+            var num = 0.0; var dx2 = 0.0; var dy2 = 0.0
+            for ((x, y) in points) {
+                val dx = x - mx; val dy = y - my
+                num += dx * dy; dx2 += dx * dx; dy2 += dy * dy
+            }
+            val denom = sqrt(dx2 * dy2)
+            if (denom > 1e-9) (num / denom) to (num / dx2 to (my - (num / dx2) * mx)) else null
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .padding(6.dp)
+        ) {
+            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = 1f)
+            drawLine(gridColor.copy(alpha = 0.4f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 1f)
+
+            pearson?.second?.let { (slope, intercept) ->
+                val y0 = slope * xMin + intercept
+                val y1 = slope * xMax + intercept
+                val py0 = size.height - (((y0 - yMin) / ySpan).toFloat().coerceIn(0f, 1f) * size.height)
+                val py1 = size.height - (((y1 - yMin) / ySpan).toFloat().coerceIn(0f, 1f) * size.height)
+                drawLine(
+                    color = trendColor.copy(alpha = 0.85f),
+                    start = Offset(0f, py0),
+                    end = Offset(size.width, py1),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                )
+            }
+
+            points.forEach { (x, y) ->
+                val px = (((x - xMin) / xSpan).toFloat() * size.width)
+                val py = size.height - (((y - yMin) / ySpan).toFloat() * size.height)
+                drawCircle(dotColor.copy(alpha = 0.35f), radius = 6.dp.toPx(), center = Offset(px, py))
+                drawCircle(dotColor, radius = 3.dp.toPx(), center = Offset(px, py))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                "$xLabel: ${WorkoutLogic.formatNum(xMin)}–${WorkoutLogic.formatNum(xMax)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            pearson?.first?.let { r ->
+                val rStr = ((r * 100).roundToInt() / 100.0).toString()
+                Text(
+                    "r = $rStr (${points.size} sets)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = trendColor
+                )
+            }
+            Text(
+                "$yLabel: ${WorkoutLogic.formatNum(yMin)}–${WorkoutLogic.formatNum(yMax)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StackedBarChart(
+    weeks: List<Pair<String, List<Double>>>,
+    seriesLabels: List<String>,
+    colors: List<Color>
+) {
+    val gridColor = MaterialTheme.colorScheme.outline
+    val maxTotal = weeks.maxOfOrNull { it.second.sum() }?.takeIf { it > 0.0 } ?: 1.0
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .padding(vertical = 4.dp)
+        ) {
+            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+            val slotW = size.width / weeks.size.coerceAtLeast(1)
+            val barW = (slotW * 0.58f).coerceAtMost(28.dp.toPx())
+            weeks.forEachIndexed { idx, (_, segs) ->
+                val left = idx * slotW + (slotW - barW) / 2f
+                var yBottom = size.height
+                segs.forEachIndexed { sIdx, v ->
+                    if (v > 0.0) {
+                        val h = ((v / maxTotal).toFloat() * size.height).coerceAtLeast(2.dp.toPx())
+                        val top = (yBottom - h).coerceAtLeast(0f)
+                        drawRect(
+                            color = colors.getOrElse(sIdx) { gridColor },
+                            topLeft = Offset(left, top),
+                            size = Size(barW, yBottom - top)
+                        )
+                        yBottom = top
+                    }
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(weeks.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Peak: ${maxTotal.roundToInt()} sets/wk", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(weeks.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            seriesLabels.forEachIndexed { idx, lbl ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(modifier = Modifier.size(8.dp)) { drawCircle(colors.getOrElse(idx) { gridColor }) }
+                    Text(lbl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleRadarChart(weeklyVol: List<MuscleVolumeRow>) {
+    val axes = remember(weeklyVol) {
+        weeklyVol.sortedByDescending { it.landmark.mav }.take(7)
+    }
+    if (axes.size < 3) {
+        Text("Need at least 3 muscle groups for Radar view.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val primary = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outline
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(
+            modifier = Modifier
+                .size(180.dp)
+                .padding(8.dp)
+        ) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val rMax = size.minDimension / 2f
+            val n = axes.size
+
+            // 3 concentric guide rings (33%, 66%, 100% MAV)
+            listOf(0.33f, 0.66f, 1f).forEach { frac ->
+                val ringPath = Path()
+                for (i in 0 until n) {
+                    val angle = -PI / 2.0 + (2.0 * PI * i / n)
+                    val x = cx + (rMax * frac * cos(angle)).toFloat()
+                    val y = cy + (rMax * frac * sin(angle)).toFloat()
+                    if (i == 0) ringPath.moveTo(x, y) else ringPath.lineTo(x, y)
+                }
+                ringPath.close()
+                drawPath(ringPath, color = gridColor.copy(alpha = 0.6f), style = Stroke(width = 1.dp.toPx()))
+            }
+
+            // Spokes + data polygon
+            val dataPath = Path()
+            val pts = axes.mapIndexed { i, row ->
+                val angle = -PI / 2.0 + (2.0 * PI * i / n)
+                val sx = cx + (rMax * cos(angle)).toFloat()
+                val sy = cy + (rMax * sin(angle)).toFloat()
+                drawLine(gridColor.copy(alpha = 0.5f), Offset(cx, cy), Offset(sx, sy), strokeWidth = 1.dp.toPx())
+
+                val ratio = (row.sets.toFloat() / row.landmark.mav.coerceAtLeast(1)).coerceIn(0.05f, 1.15f)
+                val px = cx + (rMax * (ratio / 1.15f) * cos(angle)).toFloat()
+                val py = cy + (rMax * (ratio / 1.15f) * sin(angle)).toFloat()
+                Offset(px, py)
+            }
+            pts.forEachIndexed { idx, pt ->
+                if (idx == 0) dataPath.moveTo(pt.x, pt.y) else dataPath.lineTo(pt.x, pt.y)
+            }
+            dataPath.close()
+            drawPath(dataPath, color = primary.copy(alpha = 0.25f))
+            drawPath(dataPath, color = primary, style = Stroke(width = 2.5.dp.toPx()))
+            pts.forEach { pt -> drawCircle(primary, radius = 3.5.dp.toPx(), center = pt) }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            axes.forEach { row ->
+                Text(
+                    "${formatMuscleLabel(row.muscle)}: ${row.sets}/${row.landmark.mav}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1386,19 +1720,32 @@ private fun ChartOptionsDialog(
                 }
 
                 val styleOptions = when (card.type) {
-                    TrendCardType.TRAINING -> listOf(
-                        "auto" to "Auto",
-                        "bar" to "Bar",
-                        "line" to "Line",
-                        "area" to "Area",
-                        "donut" to "Donut",
-                        "heatmap" to "Heatmap"
-                    )
-                    TrendCardType.MUSCLE -> if (card.muscle == "all") emptyList() else listOf(
+                    TrendCardType.TRAINING -> buildList {
+                        add("auto" to "Auto")
+                        add("bar" to "Bar")
+                        add("line" to "Line")
+                        add("area" to "Area")
+                        add("donut" to "Donut")
+                        if (card.metric == "rep_ranges" || card.metric == "rir_zones") {
+                            add("stacked" to "Stacked")
+                        }
+                        add("heatmap" to "Heatmap")
+                    }
+                    TrendCardType.MUSCLE -> if (card.muscle == "all") listOf(
+                        "auto" to "Auto (Rings)",
+                        "radar" to "Radar"
+                    ) else listOf(
                         "auto" to "Auto",
                         "bar" to "Bar",
                         "line" to "Line",
                         "area" to "Area"
+                    )
+                    TrendCardType.EXERCISE -> listOf(
+                        "auto" to "Auto",
+                        "line" to "Line",
+                        "area" to "Area",
+                        "bar" to "Bar",
+                        "scatter" to "Scatter"
                     )
                     else -> listOf(
                         "auto" to "Auto",
