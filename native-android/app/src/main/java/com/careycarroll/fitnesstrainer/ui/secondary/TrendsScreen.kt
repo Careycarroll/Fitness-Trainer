@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -283,6 +284,7 @@ fun TrendsScreen(
                     TrendCardType.EXERCISE -> ExerciseTrendCard(
                         card = card,
                         exName = exMap[card.exerciseId]?.name ?: card.exerciseId,
+                        exMap = exMap,
                         sets = completedSets,
                         unit = unit,
                         cutoff = cutoff,
@@ -432,6 +434,7 @@ fun TrendsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -485,10 +488,23 @@ fun TrendsScreen(
                             "line" to "📈 Line",
                             "area" to "⛰️ Area",
                             "bar" to "📊 Bar",
+                            "combo" to "📉 Combo",
+                            "waterfall" to "🌊 Waterfall",
+                            "box" to "📦 Box/Range",
                             "scatter" to "🔵 Scatter",
+                            "bubble" to "🫧 Bubble",
+                            "corr_matrix" to "🧮 Matrix",
+                            "sparklines" to "⚡ Sparklines",
+                            "dumbbell" to "↔️ Slope",
                             "stacked" to "📶 Stacked",
+                            "waffle" to "🧇 Waffle",
+                            "histogram" to "📶 Histogram",
                             "donut" to "🍩 Donut",
+                            "bullet" to "🎯 Bullet",
                             "radar" to "🕸️ Radar",
+                            "rose" to "🌹 Rose",
+                            "pareto" to "📐 Pareto",
+                            "lollipop" to "🍭 Lollipop",
                             "heatmap" to "🟩 Heatmap"
                         ).forEach { (styleKey, styleLabel) ->
                             FilterChip(
@@ -500,6 +516,96 @@ fun TrendsScreen(
                     }
                     Text("2. Choose Data", style = MaterialTheme.typography.labelMedium)
                     when (selectedAddChartStyle) {
+                        "combo" -> {
+                            AddDataOptionTile("🏋️", "1RM vs Volume", "Bars (Vol) + Line (1RM)", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "combo", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "waterfall" -> {
+                            AddDataOptionTile("🏋️", "Session Gains", "Est. 1RM +/- deltas", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "waterfall", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "box" -> {
+                            AddDataOptionTile("🏋️", "Top vs Backoff Spread", "Min / Median / Max Weight", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "box", metric = "best_weight")
+                                showAddDialog = false
+                            }
+                        }
+                        "bubble" -> {
+                            AddDataOptionTile("🏋️", "Reps × Weight × Vol", "3-variable set bubbles", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "bubble", metric = "best_weight")
+                                showAddDialog = false
+                            }
+                        }
+                        "corr_matrix" -> {
+                            AddDataOptionTile("🏋️", "Metric Correlation Grid", "Weight, Reps, Vol, 1RM", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "corr_matrix", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "sparklines" -> {
+                            AddDataOptionTile("🏋️", "Top Lifts Sparklines", "6-lift mini dashboard", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "sparklines", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "dumbbell" -> {
+                            AddDataOptionTile("🏋️", "Start → Now Slope", "Timeframe lift progress", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "dumbbell", metric = "e1rm")
+                                showAddDialog = false
+                            }
+                        }
+                        "waffle" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("🔥", "Rep Ranges %", "10×10 grid", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "waffle", metric = "rep_ranges")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("🔥", "RIR Zones %", "10×10 grid", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "waffle", metric = "rir_zones")
+                                    showAddDialog = false
+                                }
+                            }
+                        }
+                        "histogram" -> {
+                            AddDataOptionTile("🔥", "% of 1RM Intensity", "Set distribution by load", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "histogram", metric = "intensity")
+                                showAddDialog = false
+                            }
+                        }
+                        "bullet" -> {
+                            AddDataOptionTile("💪", "Muscle Landmarks", "7d Sets vs MEV/MAV/MRV", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = "bullet", muscle = "all", metric = "sets")
+                                showAddDialog = false
+                            }
+                        }
+                        "rose" -> {
+                            AddDataOptionTile("💪", "Nightingale Muscle Rose", "Polar wedges vs MAV", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = "rose", muscle = "all", metric = "sets")
+                                showAddDialog = false
+                            }
+                        }
+                        "pareto" -> {
+                            AddDataOptionTile("💪", "80/20 Muscle Drivers", "Sorted sets + cumulative %", Modifier.fillMaxWidth()) {
+                                vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = "pareto", muscle = "all", metric = "sets")
+                                showAddDialog = false
+                            }
+                        }
+                        "lollipop" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddDataOptionTile("💪", "Muscle Weekly", "Stems + dots", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.MUSCLE, chartStyle = "lollipop", muscle = "chest", metric = "sets")
+                                    showAddDialog = false
+                                }
+                                AddDataOptionTile("🔥", "Workouts / wk", "Stems + dots", Modifier.weight(1f)) {
+                                    vm.addTrendCard(TrendCardType.TRAINING, chartStyle = "lollipop", metric = "workouts")
+                                    showAddDialog = false
+                                }
+                            }
+                        }
                         "scatter" -> {
                             AddDataOptionTile("🏋️", "Exercise Correlation", "Weight / 1RM vs Reps", Modifier.fillMaxWidth()) {
                                 vm.addTrendCard(TrendCardType.EXERCISE, chartStyle = "scatter", metric = "e1rm")
@@ -703,6 +809,7 @@ private fun exerciseMetricLabel(metric: String, unit: String): String = when (me
 private fun ExerciseTrendCard(
     card: TrendCardConfig,
     exName: String,
+    exMap: Map<String, ExerciseEntity>,
     sets: List<CompletedSetSummary>,
     unit: String,
     cutoff: String?,
@@ -750,35 +857,60 @@ private fun ExerciseTrendCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val resolvedStyle = if (card.chartStyle == "auto") "line" else card.chartStyle
-                if (resolvedStyle == "scatter") {
-                    val xMetric = card.overlayMetric?.takeIf { it != card.metric }
-                        ?: if (card.metric == "reps") "best_weight" else "reps"
-                    val yMetric = card.metric
-                    val scatterPts = remember(sets, card.exerciseId, xMetric, yMetric, unit, cutoff) {
-                        sets.filter { it.exerciseId == card.exerciseId && (cutoff == null || it.date >= cutoff) }
-                            .mapNotNull { st ->
-                                val x = setMetricValue(st, xMetric, unit) ?: return@mapNotNull null
-                                val y = setMetricValue(st, yMetric, unit) ?: return@mapNotNull null
-                                x to y
-                            }
-                    }
-                    if (scatterPts.isEmpty()) {
-                        Text(
-                            "No sets with both metrics in this timeframe.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        ScatterTrendChart(
-                            points = scatterPts,
-                            xLabel = exerciseMetricLabel(xMetric, unit),
-                            yLabel = exerciseMetricLabel(yMetric, unit)
+                when (resolvedStyle) {
+                    "sparklines" -> SparklineTableChart(sets = sets, exMap = exMap, unit = unit, cutoff = cutoff)
+                    "dumbbell" -> DumbbellSlopeChart(sets = sets, exMap = exMap, unit = unit, cutoff = cutoff)
+                    "combo" -> {
+                        val barMetric = card.overlayMetric?.takeIf { it != card.metric } ?: if (card.metric == "volume") "e1rm" else "volume"
+                        val barPts = remember(sets, card.exerciseId, barMetric, unit, cutoff) {
+                            exerciseSeries(sets, card.exerciseId, barMetric, unit, cutoff)
+                        }
+                        ComboTrendChart(
+                            linePoints = points,
+                            barPoints = barPts,
+                            lineLabel = metricLabel,
+                            barLabel = exerciseMetricLabel(barMetric, unit)
                         )
                     }
-                } else if (resolvedStyle == "bar" && overlayPoints.isEmpty()) {
-                    BarTrendChart(points = points)
-                } else {
-                    LineTrendChart(
+                    "waterfall" -> WaterfallChart(points = points)
+                    "box" -> BoxRangeChart(sets = sets, exerciseId = card.exerciseId, metric = card.metric, unit = unit, cutoff = cutoff)
+                    "bubble" -> BubbleTrendChart(sets = sets, exerciseId = card.exerciseId, unit = unit, cutoff = cutoff)
+                    "corr_matrix" -> CorrelationMatrixChart(sets = sets, exerciseId = card.exerciseId, unit = unit, cutoff = cutoff)
+                    "lollipop" -> LollipopChart(points = points)
+                    "scatter" -> {
+                        val xMetric = card.overlayMetric?.takeIf { it != card.metric }
+                            ?: if (card.metric == "reps") "best_weight" else "reps"
+                        val yMetric = card.metric
+                        val scatterPts = remember(sets, card.exerciseId, xMetric, yMetric, unit, cutoff) {
+                            sets.filter { it.exerciseId == card.exerciseId && (cutoff == null || it.date >= cutoff) }
+                                .mapNotNull { st ->
+                                    val x = setMetricValue(st, xMetric, unit) ?: return@mapNotNull null
+                                    val y = setMetricValue(st, yMetric, unit) ?: return@mapNotNull null
+                                    x to y
+                                }
+                        }
+                        if (scatterPts.isEmpty()) {
+                            Text(
+                                "No sets with both metrics in this timeframe.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            ScatterTrendChart(
+                                points = scatterPts,
+                                xLabel = exerciseMetricLabel(xMetric, unit),
+                                yLabel = exerciseMetricLabel(yMetric, unit)
+                            )
+                        }
+                    }
+                    "bar" -> if (overlayPoints.isEmpty()) BarTrendChart(points = points) else LineTrendChart(
+                        points = points,
+                        fillArea = false,
+                        overlayPoints = overlayPoints,
+                        primaryLabel = metricLabel,
+                        overlayLabel = overlayLabel
+                    )
+                    else -> LineTrendChart(
                         points = points,
                         fillArea = resolvedStyle == "area",
                         overlayPoints = overlayPoints,
@@ -808,17 +940,22 @@ private fun MuscleTrendCard(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.muscle == "all") {
-                val isRadar = card.chartStyle == "radar"
-                TrendCardHeader(
-                    if (isRadar) "🕸️ Muscle Balance (7d)" else "💪 Sets per Muscle (7d)",
-                    if (isRadar) "vs. MAV Target" else "vs. MEV–MRV",
-                    onEdit
-                )
+                val styleTitle = when (card.chartStyle) {
+                    "radar" -> "🕸️ Muscle Balance (7d)" to "vs. MAV Target"
+                    "bullet" -> "🎯 Muscle Landmarks (7d)" to "MEV–MAV–MRV"
+                    "rose" -> "🌹 Muscle Rose (7d)" to "vs. MAV Target"
+                    "pareto" -> "📐 Muscle Pareto (7d)" to "80/20 Volume"
+                    else -> "💪 Sets per Muscle (7d)" to "vs. MEV–MRV"
+                }
+                TrendCardHeader(styleTitle.first, styleTitle.second, onEdit)
                 if (weeklyVol.isEmpty()) {
                     Text("No muscle landmarks loaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (isRadar) {
-                    MuscleRadarChart(weeklyVol = weeklyVol)
-                } else {
+                } else when (card.chartStyle) {
+                    "radar" -> MuscleRadarChart(weeklyVol = weeklyVol)
+                    "bullet" -> BulletMuscleChart(weeklyVol = weeklyVol)
+                    "rose" -> NightingaleRoseChart(weeklyVol = weeklyVol)
+                    "pareto" -> ParetoChart(items = weeklyVol.map { formatMuscleShort(it.muscle) to it.sets.toDouble() })
+                    else -> {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -869,6 +1006,7 @@ private fun MuscleTrendCard(
                         }
                     }
                 }
+                }
             } else {
                 val points = remember(sets, exMap, card.muscle, cutoff) {
                     muscleWeeklySeries(sets, exMap, card.muscle, cutoff)
@@ -893,6 +1031,7 @@ private fun MuscleTrendCard(
                     when (resolvedStyle) {
                         "line" -> LineTrendChart(points = points, fillArea = false)
                         "area" -> LineTrendChart(points = points, fillArea = true)
+                        "lollipop" -> LollipopChart(points = points)
                         else -> BarTrendChart(points = points, maxValueHint = lm?.mrv?.toDouble())
                     }
                 }
@@ -911,6 +1050,7 @@ private fun TrainingTrendCard(
 ) {
     val isRepRanges = card.metric == "rep_ranges"
     val isRirZones = card.metric == "rir_zones"
+    val isIntensity = card.metric == "intensity" || card.chartStyle == "histogram"
     val isConsistency = card.metric == "consistency" || card.chartStyle == "heatmap"
 
     val points = remember(sets, card.metric, unit, cutoff) {
@@ -948,6 +1088,7 @@ private fun TrainingTrendCard(
         "volume" -> "Volume ($unit)"
         "rep_ranges" -> "Rep Ranges"
         "rir_zones" -> "RIR Zones"
+        "intensity" -> "% 1RM Intensity"
         "consistency" -> "Consistency"
         else -> "Workouts / wk"
     }
@@ -1001,6 +1142,8 @@ private fun TrainingTrendCard(
             }
             if (isConsistency) {
                 ConsistencyHeatmapChart(sets = sets)
+            } else if (isIntensity) {
+                IntensityHistogramChart(sets = sets, cutoff = cutoff)
             } else if (card.chartStyle == "stacked" && (isRepRanges || isRirZones)) {
                 val stackedWeeks = remember(sets, card.metric, cutoff) {
                     weeklyZoneBuckets(sets, isRirZones, cutoff)
@@ -1020,6 +1163,8 @@ private fun TrainingTrendCard(
                 }
                 when (resolvedStyle) {
                     "donut" -> DonutBreakdownChart(slices = points)
+                    "waffle" -> WaffleChart(slices = points)
+                    "lollipop" -> LollipopChart(points = points)
                     "line" -> LineTrendChart(points = points, fillArea = false)
                     "area" -> LineTrendChart(points = points, fillArea = true)
                     else -> BarTrendChart(points = points)
@@ -1703,6 +1848,7 @@ private fun ChartOptionsDialog(
                                 "volume" to "Volume / wk",
                                 "rep_ranges" to "Rep Ranges",
                                 "rir_zones" to "RIR Zones",
+                                "intensity" to "Intensity %",
                                 "consistency" to "12w Heatmap"
                             ).forEach { (k, lbl) ->
                                 FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
@@ -1725,27 +1871,42 @@ private fun ChartOptionsDialog(
                         add("bar" to "Bar")
                         add("line" to "Line")
                         add("area" to "Area")
+                        add("lollipop" to "Lollipop")
                         add("donut" to "Donut")
                         if (card.metric == "rep_ranges" || card.metric == "rir_zones") {
                             add("stacked" to "Stacked")
+                            add("waffle" to "Waffle")
                         }
+                        add("histogram" to "Histogram")
                         add("heatmap" to "Heatmap")
                     }
                     TrendCardType.MUSCLE -> if (card.muscle == "all") listOf(
                         "auto" to "Auto (Rings)",
-                        "radar" to "Radar"
+                        "bullet" to "Bullet",
+                        "radar" to "Radar",
+                        "rose" to "Rose",
+                        "pareto" to "Pareto"
                     ) else listOf(
                         "auto" to "Auto",
                         "bar" to "Bar",
                         "line" to "Line",
-                        "area" to "Area"
+                        "area" to "Area",
+                        "lollipop" to "Lollipop"
                     )
                     TrendCardType.EXERCISE -> listOf(
                         "auto" to "Auto",
                         "line" to "Line",
                         "area" to "Area",
                         "bar" to "Bar",
-                        "scatter" to "Scatter"
+                        "combo" to "Combo",
+                        "waterfall" to "Waterfall",
+                        "box" to "Box/Range",
+                        "scatter" to "Scatter",
+                        "bubble" to "Bubble",
+                        "corr_matrix" to "Matrix",
+                        "lollipop" to "Lollipop",
+                        "sparklines" to "Sparklines",
+                        "dumbbell" to "Slope"
                     )
                     else -> listOf(
                         "auto" to "Auto",
