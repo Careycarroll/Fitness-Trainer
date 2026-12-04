@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -205,6 +206,7 @@ fun TrendsScreen(
     modifier: Modifier = Modifier
 ) {
     val trendCards by vm.trendCards.collectAsStateWithLifecycle()
+    val customTrendPresets by vm.customTrendPresets.collectAsStateWithLifecycle()
     val timeframe by vm.trendTimeframe.collectAsStateWithLifecycle()
     val completedSets by vm.allCompletedSets.collectAsStateWithLifecycle()
     val weeklyVol by vm.weeklyVolume.collectAsStateWithLifecycle()
@@ -327,7 +329,11 @@ fun TrendsScreen(
     }
 
     if (showPresetsSheet) {
-        ModalBottomSheet(onDismissRequest = { showPresetsSheet = false }) {
+        var newPresetName by remember { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { showPresetsSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -344,6 +350,51 @@ fun TrendsScreen(
                     TextButton(onClick = { showPresetsSheet = false }) { Text("Done") }
                 }
                 HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newPresetName,
+                        onValueChange = { newPresetName = it },
+                        placeholder = { Text("Save current charts as…") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newPresetName.isNotBlank()) {
+                                vm.saveCurrentAsTrendPreset(newPresetName)
+                                newPresetName = ""
+                            }
+                        }
+                    ) { Text("Save") }
+                }
+                if (customTrendPresets.isNotEmpty()) {
+                    Text("My Presets", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    customTrendPresets.forEach { preset ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    vm.applyCustomTrendPreset(preset)
+                                    showPresetsSheet = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("${preset.name} (${preset.cards.size} charts)", fontWeight = FontWeight.SemiBold)
+                            }
+                            IconButton(onClick = { vm.deleteCustomTrendPreset(preset.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete preset")
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                }
                 TrendPreset.entries.forEach { preset ->
                     OutlinedButton(
                         onClick = {

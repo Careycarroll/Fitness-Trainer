@@ -95,6 +95,13 @@ enum class TrendPreset(val label: String, val subtitle: String) {
     BODY("Body & Conditioning", "Bodyweight, Body Fat %, Workouts/wk & Total Volume")
 }
 
+@Serializable
+data class CustomTrendPreset(
+    val id: String,
+    val name: String,
+    val cards: List<TrendCardConfig>
+)
+
 enum class SettingsSection(val key: String, val label: String) {
     GYM("gym", "🏋️ Gym & Equipment"),
     DEFAULTS("defaults", "🎛️ Defaults & 1RM"),
@@ -226,6 +233,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     private val _trendCards = MutableStateFlow(defaultTrendCards())
     val trendCards: StateFlow<List<TrendCardConfig>> = _trendCards.asStateFlow()
 
+    private val _customTrendPresets = MutableStateFlow<List<CustomTrendPreset>>(emptyList())
+    val customTrendPresets: StateFlow<List<CustomTrendPreset>> = _customTrendPresets.asStateFlow()
+
     val bodyMetrics: StateFlow<List<BodyMetricEntity>> = trendsDao.observeBodyMetrics()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -329,6 +339,9 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                     val decoded = json.decodeFromString<List<TrendCardConfig>>(raw)
                     if (decoded.isNotEmpty()) _trendCards.value = decoded
                 }
+            }
+            settingsDao.get("custom_trend_presets")?.let { raw ->
+                runCatching { _customTrendPresets.value = json.decodeFromString(raw) }
             }
             _availableStyles.value = withContext(Dispatchers.IO) {
                 runCatching {
@@ -485,6 +498,27 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         persistTrendCards(cards)
+    }
+
+    fun saveCurrentAsTrendPreset(name: String) {
+        val clean = name.trim().ifEmpty { return }
+        val next = _customTrendPresets.value + CustomTrendPreset(
+            id = "tp_${UUID.randomUUID()}",
+            name = clean,
+            cards = _trendCards.value
+        )
+        _customTrendPresets.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("custom_trend_presets", json.encodeToString(next))) }
+    }
+
+    fun applyCustomTrendPreset(preset: CustomTrendPreset) {
+        persistTrendCards(preset.cards)
+    }
+
+    fun deleteCustomTrendPreset(id: String) {
+        val next = _customTrendPresets.value.filterNot { it.id == id }
+        _customTrendPresets.value = next
+        viewModelScope.launch { settingsDao.set(UserSettingEntity("custom_trend_presets", json.encodeToString(next))) }
     }
 
     private fun persistTrendCards(list: List<TrendCardConfig>) {
