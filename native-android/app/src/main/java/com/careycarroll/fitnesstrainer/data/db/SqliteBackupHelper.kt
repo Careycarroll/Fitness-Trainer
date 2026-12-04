@@ -45,7 +45,7 @@ object SqliteBackupHelper {
         context: Context,
         treeUri: Uri,
         db: AppDatabase,
-        fileName: String = "fitness-trainer-backup.db"
+        fileName: String = "fitness-trainer-backup-${java.time.LocalDate.now()}.db"
     ) = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)

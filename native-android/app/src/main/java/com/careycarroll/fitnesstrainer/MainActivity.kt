@@ -418,10 +418,10 @@ private fun FitnessTrainerAppContent(
                 )
                 else -> SettingsScreen(
                     vm = secondaryVm,
-                    onExportDb = { exportDbLauncher.launch("fitness-trainer-backup.db") },
+                    onExportDb = { exportDbLauncher.launch("fitness-trainer-backup-${java.time.LocalDate.now()}.db") },
                     onImportDb = { importDbLauncher.launch(arrayOf("*/*")) },
                     onPickAutoBackupFolder = { autoBackupFolderLauncher.launch(null) },
-                    onExportBackup = { exportLauncher.launch("fitness-trainer-backup.json") },
+                    onExportBackup = { exportLauncher.launch("fitness-trainer-backup-${java.time.LocalDate.now()}.json") },
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)
                 )
