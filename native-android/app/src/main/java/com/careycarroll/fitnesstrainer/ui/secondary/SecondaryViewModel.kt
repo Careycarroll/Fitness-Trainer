@@ -78,7 +78,9 @@ data class TrendCardConfig(
     val type: TrendCardType,
     val exerciseId: String = "back-squat",
     val muscle: String = "all",
-    val metric: String = "e1rm"
+    val metric: String = "e1rm",
+    val chartStyle: String = "auto",
+    val overlayMetric: String? = null
 )
 
 private fun defaultTrendCards(): List<TrendCardConfig> = listOf(

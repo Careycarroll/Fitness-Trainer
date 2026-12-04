@@ -11,7 +11,8 @@ data class CompletedSetSummary(
     val date: String,
     val weightKg: Double?,
     val reps: Int?,
-    val isPr: Int
+    val isPr: Int,
+    val rir: Double? = null
 )
 
 @Dao
@@ -19,7 +20,7 @@ interface TrendsDao {
     @Query(
         """
         SELECT ls.exercise_id AS exerciseId, ws.date AS date, ls.weight_kg AS weightKg,
-               ls.reps AS reps, ls.is_pr AS isPr
+               ls.reps AS reps, ls.is_pr AS isPr, ls.rir AS rir
         FROM logged_sets ls
         JOIN workout_sessions ws ON ws.id = ls.session_id
         WHERE ls.is_complete = 1 AND ls.set_type != 'warmup'

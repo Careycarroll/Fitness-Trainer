@@ -558,6 +558,13 @@ private fun TrendCardHeader(
     }
 }
 
+private fun exerciseMetricLabel(metric: String, unit: String): String = when (metric) {
+    "best_weight" -> "Best $unit"
+    "volume" -> "Volume"
+    "reps" -> "Reps"
+    else -> "Est. 1RM"
+}
+
 @Composable
 private fun ExerciseTrendCard(
     card: TrendCardConfig,
@@ -570,12 +577,13 @@ private fun ExerciseTrendCard(
     val points = remember(sets, card.exerciseId, card.metric, unit, cutoff) {
         exerciseSeries(sets, card.exerciseId, card.metric, unit, cutoff)
     }
-    val metricLabel = when (card.metric) {
-        "best_weight" -> "Best $unit"
-        "volume" -> "Volume"
-        "reps" -> "Reps"
-        else -> "Est. 1RM"
+    val overlayMetric = card.overlayMetric?.takeIf { it != card.metric }
+    val overlayPoints = remember(sets, card.exerciseId, overlayMetric, unit, cutoff) {
+        if (overlayMetric != null) exerciseSeries(sets, card.exerciseId, overlayMetric, unit, cutoff) else emptyList()
     }
+    val metricLabel = exerciseMetricLabel(card.metric, unit)
+    val overlayLabel = overlayMetric?.let { exerciseMetricLabel(it, unit) }
+    val headerMetric = if (overlayLabel != null) "$metricLabel vs $overlayLabel" else metricLabel
     val unitSuffix = when (card.metric) {
         "reps" -> "reps"
         else -> unit
@@ -585,7 +593,7 @@ private fun ExerciseTrendCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrendCardHeader("🏋️ $exName", metricLabel, onEdit)
+            TrendCardHeader("🏋️ $exName", headerMetric, onEdit)
             if (points.isEmpty()) {
                 Text(
                     "No completed sets for $exName in this timeframe.",
@@ -595,12 +603,30 @@ private fun ExerciseTrendCard(
             } else {
                 val latest = WorkoutLogic.formatNum(points.last().second)
                 val best = WorkoutLogic.formatNum(points.maxOf { it.second })
+                val summaryText = if (overlayPoints.isNotEmpty() && overlayLabel != null) {
+                    val ovSuffix = if (overlayMetric == "reps") "reps" else unit
+                    val ovLatest = WorkoutLogic.formatNum(overlayPoints.last().second)
+                    "$metricLabel: $latest $unitSuffix · $overlayLabel: $ovLatest $ovSuffix"
+                } else {
+                    "Latest: $latest $unitSuffix · Best: $best $unitSuffix"
+                }
                 Text(
-                    "Latest: $latest $unitSuffix · Best: $best $unitSuffix",
+                    summaryText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                LineTrendChart(points = points)
+                val resolvedStyle = if (card.chartStyle == "auto") "line" else card.chartStyle
+                if (resolvedStyle == "bar" && overlayPoints.isEmpty()) {
+                    BarTrendChart(points = points)
+                } else {
+                    LineTrendChart(
+                        points = points,
+                        fillArea = resolvedStyle == "area",
+                        overlayPoints = overlayPoints,
+                        primaryLabel = metricLabel,
+                        overlayLabel = overlayLabel
+                    )
+                }
             }
         }
     }
@@ -697,7 +723,12 @@ private fun MuscleTrendCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    BarTrendChart(points = points, maxValueHint = lm?.mrv?.toDouble())
+                    val resolvedStyle = if (card.chartStyle == "auto") "bar" else card.chartStyle
+                    when (resolvedStyle) {
+                        "line" -> LineTrendChart(points = points, fillArea = false)
+                        "area" -> LineTrendChart(points = points, fillArea = true)
+                        else -> BarTrendChart(points = points, maxValueHint = lm?.mrv?.toDouble())
+                    }
                 }
             }
         }
@@ -712,13 +743,46 @@ private fun TrainingTrendCard(
     cutoff: String?,
     onEdit: () -> Unit
 ) {
+    val isRepRanges = card.metric == "rep_ranges"
+    val isRirZones = card.metric == "rir_zones"
+    val isConsistency = card.metric == "consistency" || card.chartStyle == "heatmap"
+
     val points = remember(sets, card.metric, unit, cutoff) {
-        trainingWeeklySeries(sets, card.metric, unit, cutoff)
+        if (isRepRanges) {
+            var s = 0; var h = 0; var e = 0
+            for (st in sets) {
+                if (cutoff != null && st.date < cutoff) continue
+                val r = st.reps ?: continue
+                when {
+                    r <= 5 -> s++
+                    r <= 12 -> h++
+                    else -> e++
+                }
+            }
+            listOf("1-5 Str" to s.toDouble(), "6-12 Hyp" to h.toDouble(), "13+ End" to e.toDouble()).filter { it.second > 0 }
+        } else if (isRirZones) {
+            var hard = 0; var mod = 0; var light = 0
+            for (st in sets) {
+                if (cutoff != null && st.date < cutoff) continue
+                val rir = st.rir ?: continue
+                when {
+                    rir <= 1.0 -> hard++
+                    rir <= 2.5 -> mod++
+                    else -> light++
+                }
+            }
+            listOf("RIR 0-1" to hard.toDouble(), "RIR 2" to mod.toDouble(), "RIR 3+" to light.toDouble()).filter { it.second > 0 }
+        } else {
+            trainingWeeklySeries(sets, card.metric, unit, cutoff)
+        }
     }
     val streak = remember(sets) { weeklyStreakCount(sets) }
     val metricLabel = when (card.metric) {
         "sets" -> "Sets / wk"
         "volume" -> "Volume ($unit)"
+        "rep_ranges" -> "Rep Ranges"
+        "rir_zones" -> "RIR Zones"
+        "consistency" -> "Consistency"
         else -> "Workouts / wk"
     }
     val today = remember { LocalDate.now() }
@@ -769,8 +833,20 @@ private fun TrainingTrendCard(
                     }
                 }
             }
-            if (points.isNotEmpty()) {
-                BarTrendChart(points = points)
+            if (isConsistency) {
+                ConsistencyHeatmapChart(sets = sets)
+            } else if (points.isNotEmpty()) {
+                val resolvedStyle = if (card.chartStyle == "auto") {
+                    if (isRepRanges || isRirZones) "donut" else "bar"
+                } else {
+                    card.chartStyle
+                }
+                when (resolvedStyle) {
+                    "donut" -> DonutBreakdownChart(slices = points)
+                    "line" -> LineTrendChart(points = points, fillArea = false)
+                    "area" -> LineTrendChart(points = points, fillArea = true)
+                    else -> BarTrendChart(points = points)
+                }
             }
         }
     }
@@ -825,19 +901,36 @@ private fun MeasurementTrendCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                LineTrendChart(points = points)
+                val resolvedStyle = if (card.chartStyle == "auto") "line" else card.chartStyle
+                if (resolvedStyle == "bar") {
+                    BarTrendChart(points = points)
+                } else {
+                    LineTrendChart(points = points, fillArea = resolvedStyle == "area")
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LineTrendChart(points: List<Pair<String, Double>>) {
+private fun LineTrendChart(
+    points: List<Pair<String, Double>>,
+    fillArea: Boolean = false,
+    overlayPoints: List<Pair<String, Double>> = emptyList(),
+    primaryLabel: String? = null,
+    overlayLabel: String? = null
+) {
     val lineColor = MaterialTheme.colorScheme.primary
+    val overlayColor = Color(0xFFF0B429)
     val gridColor = MaterialTheme.colorScheme.outline
     val minVal = points.minOf { it.second }
     val maxVal = points.maxOf { it.second }
     val span = (maxVal - minVal).takeIf { it > 0.0 } ?: 1.0
+    val hasOverlay = overlayPoints.isNotEmpty()
+    val ovMin = if (hasOverlay) overlayPoints.minOf { it.second } else 0.0
+    val ovMax = if (hasOverlay) overlayPoints.maxOf { it.second } else 0.0
+    val ovSpan = (ovMax - ovMin).takeIf { it > 0.0 } ?: 1.0
+    val overlayByDate = remember(overlayPoints) { overlayPoints.toMap() }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Canvas(
@@ -851,6 +944,9 @@ private fun LineTrendChart(points: List<Pair<String, Double>>) {
 
             if (points.size == 1) {
                 drawCircle(lineColor, radius = 6.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f))
+                if (hasOverlay) {
+                    drawCircle(overlayColor, radius = 4.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f))
+                }
                 return@Canvas
             }
 
@@ -863,19 +959,173 @@ private fun LineTrendChart(points: List<Pair<String, Double>>) {
             coords.forEachIndexed { idx, pt ->
                 if (idx == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
             }
+            if (fillArea && coords.size >= 2) {
+                val areaPath = Path().apply {
+                    addPath(path)
+                    lineTo(coords.last().x, size.height)
+                    lineTo(coords.first().x, size.height)
+                    close()
+                }
+                drawPath(areaPath, color = lineColor.copy(alpha = 0.2f))
+            }
             drawPath(path, color = lineColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
             coords.forEach { pt ->
                 drawCircle(lineColor, radius = 3.5.dp.toPx(), center = pt)
             }
+
+            if (hasOverlay) {
+                val ovCoords = points.mapIndexedNotNull { idx, (date, _) ->
+                    overlayByDate[date]?.let { v ->
+                        val x = (idx.toFloat() / (points.size - 1).coerceAtLeast(1)) * size.width
+                        val y = size.height - (((v - ovMin) / ovSpan).toFloat() * size.height)
+                        Offset(x, y)
+                    }
+                }
+                if (ovCoords.size >= 2) {
+                    val ovPath = Path()
+                    ovCoords.forEachIndexed { idx, pt ->
+                        if (idx == 0) ovPath.moveTo(pt.x, pt.y) else ovPath.lineTo(pt.x, pt.y)
+                    }
+                    drawPath(ovPath, color = overlayColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+                }
+                ovCoords.forEach { pt ->
+                    drawCircle(overlayColor, radius = 3.5.dp.toPx(), center = pt)
+                }
+            }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(points.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                "Min ${WorkoutLogic.formatNum(minVal)} · Max ${WorkoutLogic.formatNum(maxVal)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!hasOverlay) {
+                Text(
+                    "Min ${WorkoutLogic.formatNum(minVal)} · Max ${WorkoutLogic.formatNum(maxVal)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(points.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (hasOverlay) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(modifier = Modifier.size(8.dp)) { drawCircle(lineColor) }
+                    Text(
+                        "${primaryLabel ?: "Primary"}: ${WorkoutLogic.formatNum(minVal)}–${WorkoutLogic.formatNum(maxVal)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(modifier = Modifier.size(8.dp)) { drawCircle(overlayColor) }
+                    Text(
+                        "${overlayLabel ?: "Overlay"}: ${WorkoutLogic.formatNum(ovMin)}–${WorkoutLogic.formatNum(ovMax)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsistencyHeatmapChart(sets: List<CompletedSetSummary>) {
+    val primary = MaterialTheme.colorScheme.primary
+    val emptyCol = MaterialTheme.colorScheme.surfaceVariant
+    val setsByDate = remember(sets) { sets.groupingBy { it.date }.eachCount() }
+    val weeks = 12
+    val today = LocalDate.now()
+    val thisMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val startMonday = thisMonday.minusWeeks((weeks - 1).toLong())
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+        ) {
+            val gap = 4.dp.toPx()
+            val cellW = ((size.width - gap * (weeks - 1)) / weeks).coerceAtMost(22.dp.toPx())
+            val cellH = ((size.height - gap * 6) / 7f).coerceAtMost(cellW)
+            val totalW = weeks * cellW + (weeks - 1) * gap
+            val startX = (size.width - totalW) / 2f
+            for (w in 0 until weeks) {
+                for (d in 0..6) {
+                    val dt = startMonday.plusWeeks(w.toLong()).plusDays(d.toLong())
+                    val count = setsByDate[dt.toString()] ?: 0
+                    val color = when {
+                        dt.isAfter(today) -> emptyCol.copy(alpha = 0.25f)
+                        count == 0 -> emptyCol
+                        count <= 5 -> primary.copy(alpha = 0.35f)
+                        count <= 12 -> primary.copy(alpha = 0.65f)
+                        else -> primary
+                    }
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(startX + w * (cellW + gap), d * (cellH + gap)),
+                        size = Size(cellW, cellH),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    )
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(startMonday.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Last 12 weeks (sets/day)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(today.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DonutBreakdownChart(slices: List<Pair<String, Double>>) {
+    val total = slices.sumOf { it.second }.takeIf { it > 0.0 } ?: return
+    val palette = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+        Color(0xFFF0B429),
+        Color(0xFF3FB950)
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Canvas(modifier = Modifier.size(92.dp)) {
+            var startAngle = -90f
+            slices.forEachIndexed { idx, (_, v) ->
+                val sweep = (v / total).toFloat() * 360f
+                drawArc(
+                    color = palette[idx % palette.size],
+                    startAngle = startAngle,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
+                )
+                startAngle += sweep
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+            slices.forEachIndexed { idx, (label, v) ->
+                val pct = ((v / total) * 100.0).roundToInt()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(palette[idx % palette.size])
+                    )
+                    Text(
+                        text = "$label · $pct% (${WorkoutLogic.formatNum(v)})",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
     }
 }
@@ -958,8 +1208,32 @@ private fun ChartOptionsDialog(
                         Text("Metric", style = MaterialTheme.typography.labelMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("e1rm" to "Est. 1RM", "best_weight" to "Best Weight", "volume" to "Volume", "reps" to "Reps").forEach { (k, lbl) ->
-                                FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
+                                FilterChip(
+                                    selected = card.metric == k,
+                                    onClick = {
+                                        val nextOverlay = if (card.overlayMetric == k) null else card.overlayMetric
+                                        onUpdate(card.copy(metric = k, overlayMetric = nextOverlay))
+                                    },
+                                    label = { Text(lbl) }
+                                )
                             }
+                        }
+                        Text("Overlay Metric (Correlation)", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = card.overlayMetric == null,
+                                onClick = { onUpdate(card.copy(overlayMetric = null)) },
+                                label = { Text("None") }
+                            )
+                            listOf("e1rm" to "Est. 1RM", "best_weight" to "Best Weight", "volume" to "Volume", "reps" to "Reps")
+                                .filter { (k, _) -> k != card.metric }
+                                .forEach { (k, lbl) ->
+                                    FilterChip(
+                                        selected = card.overlayMetric == k,
+                                        onClick = { onUpdate(card.copy(overlayMetric = k)) },
+                                        label = { Text(lbl) }
+                                    )
+                                }
                         }
                     }
 
@@ -987,7 +1261,14 @@ private fun ChartOptionsDialog(
                     TrendCardType.TRAINING -> {
                         Text("Metric", style = MaterialTheme.typography.labelMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("workouts" to "Workouts / wk", "sets" to "Sets / wk", "volume" to "Volume / wk").forEach { (k, lbl) ->
+                            listOf(
+                                "workouts" to "Workouts / wk",
+                                "sets" to "Sets / wk",
+                                "volume" to "Volume / wk",
+                                "rep_ranges" to "Rep Ranges",
+                                "rir_zones" to "RIR Zones",
+                                "consistency" to "12w Heatmap"
+                            ).forEach { (k, lbl) ->
                                 FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
                             }
                         }
@@ -998,6 +1279,41 @@ private fun ChartOptionsDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = card.metric != "body_fat", onClick = { onUpdate(card.copy(metric = "weight")) }, label = { Text("Bodyweight") })
                             FilterChip(selected = card.metric == "body_fat", onClick = { onUpdate(card.copy(metric = "body_fat")) }, label = { Text("Body Fat %") })
+                        }
+                    }
+                }
+
+                val styleOptions = when (card.type) {
+                    TrendCardType.TRAINING -> listOf(
+                        "auto" to "Auto",
+                        "bar" to "Bar",
+                        "line" to "Line",
+                        "area" to "Area",
+                        "donut" to "Donut",
+                        "heatmap" to "Heatmap"
+                    )
+                    TrendCardType.MUSCLE -> if (card.muscle == "all") emptyList() else listOf(
+                        "auto" to "Auto",
+                        "bar" to "Bar",
+                        "line" to "Line",
+                        "area" to "Area"
+                    )
+                    else -> listOf(
+                        "auto" to "Auto",
+                        "line" to "Line",
+                        "area" to "Area",
+                        "bar" to "Bar"
+                    )
+                }
+                if (styleOptions.isNotEmpty()) {
+                    Text("Chart Style", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        styleOptions.forEach { (k, lbl) ->
+                            FilterChip(
+                                selected = card.chartStyle == k,
+                                onClick = { onUpdate(card.copy(chartStyle = k)) },
+                                label = { Text(lbl) }
+                            )
                         }
                     }
                 }
