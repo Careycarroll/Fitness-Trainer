@@ -60,6 +60,7 @@ fun ExercisePickerDialog(
     title: String,
     exercises: List<ExerciseEntity>,
     targetOptions: List<TargetGroupOption> = emptyList(),
+    dataPointCounts: Map<String, Int>? = null,
     onDismiss: () -> Unit,
     onPick: (ExerciseEntity, String?) -> Unit
 ) {
@@ -75,7 +76,7 @@ fun ExercisePickerDialog(
             .distinctBy { it.name.trim().lowercase() }
             .sortedBy { it.name.lowercase() }
     }
-    val filtered = remember(uniqueExercises, query, activeMuscle) {
+    val filtered = remember(uniqueExercises, query, activeMuscle, dataPointCounts) {
         val q = query.trim().lowercase()
         uniqueExercises.filter { ex ->
             val muscleMatch = activeMuscle == "all" ||
@@ -86,6 +87,12 @@ fun ExercisePickerDialog(
                 ex.primaryMuscles.lowercase().contains(q) ||
                 ex.equipment.lowercase().contains(q)
             muscleMatch && qMatch
+        }.let { list ->
+            if (dataPointCounts != null) {
+                list.sortedByDescending { dataPointCounts[it.id] ?: 0 }
+            } else {
+                list
+            }
         }.take(60)
     }
 
@@ -157,8 +164,11 @@ fun ExercisePickerDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(filtered, key = { it.id }) { ex ->
+                    val ptCount = dataPointCounts?.get(ex.id) ?: 0
+                    val isEnabled = dataPointCounts == null || ptCount > 0
                     OutlinedButton(
                         onClick = { onPick(ex, selectedTargetBlockId) },
+                        enabled = isEnabled,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -166,8 +176,11 @@ fun ExercisePickerDialog(
                             modifier = Modifier.padding(vertical = 2.dp)
                         ) {
                             Text(ex.name, fontWeight = FontWeight.SemiBold)
+                            val countPrefix = if (dataPointCounts != null) {
+                                if (ptCount == 1) "1 pt · " else "$ptCount pts · "
+                            } else ""
                             Text(
-                                "${ex.trackingType} · ${ex.pattern ?: "general"}",
+                                "${countPrefix}${ex.trackingType} · ${ex.pattern ?: "general"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

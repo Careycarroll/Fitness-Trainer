@@ -698,9 +698,18 @@ fun TrendsScreen(
     }
 
     pickingExerciseForCard?.let { card ->
+        val exercisePointCounts = remember(completedSets, cutoff) {
+            val datesByEx = hashMapOf<String, MutableSet<String>>()
+            for (st in completedSets) {
+                if (cutoff != null && st.date < cutoff) continue
+                datesByEx.getOrPut(st.exerciseId) { hashSetOf() }.add(st.date)
+            }
+            datesByEx.mapValues { it.value.size }
+        }
         ExercisePickerDialog(
             title = "Select Exercise",
             exercises = exercises,
+            dataPointCounts = exercisePointCounts,
             onDismiss = { pickingExerciseForCard = null },
             onPick = { ex, _ ->
                 val updated = card.copy(exerciseId = ex.id)
@@ -1767,6 +1776,7 @@ private fun ChartOptionsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1788,7 +1798,12 @@ private fun ChartOptionsDialog(
                         }
                         Text("Metric", style = MaterialTheme.typography.labelMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("e1rm" to "Est. 1RM", "best_weight" to "Best Weight", "volume" to "Volume", "reps" to "Reps").forEach { (k, lbl) ->
+                            listOf(
+                                "e1rm" to "🏋️ Est. 1RM",
+                                "best_weight" to "⚖️ Best Weight",
+                                "volume" to "📦 Volume",
+                                "reps" to "🔁 Reps"
+                            ).forEach { (k, lbl) ->
                                 FilterChip(
                                     selected = card.metric == k,
                                     onClick = {
@@ -1804,9 +1819,14 @@ private fun ChartOptionsDialog(
                             FilterChip(
                                 selected = card.overlayMetric == null,
                                 onClick = { onUpdate(card.copy(overlayMetric = null)) },
-                                label = { Text("None") }
+                                label = { Text("🚫 None") }
                             )
-                            listOf("e1rm" to "Est. 1RM", "best_weight" to "Best Weight", "volume" to "Volume", "reps" to "Reps")
+                            listOf(
+                                "e1rm" to "🏋️ Est. 1RM",
+                                "best_weight" to "⚖️ Best Weight",
+                                "volume" to "📦 Volume",
+                                "reps" to "🔁 Reps"
+                            )
                                 .filter { (k, _) -> k != card.metric }
                                 .forEach { (k, lbl) ->
                                     FilterChip(
@@ -1827,7 +1847,7 @@ private fun ChartOptionsDialog(
                             FilterChip(
                                 selected = card.muscle == "all",
                                 onClick = { onUpdate(card.copy(muscle = "all")) },
-                                label = { Text("All (7d Rings)") }
+                                label = { Text("💪 All (7d)") }
                             )
                             muscles.forEach { m ->
                                 FilterChip(
@@ -1843,13 +1863,13 @@ private fun ChartOptionsDialog(
                         Text("Metric", style = MaterialTheme.typography.labelMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(
-                                "workouts" to "Workouts / wk",
-                                "sets" to "Sets / wk",
-                                "volume" to "Volume / wk",
-                                "rep_ranges" to "Rep Ranges",
-                                "rir_zones" to "RIR Zones",
-                                "intensity" to "Intensity %",
-                                "consistency" to "12w Heatmap"
+                                "workouts" to "🔥 Workouts / wk",
+                                "sets" to "🔢 Sets / wk",
+                                "volume" to "📦 Volume / wk",
+                                "rep_ranges" to "📊 Rep Ranges",
+                                "rir_zones" to "🎯 RIR Zones",
+                                "intensity" to "⚡ Intensity %",
+                                "consistency" to "🟩 12w Heatmap"
                             ).forEach { (k, lbl) ->
                                 FilterChip(selected = card.metric == k, onClick = { onUpdate(card.copy(metric = k)) }, label = { Text(lbl) })
                             }
@@ -1859,60 +1879,60 @@ private fun ChartOptionsDialog(
                     TrendCardType.MEASUREMENT -> {
                         Text("Measurement", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = card.metric != "body_fat", onClick = { onUpdate(card.copy(metric = "weight")) }, label = { Text("Bodyweight") })
-                            FilterChip(selected = card.metric == "body_fat", onClick = { onUpdate(card.copy(metric = "body_fat")) }, label = { Text("Body Fat %") })
+                            FilterChip(selected = card.metric != "body_fat", onClick = { onUpdate(card.copy(metric = "weight")) }, label = { Text("⚖️ Bodyweight") })
+                            FilterChip(selected = card.metric == "body_fat", onClick = { onUpdate(card.copy(metric = "body_fat")) }, label = { Text("📏 Body Fat %") })
                         }
                     }
                 }
 
                 val styleOptions = when (card.type) {
                     TrendCardType.TRAINING -> buildList {
-                        add("auto" to "Auto")
-                        add("bar" to "Bar")
-                        add("line" to "Line")
-                        add("area" to "Area")
-                        add("lollipop" to "Lollipop")
-                        add("donut" to "Donut")
+                        add("auto" to "✨ Auto")
+                        add("bar" to "📊 Bar")
+                        add("line" to "📈 Line")
+                        add("area" to "⛰️ Area")
+                        add("lollipop" to "🍭 Lollipop")
+                        add("donut" to "🍩 Donut")
                         if (card.metric == "rep_ranges" || card.metric == "rir_zones") {
-                            add("stacked" to "Stacked")
-                            add("waffle" to "Waffle")
+                            add("stacked" to "📶 Stacked")
+                            add("waffle" to "🧇 Waffle")
                         }
-                        add("histogram" to "Histogram")
-                        add("heatmap" to "Heatmap")
+                        add("histogram" to "📶 Histogram")
+                        add("heatmap" to "🟩 Heatmap")
                     }
                     TrendCardType.MUSCLE -> if (card.muscle == "all") listOf(
-                        "auto" to "Auto (Rings)",
-                        "bullet" to "Bullet",
-                        "radar" to "Radar",
-                        "rose" to "Rose",
-                        "pareto" to "Pareto"
+                        "auto" to "✨ Auto (Rings)",
+                        "bullet" to "🎯 Bullet",
+                        "radar" to "🕸️ Radar",
+                        "rose" to "🌹 Rose",
+                        "pareto" to "📐 Pareto"
                     ) else listOf(
-                        "auto" to "Auto",
-                        "bar" to "Bar",
-                        "line" to "Line",
-                        "area" to "Area",
-                        "lollipop" to "Lollipop"
+                        "auto" to "✨ Auto",
+                        "bar" to "📊 Bar",
+                        "line" to "📈 Line",
+                        "area" to "⛰️ Area",
+                        "lollipop" to "🍭 Lollipop"
                     )
                     TrendCardType.EXERCISE -> listOf(
-                        "auto" to "Auto",
-                        "line" to "Line",
-                        "area" to "Area",
-                        "bar" to "Bar",
-                        "combo" to "Combo",
-                        "waterfall" to "Waterfall",
-                        "box" to "Box/Range",
-                        "scatter" to "Scatter",
-                        "bubble" to "Bubble",
-                        "corr_matrix" to "Matrix",
-                        "lollipop" to "Lollipop",
-                        "sparklines" to "Sparklines",
-                        "dumbbell" to "Slope"
+                        "auto" to "✨ Auto",
+                        "line" to "📈 Line",
+                        "area" to "⛰️ Area",
+                        "bar" to "📊 Bar",
+                        "combo" to "📉 Combo",
+                        "waterfall" to "🌊 Waterfall",
+                        "box" to "📦 Box/Range",
+                        "scatter" to "🔵 Scatter",
+                        "bubble" to "🫧 Bubble",
+                        "corr_matrix" to "🧮 Matrix",
+                        "lollipop" to "🍭 Lollipop",
+                        "sparklines" to "⚡ Sparklines",
+                        "dumbbell" to "↔️ Slope"
                     )
                     else -> listOf(
-                        "auto" to "Auto",
-                        "line" to "Line",
-                        "area" to "Area",
-                        "bar" to "Bar"
+                        "auto" to "✨ Auto",
+                        "line" to "📈 Line",
+                        "area" to "⛰️ Area",
+                        "bar" to "📊 Bar"
                     )
                 }
                 if (styleOptions.isNotEmpty()) {
