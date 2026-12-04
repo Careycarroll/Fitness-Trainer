@@ -1,23 +1,35 @@
 package com.careycarroll.fitnesstrainer.ui.secondary
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,9 +41,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.careycarroll.fitnesstrainer.data.db.BodyMetricEntity
 import com.careycarroll.fitnesstrainer.data.db.CompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
@@ -709,6 +725,352 @@ internal fun DumbbellSlopeChart(
                 }
                 Text("$sign${WorkoutLogic.formatNum(delta)} $unit", style = MaterialTheme.typography.labelSmall, color = if (delta >= 0) Color(0xFF2EAD6B) else Color(0xFFEF4444))
             }
+        }
+    }
+}
+
+private data class InspectPointRow(
+    val label: String,
+    val primaryText: String,
+    val secondaryText: String? = null,
+    val deltaText: String? = null,
+    val deltaPositive: Boolean? = null,
+    val seriesIndex: Int? = null
+)
+
+@Composable
+internal fun ChartInspectDialog(
+    card: TrendCardConfig,
+    exName: String,
+    exMap: Map<String, ExerciseEntity>,
+    sets: List<CompletedSetSummary>,
+    weeklyVol: List<MuscleVolumeRow>,
+    bodyMetrics: List<BodyMetricEntity>,
+    landmarks: Map<String, MuscleLandmark>,
+    unit: String,
+    cutoff: String?,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val overlayMetric = card.overlayMetric?.takeIf { it != card.metric }
+    val primarySeries = remember(card, sets, exMap, bodyMetrics, unit, cutoff) {
+        when (card.type) {
+            TrendCardType.EXERCISE -> exerciseSeries(sets, card.exerciseId, card.metric, unit, cutoff)
+            TrendCardType.MUSCLE -> if (card.muscle == "all") emptyList() else muscleWeeklySeries(sets, exMap, card.muscle, cutoff)
+            TrendCardType.TRAINING -> if (card.metric in listOf("workouts", "sets", "volume")) trainingWeeklySeries(sets, card.metric, unit, cutoff) else emptyList()
+            TrendCardType.MEASUREMENT -> measurementSeries(bodyMetrics, card.metric, unit, cutoff)
+        }
+    }
+    val overlaySeries = remember(card, sets, unit, cutoff) {
+        if (card.type == TrendCardType.EXERCISE && overlayMetric != null) {
+            exerciseSeries(sets, card.exerciseId, overlayMetric, unit, cutoff)
+        } else {
+            emptyList()
+        }
+    }
+    var selectedIdx by remember(primarySeries) {
+        mutableStateOf(if (primarySeries.isNotEmpty()) primarySeries.lastIndex else null)
+    }
+
+    val title = when (card.type) {
+        TrendCardType.EXERCISE -> "🏋️ $exName"
+        TrendCardType.MUSCLE -> if (card.muscle == "all") "💪 Muscle Volume (7d)" else "💪 ${formatMuscleShort(card.muscle)}"
+        TrendCardType.TRAINING -> "🔥 Training (${card.metric})"
+        TrendCardType.MEASUREMENT -> if (card.metric == "body_fat") "⚖️ Body Fat %" else "⚖️ Body Weight"
+    }
+
+    val unitSuffix = when {
+        card.type == TrendCardType.EXERCISE && card.metric == "reps" -> "reps"
+        card.type == TrendCardType.MEASUREMENT && card.metric == "body_fat" -> "%"
+        card.type == TrendCardType.MUSCLE -> "sets"
+        card.type == TrendCardType.TRAINING && card.metric == "workouts" -> "wo"
+        card.type == TrendCardType.TRAINING && card.metric == "sets" -> "sets"
+        else -> unit
+    }
+
+    val rows: List<InspectPointRow> = remember(card, primarySeries, overlaySeries, sets, weeklyVol, landmarks, unit, cutoff) {
+        if (card.type == TrendCardType.MUSCLE && card.muscle == "all") {
+            weeklyVol.map { row ->
+                val status = when {
+                    row.sets > row.landmark.mrv -> "Over MRV"
+                    row.sets >= row.landmark.mav -> "Optimal (MAV+)"
+                    row.sets >= row.landmark.mev -> "Growing (MEV+)"
+                    row.sets > 0 -> "Under MEV"
+                    else -> "No sets"
+                }
+                InspectPointRow(
+                    label = formatMuscleShort(row.muscle),
+                    primaryText = "${row.sets} sets",
+                    secondaryText = "MEV ${row.landmark.mev} · MAV ${row.landmark.mav} · MRV ${row.landmark.mrv}",
+                    deltaText = status,
+                    deltaPositive = row.sets in row.landmark.mev..row.landmark.mrv
+                )
+            }
+        } else if (primarySeries.isNotEmpty()) {
+            val ovMap = overlaySeries.toMap()
+            val setsByDate = if (card.type == TrendCardType.EXERCISE) {
+                sets.filter { it.exerciseId == card.exerciseId && (cutoff == null || it.date >= cutoff) }
+                    .groupBy { it.date }
+            } else emptyMap()
+            primarySeries.indices.reversed().map { idx ->
+                val (date, value) = primarySeries[idx]
+                val prev = if (idx > 0) primarySeries[idx - 1].second else null
+                val delta = prev?.let { value - it }
+                val sign = if (delta != null && delta >= 0) "+" else ""
+                val ovVal = ovMap[date]
+                val dayDetail = setsByDate[date]?.joinToString(", ") { st ->
+                    val w = st.weightKg?.let { WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit)) } ?: "BW"
+                    val r = st.reps?.toString() ?: "?"
+                    "${w}×${r}"
+                }
+                val secParts = buildList {
+                    if (ovVal != null && overlayMetric != null) {
+                        val ovUnit = if (overlayMetric == "reps") "reps" else unit
+                        add("${exerciseMetricLabel(overlayMetric, unit)}: ${WorkoutLogic.formatNum(ovVal)} $ovUnit")
+                    }
+                    if (!dayDetail.isNullOrBlank()) add(dayDetail)
+                }
+                InspectPointRow(
+                    label = date,
+                    primaryText = "${WorkoutLogic.formatNum(value)} $unitSuffix",
+                    secondaryText = secParts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+                    deltaText = delta?.let { "$sign${WorkoutLogic.formatNum(it)}" },
+                    deltaPositive = delta?.let { it >= 0 },
+                    seriesIndex = idx
+                )
+            }
+        } else {
+            emptyList()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row {
+                        TextButton(onClick = onEdit) { Text("Edit") }
+                        TextButton(onClick = onDismiss) { Text("Close") }
+                    }
+                }
+                HorizontalDivider()
+
+                // Expanded interactive chart area
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(modifier = Modifier.padding(12.dp)) {
+                        when {
+                            card.type == TrendCardType.MUSCLE && card.muscle == "all" -> when (card.chartStyle) {
+                                "radar" -> MuscleRadarChart(weeklyVol = weeklyVol)
+                                "rose" -> NightingaleRoseChart(weeklyVol = weeklyVol)
+                                "pareto" -> ParetoChart(items = weeklyVol.map { formatMuscleShort(it.muscle) to it.sets.toDouble() })
+                                else -> BulletMuscleChart(weeklyVol = weeklyVol)
+                            }
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "box" ->
+                                BoxRangeChart(sets = sets, exerciseId = card.exerciseId, metric = card.metric, unit = unit, cutoff = cutoff)
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "bubble" ->
+                                BubbleTrendChart(sets = sets, exerciseId = card.exerciseId, unit = unit, cutoff = cutoff)
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "corr_matrix" ->
+                                CorrelationMatrixChart(sets = sets, exerciseId = card.exerciseId, unit = unit, cutoff = cutoff)
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "waterfall" && primarySeries.isNotEmpty() ->
+                                WaterfallChart(points = primarySeries)
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "sparklines" ->
+                                SparklineTableChart(sets = sets, exMap = exMap, unit = unit, cutoff = cutoff)
+                            card.type == TrendCardType.EXERCISE && card.chartStyle == "dumbbell" ->
+                                DumbbellSlopeChart(sets = sets, exMap = exMap, unit = unit, cutoff = cutoff)
+                            card.type == TrendCardType.TRAINING && (card.metric == "intensity" || card.chartStyle == "histogram") ->
+                                IntensityHistogramChart(sets = sets, cutoff = cutoff)
+                            card.type == TrendCardType.TRAINING && (card.metric == "consistency" || card.chartStyle == "heatmap") ->
+                                ConsistencyHeatmapChart(sets = sets)
+                            primarySeries.isNotEmpty() -> InspectableSeriesChart(
+                                points = primarySeries,
+                                overlayPoints = overlaySeries,
+                                unitSuffix = unitSuffix,
+                                selectedIndex = selectedIdx,
+                                onSelectIndex = { selectedIdx = it }
+                            )
+                            else -> Text(
+                                "No data points in this timeframe.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (rows.isNotEmpty()) {
+                    Text(
+                        "Actual Data Points (${rows.size}) — tap to highlight",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsIndexed(rows) { _, row ->
+                            val isSelected = row.seriesIndex != null && row.seriesIndex == selectedIdx
+                            Surface(
+                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = row.seriesIndex != null) {
+                                        row.seriesIndex?.let { selectedIdx = it }
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(row.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        row.secondaryText?.let {
+                                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(row.primaryText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                        row.deltaText?.let { d ->
+                                            val col = when (row.deltaPositive) {
+                                                true -> Color(0xFF2EAD6B)
+                                                false -> Color(0xFFEF4444)
+                                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                            Text(d, style = MaterialTheme.typography.labelSmall, color = col)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InspectableSeriesChart(
+    points: List<Pair<String, Double>>,
+    overlayPoints: List<Pair<String, Double>>,
+    unitSuffix: String,
+    selectedIndex: Int?,
+    onSelectIndex: (Int) -> Unit
+) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val overlayColor = Color(0xFFF0B429)
+    val gridColor = MaterialTheme.colorScheme.outline
+    val minVal = points.minOf { it.second }
+    val maxVal = points.maxOf { it.second }
+    val span = (maxVal - minVal).takeIf { it > 0.0 } ?: 1.0
+    val hasOverlay = overlayPoints.isNotEmpty()
+    val ovMin = if (hasOverlay) overlayPoints.minOf { it.second } else 0.0
+    val ovMax = if (hasOverlay) overlayPoints.maxOf { it.second } else 0.0
+    val ovSpan = (ovMax - ovMin).takeIf { it > 0.0 } ?: 1.0
+    val ovMap = remember(overlayPoints) { overlayPoints.toMap() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        selectedIndex?.takeIf { it in points.indices }?.let { idx ->
+            val (d, v) = points[idx]
+            val ovStr = ovMap[d]?.let { " · Overlay: ${WorkoutLogic.formatNum(it)}" } ?: ""
+            Text(
+                "Selected: $d → ${WorkoutLogic.formatNum(v)} $unitSuffix$ovStr",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = lineColor
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp)
+                .padding(vertical = 8.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        if (points.size <= 1) {
+                            onSelectIndex(0)
+                        } else {
+                            val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val idx = (ratio * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                            onSelectIndex(idx)
+                        }
+                    }
+                }
+        ) {
+            drawLine(gridColor, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1f)
+            drawLine(gridColor.copy(alpha = 0.4f), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+
+            val coords = points.mapIndexed { idx, (_, v) ->
+                val x = if (points.size == 1) size.width / 2f else (idx.toFloat() / (points.size - 1)) * size.width
+                val y = size.height - (((v - minVal) / span).toFloat() * size.height)
+                Offset(x, y)
+            }
+            if (coords.size >= 2) {
+                val p = Path()
+                coords.forEachIndexed { idx, pt -> if (idx == 0) p.moveTo(pt.x, pt.y) else p.lineTo(pt.x, pt.y) }
+                drawPath(p, lineColor, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            }
+            coords.forEachIndexed { idx, pt ->
+                val sel = idx == selectedIndex
+                if (sel) {
+                    drawLine(lineColor.copy(alpha = 0.5f), Offset(pt.x, 0f), Offset(pt.x, size.height), strokeWidth = 1.5.dp.toPx())
+                    drawCircle(lineColor.copy(alpha = 0.25f), 9.dp.toPx(), pt)
+                }
+                drawCircle(lineColor, if (sel) 5.dp.toPx() else 3.5.dp.toPx(), pt)
+            }
+
+            if (hasOverlay) {
+                val ovCoords = points.mapIndexedNotNull { idx, (d, _) ->
+                    ovMap[d]?.let { v ->
+                        val x = if (points.size == 1) size.width / 2f else (idx.toFloat() / (points.size - 1)) * size.width
+                        val y = size.height - (((v - ovMin) / ovSpan).toFloat() * size.height)
+                        Offset(x, y)
+                    }
+                }
+                if (ovCoords.size >= 2) {
+                    val p = Path()
+                    ovCoords.forEachIndexed { idx, pt -> if (idx == 0) p.moveTo(pt.x, pt.y) else p.lineTo(pt.x, pt.y) }
+                    drawPath(p, overlayColor, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+                }
+                ovCoords.forEach { pt -> drawCircle(overlayColor, 3.5.dp.toPx(), pt) }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tap chart or row to inspect", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(points.last().first, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

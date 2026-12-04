@@ -100,7 +100,7 @@ private fun weekStartOf(dateStr: String): String =
         LocalDate.parse(dateStr).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
     }.getOrDefault(dateStr)
 
-private fun exerciseSeries(
+internal fun exerciseSeries(
     sets: List<CompletedSetSummary>,
     exerciseId: String,
     metric: String,
@@ -131,7 +131,7 @@ private fun exerciseSeries(
     }
 }
 
-private fun muscleWeeklySeries(
+internal fun muscleWeeklySeries(
     sets: List<CompletedSetSummary>,
     exMap: Map<String, ExerciseEntity>,
     muscle: String,
@@ -152,7 +152,7 @@ private fun muscleWeeklySeries(
     return byWeek.entries.sortedBy { it.key }.map { it.key to it.value }
 }
 
-private fun trainingWeeklySeries(
+internal fun trainingWeeklySeries(
     sets: List<CompletedSetSummary>,
     metric: String,
     unit: String,
@@ -190,7 +190,7 @@ private fun weeklyStreakCount(sets: List<CompletedSetSummary>, today: LocalDate 
     return streak
 }
 
-private fun measurementSeries(
+internal fun measurementSeries(
     metrics: List<BodyMetricEntity>,
     metric: String,
     unit: String,
@@ -225,6 +225,7 @@ fun TrendsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showPresetsSheet by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<TrendCardConfig?>(null) }
+    var inspectingCard by remember { mutableStateOf<TrendCardConfig?>(null) }
     var pickingExerciseForCard by remember { mutableStateOf<TrendCardConfig?>(null) }
 
     val exMap = remember(exercises) { exercises.associateBy { it.id } }
@@ -288,6 +289,7 @@ fun TrendsScreen(
                         sets = completedSets,
                         unit = unit,
                         cutoff = cutoff,
+                        onInspect = { inspectingCard = card },
                         onEdit = { editingCard = card }
                     )
 
@@ -298,6 +300,7 @@ fun TrendsScreen(
                         exMap = exMap,
                         landmarks = landmarks,
                         cutoff = cutoff,
+                        onInspect = { inspectingCard = card },
                         onEdit = { editingCard = card }
                     )
 
@@ -306,6 +309,7 @@ fun TrendsScreen(
                         sets = completedSets,
                         unit = unit,
                         cutoff = cutoff,
+                        onInspect = { inspectingCard = card },
                         onEdit = { editingCard = card }
                     )
 
@@ -315,6 +319,7 @@ fun TrendsScreen(
                         unit = unit,
                         cutoff = cutoff,
                         onLog = { wt, bf -> vm.logBodyMetric(wt, bf) },
+                        onInspect = { inspectingCard = card },
                         onEdit = { editingCard = card }
                     )
                 }
@@ -697,6 +702,25 @@ fun TrendsScreen(
         )
     }
 
+    inspectingCard?.let { card ->
+        ChartInspectDialog(
+            card = card,
+            exName = exMap[card.exerciseId]?.name ?: card.exerciseId,
+            exMap = exMap,
+            sets = completedSets,
+            weeklyVol = weeklyVol,
+            bodyMetrics = bodyMetrics,
+            landmarks = landmarks,
+            unit = unit,
+            cutoff = cutoff,
+            onEdit = {
+                inspectingCard = null
+                editingCard = card
+            },
+            onDismiss = { inspectingCard = null }
+        )
+    }
+
     pickingExerciseForCard?.let { card ->
         val exercisePointCounts = remember(completedSets, cutoff) {
             val datesByEx = hashMapOf<String, MutableSet<String>>()
@@ -807,7 +831,7 @@ private fun TrendCardHeader(
     }
 }
 
-private fun exerciseMetricLabel(metric: String, unit: String): String = when (metric) {
+internal fun exerciseMetricLabel(metric: String, unit: String): String = when (metric) {
     "best_weight" -> "Best $unit"
     "volume" -> "Volume"
     "reps" -> "Reps"
@@ -822,6 +846,7 @@ private fun ExerciseTrendCard(
     sets: List<CompletedSetSummary>,
     unit: String,
     cutoff: String?,
+    onInspect: () -> Unit,
     onEdit: () -> Unit
 ) {
     val points = remember(sets, card.exerciseId, card.metric, unit, cutoff) {
@@ -840,7 +865,8 @@ private fun ExerciseTrendCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.clickable(onClick = onInspect)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TrendCardHeader("🏋️ $exName", headerMetric, onEdit)
@@ -941,11 +967,13 @@ private fun MuscleTrendCard(
     exMap: Map<String, ExerciseEntity>,
     landmarks: Map<String, MuscleLandmark>,
     cutoff: String?,
+    onInspect: () -> Unit,
     onEdit: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.clickable(onClick = onInspect)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.muscle == "all") {
@@ -1055,6 +1083,7 @@ private fun TrainingTrendCard(
     sets: List<CompletedSetSummary>,
     unit: String,
     cutoff: String?,
+    onInspect: () -> Unit,
     onEdit: () -> Unit
 ) {
     val isRepRanges = card.metric == "rep_ranges"
@@ -1111,7 +1140,8 @@ private fun TrainingTrendCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.clickable(onClick = onInspect)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TrendCardHeader("🔥 Training Consistency", metricLabel, onEdit)
@@ -1190,6 +1220,7 @@ private fun MeasurementTrendCard(
     unit: String,
     cutoff: String?,
     onLog: (Double?, Double?) -> Unit,
+    onInspect: () -> Unit,
     onEdit: () -> Unit
 ) {
     val isBf = card.metric == "body_fat"
@@ -1200,7 +1231,8 @@ private fun MeasurementTrendCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.clickable(onClick = onInspect)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TrendCardHeader(
@@ -1244,7 +1276,7 @@ private fun MeasurementTrendCard(
 }
 
 @Composable
-private fun LineTrendChart(
+internal fun LineTrendChart(
     points: List<Pair<String, Double>>,
     fillArea: Boolean = false,
     overlayPoints: List<Pair<String, Double>> = emptyList(),
@@ -1409,7 +1441,7 @@ private fun weeklyZoneBuckets(
 }
 
 @Composable
-private fun ScatterTrendChart(
+internal fun ScatterTrendChart(
     points: List<Pair<Double, Double>>,
     xLabel: String,
     yLabel: String
@@ -1496,7 +1528,7 @@ private fun ScatterTrendChart(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StackedBarChart(
+internal fun StackedBarChart(
     weeks: List<Pair<String, List<Double>>>,
     seriesLabels: List<String>,
     colors: List<Color>
@@ -1549,7 +1581,7 @@ private fun StackedBarChart(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MuscleRadarChart(weeklyVol: List<MuscleVolumeRow>) {
+internal fun MuscleRadarChart(weeklyVol: List<MuscleVolumeRow>) {
     val axes = remember(weeklyVol) {
         weeklyVol.sortedByDescending { it.landmark.mav }.take(7)
     }
@@ -1622,7 +1654,7 @@ private fun MuscleRadarChart(weeklyVol: List<MuscleVolumeRow>) {
 }
 
 @Composable
-private fun ConsistencyHeatmapChart(sets: List<CompletedSetSummary>) {
+internal fun ConsistencyHeatmapChart(sets: List<CompletedSetSummary>) {
     val primary = MaterialTheme.colorScheme.primary
     val emptyCol = MaterialTheme.colorScheme.surfaceVariant
     val setsByDate = remember(sets) { sets.groupingBy { it.date }.eachCount() }
@@ -1672,7 +1704,7 @@ private fun ConsistencyHeatmapChart(sets: List<CompletedSetSummary>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DonutBreakdownChart(slices: List<Pair<String, Double>>) {
+internal fun DonutBreakdownChart(slices: List<Pair<String, Double>>) {
     val total = slices.sumOf { it.second }.takeIf { it > 0.0 } ?: return
     val palette = listOf(
         MaterialTheme.colorScheme.primary,
@@ -1721,7 +1753,7 @@ private fun DonutBreakdownChart(slices: List<Pair<String, Double>>) {
 }
 
 @Composable
-private fun BarTrendChart(
+internal fun BarTrendChart(
     points: List<Pair<String, Double>>,
     maxValueHint: Double? = null
 ) {
