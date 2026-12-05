@@ -591,15 +591,57 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         ): List<ScheduledSessionPreview> {
             val allowedTokens = availableDays.map { it.lowercase() }.toSet()
-            if (allowedTokens.size in 1..6) {
-                var cursor = startDate
-                return program.weeks.flatMap { week ->
-                    week.sessions.map { sess ->
-                        while (cursor.dayOfWeek.name.take(3).lowercase() !in allowedTokens) {
-                            cursor = cursor.plusDays(1)
+                .ifEmpty { setOf("mon", "tue", "wed", "thu", "fri", "sat", "sun") }
+
+            var overflowCursor = startDate
+            return program.weeks.flatMapIndexed { weekIdx, week ->
+                val n = week.sessions.size
+                if (n == 0) return@flatMapIndexed emptyList()
+
+                if (allowedTokens.size >= 7) {
+                    val weekStart = startDate.plusWeeks(weekIdx.toLong())
+                    val offsets = dayOffsetsForSessionsPerWeek(n)
+                    return@flatMapIndexed week.sessions.mapIndexed { idx, sess ->
+                        val offset = offsets.getOrElse(idx) { idx }
+                        ScheduledSessionPreview(
+                            weekNumber = week.week,
+                            date = weekStart.plusDays(offset.toLong()),
+                            session = sess,
+                            title = "W${week.week} · ${sess.dayLabel}"
+                        )
+                    }
+                }
+
+                val weekStart = startDate.plusWeeks(weekIdx.toLong())
+                val candidates = (0L..6L)
+                    .map { weekStart.plusDays(it) }
+                    .filter { it.dayOfWeek.name.take(3).lowercase() in allowedTokens }
+
+                if (candidates.size >= n && !overflowCursor.isAfter(weekStart)) {
+                    val pickedDates = if (n == 1) {
+                        listOf(candidates.first())
+                    } else {
+                        (0 until n).map { i ->
+                            candidates[(i * (candidates.size - 1)) / (n - 1)]
                         }
-                        val assigned = cursor
-                        cursor = cursor.plusDays(1)
+                    }
+                    overflowCursor = pickedDates.last().plusDays(1)
+                    week.sessions.mapIndexed { idx, sess ->
+                        ScheduledSessionPreview(
+                            weekNumber = week.week,
+                            date = pickedDates[idx],
+                            session = sess,
+                            title = "W${week.week} · ${sess.dayLabel}"
+                        )
+                    }
+                } else {
+                    if (overflowCursor.isBefore(weekStart)) overflowCursor = weekStart
+                    week.sessions.map { sess ->
+                        while (overflowCursor.dayOfWeek.name.take(3).lowercase() !in allowedTokens) {
+                            overflowCursor = overflowCursor.plusDays(1)
+                        }
+                        val assigned = overflowCursor
+                        overflowCursor = overflowCursor.plusDays(1)
                         ScheduledSessionPreview(
                             weekNumber = week.week,
                             date = assigned,
@@ -607,19 +649,6 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                             title = "W${week.week} · ${sess.dayLabel}"
                         )
                     }
-                }
-            }
-            return program.weeks.flatMapIndexed { weekIdx, week ->
-                val weekStart = startDate.plusWeeks(weekIdx.toLong())
-                val offsets = dayOffsetsForSessionsPerWeek(week.sessions.size)
-                week.sessions.mapIndexed { idx, sess ->
-                    val offset = offsets.getOrElse(idx) { idx }
-                    ScheduledSessionPreview(
-                        weekNumber = week.week,
-                        date = weekStart.plusDays(offset.toLong()),
-                        session = sess,
-                        title = "W${week.week} · ${sess.dayLabel}"
-                    )
                 }
             }
         }
