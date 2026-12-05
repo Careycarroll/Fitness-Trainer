@@ -187,14 +187,20 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         _wodSession.value = sess.copy(blocks = updatedBlocks)
     }
 
-    fun removeWodItem(blockIdx: Int, itemIdx: Int) {
+    fun swapWodItem(blockIdx: Int, itemIdx: Int, exercise: EngineExerciseDef) {
         val sess = _wodSession.value ?: return
-        val updatedBlocks = sess.blocks.mapIndexedNotNull { bIdx, blk ->
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
             if (bIdx != blockIdx) blk
-            else {
-                val nextItems = blk.items.filterIndexed { iIdx, _ -> iIdx != itemIdx }
-                if (nextItems.isEmpty()) null else blk.copy(items = nextItems)
-            }
+            else blk.copy(
+                items = blk.items.mapIndexed { iIdx, item ->
+                    if (iIdx != itemIdx) item
+                    else item.copy(
+                        exerciseId = exercise.id,
+                        exerciseName = exercise.name,
+                        trackingType = exercise.trackingType
+                    )
+                }
+            )
         }
         _wodSession.value = sess.copy(blocks = updatedBlocks)
     }

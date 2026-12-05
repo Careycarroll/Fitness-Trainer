@@ -105,7 +105,7 @@ fun PlannerScreen(
         var editWodMode by remember { mutableStateOf(false) }
         var editingWodBlockIdx by remember { mutableStateOf<Int?>(null) }
         var editingWodItem by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-        var addingExToWodBlockIdx by remember { mutableStateOf<Int?>(null) }
+        var wodExercisePickerTarget by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
@@ -251,7 +251,7 @@ fun PlannerScreen(
                                     if (editWodMode) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             TextButton(onClick = { editingWodBlockIdx = bIdx }) { Text("Format") }
-                                            TextButton(onClick = { addingExToWodBlockIdx = bIdx }) { Text("+ Exercise") }
+                                            TextButton(onClick = { wodExercisePickerTarget = bIdx to null }) { Text("+ Exercise") }
                                         }
                                     }
                                 }
@@ -486,11 +486,11 @@ fun PlannerScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    vm.removeWodItem(bIdx, iIdx)
                                     editingWodItem = null
+                                    wodExercisePickerTarget = bIdx to iIdx
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Remove") }
+                            ) { Text("Swap Exercise") }
                             Button(
                                 onClick = {
                                     val s = setsText.toIntOrNull()?.coerceAtLeast(1) ?: spec.setCount
@@ -514,7 +514,7 @@ fun PlannerScreen(
             }
         }
 
-        addingExToWodBlockIdx?.let { bIdx ->
+        wodExercisePickerTarget?.let { (bIdx, iIdx) ->
             var exQuery by remember { mutableStateOf("") }
             val filteredEx = remember(loadedDefs.exercises, exQuery) {
                 val q = exQuery.trim().lowercase()
@@ -524,14 +524,18 @@ fun PlannerScreen(
                 base.take(50)
             }
             ModalBottomSheet(
-                onDismissRequest = { addingExToWodBlockIdx = null },
+                onDismissRequest = { wodExercisePickerTarget = null },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Add Movement to WOD", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (iIdx != null) "Swap Movement" else "Add Movement to WOD",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     OutlinedTextField(
                         value = exQuery,
                         onValueChange = { exQuery = it },
@@ -548,8 +552,12 @@ fun PlannerScreen(
                                 label = ex.name,
                                 selected = false,
                                 onClick = {
-                                    vm.addWodExercise(bIdx, ex)
-                                    addingExToWodBlockIdx = null
+                                    if (iIdx != null) {
+                                        vm.swapWodItem(bIdx, iIdx, ex)
+                                    } else {
+                                        vm.addWodExercise(bIdx, ex)
+                                    }
+                                    wodExercisePickerTarget = null
                                 }
                             )
                         }
