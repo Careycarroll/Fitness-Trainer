@@ -79,6 +79,24 @@ object WorkoutLogic {
         return PlateLoadResult(true, picked, fmt)
     }
 
+    fun formatInlinePlates(targetWeight: Double, unit: String): String? {
+        val bar = if (unit == "kg") 20.0 else 45.0
+        if (targetWeight < bar) return null
+        val plates = if (unit == "kg") {
+            listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+        } else {
+            listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+        }
+        val res = computePlateLoad(targetWeight, bar, plates)
+        if (!res.achievable) return null
+        if (res.perSide.isEmpty()) return "Bar only (${formatNum(bar)} $unit)"
+        val sideText = res.perSide.joinToString(" + ") { p ->
+            if (p.count == 1) formatNum(p.plate)
+            else List(p.count) { formatNum(p.plate) }.joinToString(" + ")
+        }
+        return "$sideText per side on a ${formatNum(bar)} $unit bar"
+    }
+
     fun balanceGroupSetCounts(countsByExercise: Map<String, Int>): Map<String, Int> {
         if (countsByExercise.size < 2) return emptyMap()
         val maxCount = countsByExercise.values.maxOrNull() ?: return emptyMap()

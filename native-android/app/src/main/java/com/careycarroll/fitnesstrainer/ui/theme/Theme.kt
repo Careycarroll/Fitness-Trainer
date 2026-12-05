@@ -17,6 +17,7 @@ object AppColors {
     val DarkMuted = Color(0xFF9AA7B4)
     val Accent = Color(0xFF4C9AFF)
     val AccentInk = Color(0xFF08121F)
+    val Success = Color(0xFF4ADE80)
     val Warn = Color(0xFFF0B429)
     val Error = Color(0xFFFF6B6B)
 

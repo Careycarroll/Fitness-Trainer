@@ -1,5 +1,6 @@
 package com.careycarroll.fitnesstrainer.ui.logger
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,20 +19,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,10 +48,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
-import com.careycarroll.fitnesstrainer.timer.RestTimerService
-import com.careycarroll.fitnesstrainer.timer.RestTimerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,10 +69,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
 import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
+import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.timer.RestTimerService
+import com.careycarroll.fitnesstrainer.timer.RestTimerState
 import com.careycarroll.fitnesstrainer.ui.catalog.ExerciseAnimationCard
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
+import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -94,6 +105,7 @@ fun ExerciseTrackScreen(
     val unit by vm.unit.collectAsStateWithLifecycle()
     val priorSets by vm.priorSets.collectAsStateWithLifecycle()
     val instructions by vm.instructions.collectAsStateWithLifecycle()
+    val layoutMode by vm.layoutMode.collectAsStateWithLifecycle()
 
     val key = activeKey ?: return
     val blk = blocks.find { it.id == key.blockId }
@@ -107,7 +119,14 @@ fun ExerciseTrackScreen(
     var showExerciseSwitcher by remember { mutableStateOf(false) }
     var showPlateCalc by remember { mutableStateOf(false) }
     var showSwapPicker by remember { mutableStateOf(false) }
-    val editingSet = exSets.find { it.id == editingSetId }
+    var showFanfare by remember { mutableStateOf(false) }
+    LaunchedEffect(showFanfare) {
+        if (showFanfare) {
+            delay(1400L)
+            showFanfare = false
+        }
+    }
+    val editingSet = sets.find { it.id == editingSetId }
 
     val focusedSet = exSets.find { it.id == focusedSetId }
         ?: exSets.firstOrNull { it.isComplete == 0 }
@@ -161,41 +180,12 @@ fun ExerciseTrackScreen(
                         }
                     )
             )
-            if (timerDrawerOpen || restState.active) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (restState.active) WorkoutLogic.formatClock(restState.remainingSec) else "Rest 60s",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (restState.active) {
-                            TextButton(
-                                onClick = { RestTimerService.adjust(context, 15) },
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) { Text("+15s") }
-                            TextButton(
-                                onClick = { RestTimerService.skip(context) },
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) { Text("Skip") }
-                        } else {
-                            TextButton(
-                                onClick = { RestTimerService.start(context, 60, "Rest") },
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) { Text("▶") }
-                        }
-                    }
-                }
+            IconButton(onClick = { vm.cycleLayoutMode() }) {
+                PhoneViewToggleIcon(mode = layoutMode)
             }
-            IconButton(onClick = onToggleTimerDrawer) { Text("⏱️") }
-            IconButton(onClick = onOpenMoreModal) { Text("⋮", fontWeight = FontWeight.Bold) }
+            IconButton(onClick = onOpenMoreModal) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Exercise options")
+            }
         }
 
         PrimaryTabRow(selectedTabIndex = tabIndex) {
@@ -297,179 +287,82 @@ fun ExerciseTrackScreen(
             }
         }
     } else {
-        val isTime = (exObj?.trackingType ?: if (exSets.firstOrNull()?.durationSec != null) "time" else "weight_reps") == "time"
-        val sharedRest = exSets.firstOrNull { it.setType != "warmup" }?.restSec ?: exSets.firstOrNull()?.restSec ?: 90
-        var restText by remember(key, sharedRest) { mutableStateOf(sharedRest.toString()) }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (blk != null && (blk.blockType != "straight" || partnerIds.isNotEmpty())) {
-                item(key = "group_bar") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = blk.title ?: WorkoutLogic.blockLabel(blk.blockType),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            partnerIds.forEach { pId ->
-                                OutlinedButton(
-                                    onClick = { vm.selectExercise(blk.id, pId) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text("⇄ ${exerciseMap[pId]?.name ?: pId}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "meta_bar") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val lastSummary = if (lastDaySets.isEmpty()) {
-                            "No prior history"
-                        } else {
-                            "Last: " + lastDaySets.take(4).joinToString(", ") {
-                                it.durationSec?.let { d -> "${d}s" }
-                                    ?: "${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it.weightKg, unit)).ifEmpty { "0" }}×${it.reps ?: 0}"
-                            }
-                        }
-                        Text(
-                            text = lastSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Rest", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            CompactBoxInput(
-                                value = restText,
-                                placeholder = "90",
-                                onCommit = { txt ->
-                                    restText = txt
-                                    val sec = txt.toIntOrNull()?.coerceAtLeast(0) ?: 90
-                                    vm.updateExerciseRest(key.blockId, key.exerciseId, sec)
-                                },
-                                modifier = Modifier.width(46.dp)
-                            )
-                            Text("s", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-
-            if (!statusMsg.isNullOrBlank()) {
-                item(key = "status") {
-                    Text(
-                        text = statusMsg!!,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            item(key = "thead") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("#", modifier = Modifier.width(34.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (isTime) "SEC" else unit.uppercase(), modifier = Modifier.weight(1.1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!isTime) {
-                        Text("REPS", modifier = Modifier.weight(0.9f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("RIR", modifier = Modifier.weight(0.75f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("📝", modifier = Modifier.width(34.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
-                    Text("✓", modifier = Modifier.width(32.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
-            var workNum = 0
-            itemsIndexed(exSets, key = { _, s -> s.id }) { _, st ->
-                val isDrop = st.setType == "drop" && st.parentSetId != null
-                val isMyo = st.setType == "myorep" && st.parentSetId != null
-                val isChild = isDrop || isMyo
-                val isWarm = st.setType == "warmup"
-                if (!isChild && !isWarm) workNum += 1
-                val badge = when {
-                    isMyo -> "M${st.dropIndex ?: ""}"
-                    isDrop -> "D${st.dropIndex ?: ""}"
-                    isWarm -> "W"
-                    else -> "S$workNum"
-                }
-                val prevSt = if (!isChild && !isWarm) lastDaySets.getOrNull(workNum - 1) else null
-                val phWeight = prevSt?.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) }
-                val phReps = prevSt?.reps
-                val phDur = prevSt?.durationSec
-                val isFocused = focusedSet?.id == st.id
-
-                CompactSetRow(
-                    st = st,
-                    badge = badge,
-                    isTime = isTime,
-                    unit = unit,
-                    isFocused = isFocused,
-                    phWeight = phWeight,
-                    phReps = phReps,
-                    phDur = phDur,
-                    onFocus = {
-                        vm.setFocusedSet(st.id)
-                        editingSetId = st.id
-                    },
-                    onWeightChange = { v -> vm.updateSetWeightDisplay(st.id, v) },
-                    onRepsChange = { v -> vm.updateSetReps(st.id, v) },
-                    onDurChange = { v -> vm.updateSetDuration(st.id, v) },
-                    onRirChange = { v -> vm.updateSetRir(st.id, v) },
-                    onOpenNote = { noteTargetSet = st },
-                    onToggleComplete = { checked ->
-                        vm.toggleSetComplete(st.id, checked, phWeight, phReps, phDur)
-                    }
+        Column(modifier = Modifier.weight(1f)) {
+            if (sessionExercises.size > 1) {
+                ExerciseJumpPills(
+                    sessionExercises = sessionExercises,
+                    activeKey = key,
+                    sets = sets,
+                    onSelect = { bId, eId -> vm.selectExercise(bId, eId) }
                 )
             }
-
-            item(key = "add_set") {
-                Button(
-                    onClick = { vm.addSet(key.blockId, key.exerciseId) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("+ Add Set")
-                }
+            if (!statusMsg.isNullOrBlank()) {
+                Text(
+                    text = statusMsg!!,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
             }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+            when (layoutMode) {
+                LoggerLayoutMode.FOCUS -> FocusTrackView(
+                    vm = vm,
+                    key = key,
+                    blk = blk,
+                    exObj = exObj,
+                    exSets = exSets,
+                    focusedSet = focusedSet,
+                    lastDaySets = lastDaySets,
+                    unit = unit,
+                    showFanfare = showFanfare,
+                    onCelebrate = { showFanfare = true },
+                    onOpenInfo = { vm.setSubTab(ExerciseSubTab.INFO) },
+                    onOpenMore = onOpenMoreModal,
+                    onOpenSetSettings = { sId -> editingSetId = sId },
+                    modifier = Modifier.weight(1f)
+                )
+                LoggerLayoutMode.LIST -> ListTrackView(
+                    vm = vm,
+                    blocks = blocks,
+                    sets = sets,
+                    exerciseMap = exerciseMap,
+                    activeKey = key,
+                    focusedSetId = focusedSet?.id,
+                    unit = unit,
+                    onSelectExercise = { bId, eId -> vm.selectExercise(bId, eId) },
+                    onOpenMore = { bId, eId ->
+                        vm.selectExercise(bId, eId)
+                        onOpenMoreModal()
+                    },
+                    onOpenSetSettings = { bId, eId, sId ->
+                        if (bId != key.blockId || eId != key.exerciseId) vm.selectExercise(bId, eId)
+                        editingSetId = sId
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                LoggerLayoutMode.CARD -> CardTrackView(
+                    vm = vm,
+                    key = key,
+                    blk = blk,
+                    sets = sets,
+                    exerciseMap = exerciseMap,
+                    sessionExercises = sessionExercises,
+                    focusedSetId = focusedSet?.id,
+                    unit = unit,
+                    onSelectExercise = { bId, eId -> vm.selectExercise(bId, eId) },
+                    onOpenMore = onOpenMoreModal,
+                    onOpenSetSettings = { sId -> editingSetId = sId },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        if (restState.active) {
+            StickyRestTimerBar(
+                restState = restState,
+                onAdjust = { delta -> RestTimerService.adjust(context, delta) },
+                onSkip = { RestTimerService.skip(context) }
+            )
         }
     }
     }
@@ -602,42 +495,51 @@ fun ExerciseTrackScreen(
                     }
                 }
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (!isTimeEdit && editingSet.setType == "working" && editingSet.parentSetId == null) {
                         OutlinedButton(
                             onClick = {
                                 vm.addDropSet(editingSet.id)
                                 editingSetId = null
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("+Drop") }
+                            }
+                        ) { Text("+ Drop Set") }
                     }
                     if (!isTimeEdit && (editingSet.setType == "working" || editingSet.setType == "myorep")) {
                         OutlinedButton(
                             onClick = {
                                 vm.addMyoRepSet(editingSet.parentSetId ?: editingSet.id)
                                 editingSetId = null
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("+Myo") }
+                            }
+                        ) { Text("+ Burst") }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            vm.markSetAsFailure(editingSet.id)
+                            editingSetId = null
+                        }
+                    ) { Text(if (editingSet.rir == 0.0) "✓ Failure" else "Taken to Failure") }
+                    OutlinedButton(
+                        onClick = {
+                            vm.markSetAsWarmup(editingSet.id)
+                            editingSetId = null
+                        }
+                    ) { Text(if (editingSet.setType == "warmup") "Make Working" else "Mark Warm-up") }
                     OutlinedButton(
                         onClick = {
                             noteTargetSet = editingSet
                             editingSetId = null
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     ) { Text("📝 Note") }
                     OutlinedButton(
                         onClick = {
                             vm.deleteSet(editingSet.id)
                             editingSetId = null
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }
+                    ) { Text("Delete Set", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -659,6 +561,23 @@ fun ExerciseTrackScreen(
                     ) {
                         Text(exObj?.name ?: key.exerciseId, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         TextButton(onClick = onDismissMoreModal) { Text("✕") }
+                    }
+
+                    Text("View Layout", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LoggerLayoutMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = layoutMode == mode,
+                                onClick = {
+                                    vm.setLayoutMode(mode)
+                                    onDismissMoreModal()
+                                },
+                                label = { Text(mode.label) }
+                            )
+                        }
                     }
 
                     if (ref1RmDisp > 0) {
@@ -805,123 +724,863 @@ private fun StepBtn(
 }
 
 @Composable
-private fun CompactSetRow(
-    st: LoggedSetEntity,
-    badge: String,
-    isTime: Boolean,
-    unit: String,
-    isFocused: Boolean,
-    phWeight: Double?,
-    phReps: Int?,
-    phDur: Int?,
-    onFocus: () -> Unit,
-    onWeightChange: (Double?) -> Unit,
-    onRepsChange: (Int?) -> Unit,
-    onDurChange: (Int?) -> Unit,
-    onRirChange: (Double?) -> Unit,
-    onOpenNote: () -> Unit,
-    onToggleComplete: (Boolean) -> Unit
+private fun PhoneViewToggleIcon(mode: LoggerLayoutMode) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 18.dp, height = 24.dp)
+                .border(1.75.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(4.dp))
+                .padding(2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            when (mode) {
+                LoggerLayoutMode.FOCUS -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                )
+                LoggerLayoutMode.LIST -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.dp))
+                        )
+                    }
+                }
+                LoggerLayoutMode.CARD -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.5.dp))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(1.5.dp))
+                    )
+                }
+            }
+        }
+        Text(
+            text = mode.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun StickyRestTimerBar(
+    restState: RestTimerState,
+    onAdjust: (Int) -> Unit,
+    onSkip: () -> Unit
 ) {
-    val wtInit = st.weightKg?.let { WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit)) } ?: ""
-    val repsInit = st.reps?.toString() ?: ""
-    val durInit = st.durationSec?.toString() ?: ""
-    val rirInit = st.rir?.let { WorkoutLogic.formatNum(it) } ?: ""
-
-    var wtText by remember(st.id, st.weightKg) { mutableStateOf(wtInit) }
-    var repsText by remember(st.id, st.reps) { mutableStateOf(repsInit) }
-    var durText by remember(st.id, st.durationSec) { mutableStateOf(durInit) }
-    var rirText by remember(st.id, st.rir) { mutableStateOf(rirInit) }
-
-    val borderColor = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val bgColor = if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant
-
     Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onFocus)
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = WorkoutLogic.formatClock(restState.remainingSec),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = restState.label.ifBlank { "Rest" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { onAdjust(-15) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) { Text("−15s") }
+                OutlinedButton(
+                    onClick = { onAdjust(15) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) { Text("+15s") }
+                Button(
+                    onClick = onSkip,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) { Text("Skip") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseJumpPills(
+    sessionExercises: List<Pair<String, String>>,
+    activeKey: ActiveExerciseKey,
+    sets: List<LoggedSetEntity>,
+    onSelect: (String, String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        sessionExercises.forEachIndexed { idx, (bId, eId) ->
+            val exPrimary = sets.filter { it.blockId == bId && it.exerciseId == eId && it.parentSetId == null }
+            val allDone = exPrimary.isNotEmpty() && exPrimary.all { it.isComplete == 1 }
+            val isActive = bId == activeKey.blockId && eId == activeKey.exerciseId
+            val bg = when {
+                isActive -> MaterialTheme.colorScheme.primary
+                allDone -> AppColors.Success.copy(alpha = 0.22f)
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val fg = when {
+                isActive -> MaterialTheme.colorScheme.onPrimary
+                allDone -> AppColors.Success
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            val borderCol = when {
+                isActive -> MaterialTheme.colorScheme.primary
+                allDone -> AppColors.Success
+                else -> MaterialTheme.colorScheme.outline
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .border(1.5.dp, borderCol, CircleShape)
+                    .clickable { onSelect(bId, eId) }
+            ) {
+                Text(
+                    text = "${idx + 1}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = fg
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusTrackView(
+    vm: WorkoutLoggerViewModel,
+    key: ActiveExerciseKey,
+    blk: WorkoutBlockEntity?,
+    exObj: ExerciseEntity?,
+    exSets: List<LoggedSetEntity>,
+    focusedSet: LoggedSetEntity?,
+    lastDaySets: List<com.careycarroll.fitnesstrainer.data.db.PriorSetRow>,
+    unit: String,
+    showFanfare: Boolean,
+    onCelebrate: () -> Unit,
+    onOpenInfo: () -> Unit,
+    onOpenMore: () -> Unit,
+    onOpenSetSettings: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val primarySets = remember(exSets) { exSets.filter { it.parentSetId == null } }
+    val activeSet = primarySets.find { it.id == focusedSet?.id }
+        ?: primarySets.find { it.id == focusedSet?.parentSetId }
+        ?: primarySets.firstOrNull { it.isComplete == 0 }
+        ?: primarySets.firstOrNull()
+
+    if (activeSet == null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Button(onClick = { vm.addSet(key.blockId, key.exerciseId) }) { Text("+ Add Set") }
+        }
+        return
+    }
+
+    val setIdx = primarySets.indexOfFirst { it.id == activeSet.id }.coerceAtLeast(0)
+    val childSets = exSets.filter { it.parentSetId == activeSet.id }
+    val isTime = (exObj?.trackingType ?: if (activeSet.durationSec != null) "time" else "weight_reps") == "time"
+    val step = if (unit == "kg") 2.5 else 5.0
+    val prevSt = lastDaySets.getOrNull(setIdx)
+    val phWeight = prevSt?.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) }
+    val phReps = prevSt?.reps
+    val phDur = prevSt?.durationSec
+    val curWeightDisp = activeSet.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
+    val plateSummary = if (!isTime) WorkoutLogic.formatInlinePlates(curWeightDisp, unit) else null
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "focus_card") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (blk != null && blk.blockType != "straight") {
+                                Text(
+                                    text = blk.title ?: WorkoutLogic.blockLabel(blk.blockType),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = exObj?.name ?: key.exerciseId,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onOpenInfo) {
+                                Icon(Icons.Default.Info, contentDescription = "Exercise info")
+                            }
+                            IconButton(onClick = onOpenMore) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Exercise settings")
+                            }
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "${setIdx + 1}/${primarySets.size}",
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (activeSet.setType == "warmup") {
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                                Text("Warm-up", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            }
+                        }
+                        if (activeSet.rir == 0.0) {
+                            Surface(color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
+                                Text("Failure", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            }
+                        }
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            val targetTxt = if (isTime) "${activeSet.durationSec ?: phDur ?: 60}s" else "${activeSet.reps ?: phReps ?: 8} Reps"
+                            Text(targetTxt, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        }
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+                            Text("Rest ${activeSet.restSec ?: 90}s", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        }
+                    }
+
+                    if (plateSummary != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "◎ $plateSummary",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    if (!isTime) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Load ($unit)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "weightKg", -step) }) {
+                                        Text("−", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = WorkoutLogic.formatNum(curWeightDisp).ifEmpty { "0" },
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "weightKg", step) }) {
+                                        Text("+", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Reps",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "reps", -1.0) }) {
+                                        Text("−", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = "${activeSet.reps ?: phReps ?: 0}",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "reps", 1.0) }) {
+                                        Text("+", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Duration (sec)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "durationSec", -5.0) }) {
+                                        Text("−", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(
+                                        text = "${activeSet.durationSec ?: phDur ?: 60}s",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    TextButton(onClick = { vm.stepSet(activeSet.id, "durationSec", 5.0) }) {
+                                        Text("+", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (childSets.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Drop / Burst Sets", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            childSets.forEach { child ->
+                                val badge = if (child.setType == "myorep") "M${child.dropIndex ?: ""}" else "D${child.dropIndex ?: ""}"
+                                InlineStepperSetRow(
+                                    st = child,
+                                    badge = badge,
+                                    isTime = isTime,
+                                    unit = unit,
+                                    step = step,
+                                    onStepWeight = { d -> vm.stepSet(child.id, "weightKg", d) },
+                                    onStepReps = { d -> vm.stepSet(child.id, "reps", d) },
+                                    onStepDur = { d -> vm.stepSet(child.id, "durationSec", d) },
+                                    onToggleComplete = { checked -> vm.toggleSetComplete(child.id, checked) },
+                                    onOpenSettings = { onOpenSetSettings(child.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showFanfare) {
+                        Surface(
+                            color = AppColors.Success.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, AppColors.Success),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "🎉 Set Complete! Great work!",
+                                color = AppColors.Success,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            val nextChecked = activeSet.isComplete != 1
+                            if (nextChecked) onCelebrate()
+                            vm.toggleSetComplete(activeSet.id, nextChecked, phWeight, phReps, phDur)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (activeSet.isComplete == 1) "Completed (Tap to Undo)" else "Complete",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { vm.navigateFocusSet(1) },
+                            modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                        ) {
+                            Text("▷ Skip")
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenSetSettings(activeSet.id) },
+                            modifier = Modifier.heightIn(min = 46.dp)
+                        ) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Set settings")
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "focus_nav") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { vm.navigateFocusSet(-1) },
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                ) {
+                    Text("< Prev")
+                }
+                OutlinedButton(
+                    onClick = { vm.navigateFocusSet(1) },
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                ) {
+                    Text("Next >")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListTrackView(
+    vm: WorkoutLoggerViewModel,
+    blocks: List<WorkoutBlockEntity>,
+    sets: List<LoggedSetEntity>,
+    exerciseMap: Map<String, ExerciseEntity>,
+    activeKey: ActiveExerciseKey,
+    focusedSetId: String?,
+    unit: String,
+    onSelectExercise: (String, String) -> Unit,
+    onOpenMore: (String, String) -> Unit,
+    onOpenSetSettings: (String, String, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        blocks.forEach { blk ->
+            val blkSets = sets.filter { it.blockId == blk.id }
+            val exIds = blkSets.map { it.exerciseId }.distinct()
+            if (exIds.isEmpty()) return@forEach
+            val isGrouped = WorkoutLogic.isGroupedBlockType(blk.blockType) && exIds.size > 1
+            item(key = "list_blk_${blk.id}") {
+                if (isGrouped) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = blk.title ?: WorkoutLogic.blockLabel(blk.blockType),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            exIds.forEach { eId ->
+                                ExerciseSetCard(
+                                    vm = vm,
+                                    blockId = blk.id,
+                                    exerciseId = eId,
+                                    exercise = exerciseMap[eId],
+                                    exSets = blkSets.filter { it.exerciseId == eId },
+                                    isCurrent = activeKey.blockId == blk.id && activeKey.exerciseId == eId,
+                                    focusedSetId = focusedSetId,
+                                    unit = unit,
+                                    onSetCurrent = { onSelectExercise(blk.id, eId) },
+                                    onOpenMore = { onOpenMore(blk.id, eId) },
+                                    onOpenSetSettings = { sId -> onOpenSetSettings(blk.id, eId, sId) }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val eId = exIds.first()
+                    ExerciseSetCard(
+                        vm = vm,
+                        blockId = blk.id,
+                        exerciseId = eId,
+                        exercise = exerciseMap[eId],
+                        exSets = blkSets.filter { it.exerciseId == eId },
+                        isCurrent = activeKey.blockId == blk.id && activeKey.exerciseId == eId,
+                        focusedSetId = focusedSetId,
+                        unit = unit,
+                        onSetCurrent = { onSelectExercise(blk.id, eId) },
+                        onOpenMore = { onOpenMore(blk.id, eId) },
+                        onOpenSetSettings = { sId -> onOpenSetSettings(blk.id, eId, sId) }
+                    )
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun CardTrackView(
+    vm: WorkoutLoggerViewModel,
+    key: ActiveExerciseKey,
+    blk: WorkoutBlockEntity?,
+    sets: List<LoggedSetEntity>,
+    exerciseMap: Map<String, ExerciseEntity>,
+    sessionExercises: List<Pair<String, String>>,
+    focusedSetId: String?,
+    unit: String,
+    onSelectExercise: (String, String) -> Unit,
+    onOpenMore: () -> Unit,
+    onOpenSetSettings: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val curIdx = sessionExercises.indexOfFirst { it.first == key.blockId && it.second == key.exerciseId }.coerceAtLeast(0)
+    val exSets = sets.filter { it.blockId == key.blockId && it.exerciseId == key.exerciseId }
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "card_active") {
+            ExerciseSetCard(
+                vm = vm,
+                blockId = key.blockId,
+                exerciseId = key.exerciseId,
+                exercise = exerciseMap[key.exerciseId],
+                exSets = exSets,
+                isCurrent = true,
+                focusedSetId = focusedSetId,
+                unit = unit,
+                groupLabel = blk?.takeIf { it.blockType != "straight" }?.let { it.title ?: WorkoutLogic.blockLabel(it.blockType) },
+                onSetCurrent = {},
+                onOpenMore = onOpenMore,
+                onOpenSetSettings = onOpenSetSettings
+            )
+        }
+        if (sessionExercises.size > 1) {
+            item(key = "card_nav") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val prev = sessionExercises[(curIdx - 1).coerceAtLeast(0)]
+                            onSelectExercise(prev.first, prev.second)
+                        },
+                        enabled = curIdx > 0,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("< Prev Exercise") }
+                    OutlinedButton(
+                        onClick = {
+                            val next = sessionExercises[(curIdx + 1).coerceAtMost(sessionExercises.lastIndex)]
+                            onSelectExercise(next.first, next.second)
+                        },
+                        enabled = curIdx < sessionExercises.lastIndex,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Next Exercise >") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseSetCard(
+    vm: WorkoutLoggerViewModel,
+    blockId: String,
+    exerciseId: String,
+    exercise: ExerciseEntity?,
+    exSets: List<LoggedSetEntity>,
+    isCurrent: Boolean,
+    focusedSetId: String?,
+    unit: String,
+    groupLabel: String? = null,
+    onSetCurrent: () -> Unit,
+    onOpenMore: () -> Unit,
+    onOpenSetSettings: (String) -> Unit
+) {
+    val isTime = (exercise?.trackingType ?: if (exSets.firstOrNull()?.durationSec != null) "time" else "weight_reps") == "time"
+    val step = if (unit == "kg") 2.5 else 5.0
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).clickable(onClick = onSetCurrent)) {
+                    if (groupLabel != null) {
+                        Text(groupLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = exercise?.name ?: exerciseId,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onOpenMore) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Exercise options")
+                }
+            }
+
+            var workNum = 0
+            var lastShownWeightDisp: Double? = null
+            exSets.forEach { st ->
+                val isDrop = st.setType == "drop" && st.parentSetId != null
+                val isMyo = st.setType == "myorep" && st.parentSetId != null
+                val isWarm = st.setType == "warmup"
+                if (!isDrop && !isMyo && !isWarm) workNum += 1
+                val badge = when {
+                    isMyo -> "M${st.dropIndex ?: ""}"
+                    isDrop -> "D${st.dropIndex ?: ""}"
+                    isWarm -> "W"
+                    else -> "$workNum"
+                }
+
+                InlineStepperSetRow(
+                    st = st,
+                    badge = badge,
+                    isTime = isTime,
+                    unit = unit,
+                    step = step,
+                    isFocused = focusedSetId == st.id,
+                    onStepWeight = { d -> vm.stepSet(st.id, "weightKg", d) },
+                    onStepReps = { d -> vm.stepSet(st.id, "reps", d) },
+                    onStepDur = { d -> vm.stepSet(st.id, "durationSec", d) },
+                    onToggleComplete = { checked -> vm.toggleSetComplete(st.id, checked) },
+                    onOpenSettings = { onOpenSetSettings(st.id) }
+                )
+
+                if (!isTime && st.weightKg != null) {
+                    val wtDisp = WorkoutLogic.kgToDisplay(st.weightKg, unit)
+                    val changed = lastShownWeightDisp == null || kotlin.math.abs(wtDisp - lastShownWeightDisp!!) > 0.05
+                    if (changed) {
+                        val plates = WorkoutLogic.formatInlinePlates(wtDisp, unit)
+                        if (plates != null) {
+                            val delta = lastShownWeightDisp?.let { wtDisp - it }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "◎ $plates",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (delta != null && kotlin.math.abs(delta) > 0.05) {
+                                    val sign = if (delta > 0) "+" else ""
+                                    Text(
+                                        text = "$sign${WorkoutLogic.formatNum(delta)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        lastShownWeightDisp = wtDisp
+                    }
+                }
+            }
+
+            TextButton(onClick = { vm.addSet(blockId, exerciseId) }) {
+                Text("+ Add Set")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineStepperSetRow(
+    st: LoggedSetEntity,
+    badge: String,
+    isTime: Boolean,
+    unit: String,
+    step: Double,
+    isFocused: Boolean = false,
+    onStepWeight: (Double) -> Unit,
+    onStepReps: (Double) -> Unit,
+    onStepDur: (Double) -> Unit,
+    onToggleComplete: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val wtDisp = st.weightKg?.let { WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(it, unit)) }?.ifEmpty { "0" } ?: "0"
+    val repsTxt = (st.reps ?: 0).toString()
+    val durTxt = "${st.durationSec ?: 60}s"
+    val done = st.isComplete == 1
+
+    Surface(
+        color = if (done) AppColors.Success.copy(alpha = 0.08f) else if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .width(34.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(if (done) AppColors.Success else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (done) AppColors.Success else MaterialTheme.colorScheme.outline, CircleShape)
+                    .clickable(onClick = onOpenSettings)
             ) {
-                Text(badge, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (done) Color.White else MaterialTheme.colorScheme.onSurface
+                )
             }
 
             if (!isTime) {
-                CompactBoxInput(
-                    value = wtText,
-                    placeholder = phWeight?.let { WorkoutLogic.formatNum(it) } ?: "0",
-                    onCommit = { t ->
-                        wtText = t
-                        onWeightChange(t.toDoubleOrNull())
-                    },
-                    modifier = Modifier.weight(1.1f)
-                )
-                CompactBoxInput(
-                    value = repsText,
-                    placeholder = phReps?.toString() ?: "0",
-                    onCommit = { t ->
-                        repsText = t
-                        onRepsChange(t.toIntOrNull())
-                    },
-                    modifier = Modifier.weight(0.9f)
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1.15f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("−", modifier = Modifier.clickable { onStepWeight(-step) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                        Text(wtDisp, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Text("+", modifier = Modifier.clickable { onStepWeight(step) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(0.95f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("−", modifier = Modifier.clickable { onStepReps(-1.0) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                        Text(repsTxt, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Text("+", modifier = Modifier.clickable { onStepReps(1.0) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                    }
+                }
             } else {
-                CompactBoxInput(
-                    value = durText,
-                    placeholder = phDur?.toString() ?: "60",
-                    onCommit = { t ->
-                        durText = t
-                        onDurChange(t.toIntOrNull())
-                    },
-                    modifier = Modifier.weight(1.1f)
-                )
-            }
-
-            CompactBoxInput(
-                value = rirText,
-                placeholder = "—",
-                onCommit = { t ->
-                    rirText = t
-                    onRirChange(t.toDoubleOrNull())
-                },
-                modifier = Modifier.weight(0.75f)
-            )
-
-            Surface(
-                color = if (!st.notes.isNullOrBlank()) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(6.dp),
-                border = BorderStroke(1.dp, if (!st.notes.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-                modifier = Modifier
-                    .width(34.dp)
-                    .height(32.dp)
-                    .clickable(onClick = onOpenNote)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("📝", fontSize = 13.sp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(2.1f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("−5s", modifier = Modifier.clickable { onStepDur(-5.0) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                        Text(durTxt, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Text("+5s", modifier = Modifier.clickable { onStepDur(5.0) }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
-            Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.Center) {
-                Checkbox(
-                    checked = st.isComplete == 1,
-                    onCheckedChange = onToggleComplete
-                )
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Set options", modifier = Modifier.size(16.dp))
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (done) AppColors.Success else Color.Transparent)
+                    .border(2.dp, if (done) AppColors.Success else MaterialTheme.colorScheme.outline, CircleShape)
+                    .clickable { onToggleComplete(!done) }
+            ) {
+                if (done) {
+                    Icon(Icons.Default.Check, contentDescription = "Completed", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }

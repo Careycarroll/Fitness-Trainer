@@ -62,6 +62,12 @@ data class ActiveExerciseKey(val blockId: String, val exerciseId: String)
 
 enum class ExerciseSubTab { TRACK, HISTORY, INFO }
 
+enum class LoggerLayoutMode(val label: String) {
+    FOCUS("Focus"),
+    LIST("List"),
+    CARD("Card")
+}
+
 data class WodTimerState(
     val blockId: String? = null,
     val running: Boolean = false,
@@ -89,6 +95,9 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _focusedSetId = MutableStateFlow<String?>(null)
     val focusedSetId: StateFlow<String?> = _focusedSetId.asStateFlow()
+
+    private val _layoutMode = MutableStateFlow(LoggerLayoutMode.FOCUS)
+    val layoutMode: StateFlow<LoggerLayoutMode> = _layoutMode.asStateFlow()
 
     private val _editOrder = MutableStateFlow(false)
     val editOrder: StateFlow<Boolean> = _editOrder.asStateFlow()
@@ -139,6 +148,14 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     init {
+        viewModelScope.launch {
+            val savedLayout = db.settingsDao().get("logger_layout_mode")
+            if (savedLayout != null) {
+                runCatching { LoggerLayoutMode.valueOf(savedLayout) }.getOrNull()?.let {
+                    _layoutMode.value = it
+                }
+            }
+        }
         viewModelScope.launch {
             while (true) {
                 val wt = _wodTimer.value
@@ -191,6 +208,88 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
 
     fun setFocusedSet(setId: String?) {
         _focusedSetId.value = setId
+    }
+
+    fun setLayoutMode(mode: LoggerLayoutMode) {
+        _layoutMode.value = mode
+        viewModelScope.launch {
+            db.settingsDao().set(
+                com.careycarroll.fitnesstrainer.data.db.UserSettingEntity("logger_layout_mode", mode.name)
+            )
+        }
+    }
+
+    fun cycleLayoutMode() {
+        val next = when (_layoutMode.value) {
+            LoggerLayoutMode.FOCUS -> LoggerLayoutMode.LIST
+            LoggerLayoutMode.LIST -> LoggerLayoutMode.CARD
+            LoggerLayoutMode.CARD -> LoggerLayoutMode.FOCUS
+        }
+        setLayoutMode(next)
+    }
+
+    fun markSetAsWarmup(setId: String) {
+        viewModelScope.launch {
+            val st = loggerDao.getSet(setId) ?: return@launch
+            val nextType = if (st.setType == "warmup") "working" else "warmup"
+            loggerDao.upsertSet(st.copy(setType = nextType))
+        }
+    }
+
+    fun markSetAsFailure(setId: String) {
+        viewModelScope.launch {
+            val st = loggerDao.getSet(setId) ?: return@launch
+            val nextRir = if (st.rir == 0.0) 2.0 else 0.0
+            loggerDao.upsertSet(st.copy(rir = nextRir))
+            _statusMsg.value = if (nextRir == 0.0) "Marked set as taken to failure (0 RIR)." else "Cleared failure marker."
+        }
+    }
+
+    private data class FocusStep(val blockId: String, val exerciseId: String, val setId: String)
+
+    private fun buildFocusOrder(): List<FocusStep> {
+        val allBlocks = blocks.value
+        val allSets = sets.value
+        return buildList {
+            for (blk in allBlocks) {
+                val primary = allSets.filter { it.blockId == blk.id && it.parentSetId == null }
+                val exIds = primary.map { it.exerciseId }.distinct()
+                if (exIds.isEmpty()) continue
+                if (WorkoutLogic.isGroupedBlockType(blk.blockType) && exIds.size > 1) {
+                    val byEx = exIds.associateWith { eId -> primary.filter { it.exerciseId == eId } }
+                    val maxSets = byEx.values.maxOfOrNull { it.size } ?: 0
+                    for (r in 0 until maxSets) {
+                        for (eId in exIds) {
+                            val st = byEx[eId]?.getOrNull(r) ?: continue
+                            add(FocusStep(blk.id, eId, st.id))
+                        }
+                    }
+                } else {
+                    for (eId in exIds) {
+                        primary.filter { it.exerciseId == eId }.forEach { st ->
+                            add(FocusStep(blk.id, eId, st.id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun navigateFocusSet(delta: Int) {
+        val order = buildFocusOrder()
+        if (order.isEmpty()) return
+        val curKey = _activeExercise.value
+        val curSetId = _focusedSetId.value
+        val curIdx = order.indexOfFirst { it.setId == curSetId }.takeIf { it >= 0 }
+            ?: order.indexOfFirst { it.blockId == curKey?.blockId && it.exerciseId == curKey?.exerciseId }.takeIf { it >= 0 }
+            ?: 0
+        val nextIdx = (curIdx + delta).coerceIn(0, order.lastIndex)
+        val target = order[nextIdx]
+        if (curKey?.blockId != target.blockId || curKey.exerciseId != target.exerciseId) {
+            _activeExercise.value = ActiveExerciseKey(target.blockId, target.exerciseId)
+            loadExerciseContext(target.exerciseId)
+        }
+        _focusedSetId.value = target.setId
     }
 
     fun toggleEditOrder() {
@@ -768,29 +867,28 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                     _statusMsg.value = "🏆 New PR on $exName! (Est. 1RM ~${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(cur1Rm, u))} $u)"
                 }
                 val blk = blocks.value.find { it.id == updated.blockId }
-                if (blk != null && blk.blockType !in WorkoutLogic.COND_BLOCK_TYPES) {
+                if (blk == null || blk.blockType !in WorkoutLogic.COND_BLOCK_TYPES || (updated.restSec ?: 0) > 0) {
                     val exName = exerciseMap.value[updated.exerciseId]?.name ?: "Rest"
                     RestTimerService.start(getApplication(), updated.restSec ?: 90, "Rest ($exName)")
                 }
             }
             loggerDao.upsertSet(updated)
             if (checked) {
-                val blk = blocks.value.find { it.id == updated.blockId }
-                if (blk != null && WorkoutLogic.isGroupedBlockType(blk.blockType)) {
-                    val blkSets = sets.value.filter { it.blockId == blk.id }
-                    val groupExIds = blkSets.map { it.exerciseId }.distinct()
-                    if (groupExIds.size > 1) {
-                        val curIdx = groupExIds.indexOf(updated.exerciseId)
-                        val nextExId = (1..groupExIds.size).firstNotNullOfOrNull { offset ->
-                            val candidate = groupExIds[(curIdx + offset) % groupExIds.size]
-                            val hasOpen = blkSets.any {
-                                it.exerciseId == candidate && it.id != updated.id && it.isComplete == 0
-                            }
-                            if (hasOpen) candidate else null
+                val order = buildFocusOrder()
+                val curIdx = order.indexOfFirst { it.setId == updated.id }
+                if (curIdx >= 0) {
+                    val completedIds = sets.value.filter { it.isComplete == 1 }.map { it.id }.toSet() + updated.id
+                    val nextStep = (1..order.size).firstNotNullOfOrNull { offset ->
+                        val cand = order[(curIdx + offset) % order.size]
+                        if (cand.setId !in completedIds) cand else null
+                    }
+                    if (nextStep != null) {
+                        val curKey = _activeExercise.value
+                        if (curKey?.blockId != nextStep.blockId || curKey.exerciseId != nextStep.exerciseId) {
+                            _activeExercise.value = ActiveExerciseKey(nextStep.blockId, nextStep.exerciseId)
+                            loadExerciseContext(nextStep.exerciseId)
                         }
-                        if (nextExId != null && nextExId != updated.exerciseId) {
-                            selectExercise(blk.id, nextExId)
-                        }
+                        _focusedSetId.value = nextStep.setId
                     }
                 }
             }
