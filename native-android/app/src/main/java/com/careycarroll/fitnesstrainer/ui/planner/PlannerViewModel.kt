@@ -16,6 +16,7 @@ import com.careycarroll.fitnesstrainer.engine.GeneratedProgram
 import com.careycarroll.fitnesstrainer.engine.GeneratedSession
 import com.careycarroll.fitnesstrainer.engine.GeneratedSetSpec
 import com.careycarroll.fitnesstrainer.engine.GeneratedWeek
+import com.careycarroll.fitnesstrainer.engine.StaticProgramDef
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.StyleDef
@@ -163,6 +164,18 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectWeek(index: Int) {
         _selectedWeekIdx.value = index
+    }
+
+    fun loadAssetStaticProgram(prog: StaticProgramDef) {
+        if (prog.weeks.isEmpty()) return
+        _program.value = GeneratedProgram(
+            styleId = prog.id,
+            styleName = prog.name,
+            splitId = prog.id,
+            splitName = prog.summary.ifBlank { "${prog.weeks.size} weeks" },
+            weeks = prog.weeks
+        )
+        _selectedWeekIdx.value = 0
     }
 
     fun loadStaticProgram(programId: String) {

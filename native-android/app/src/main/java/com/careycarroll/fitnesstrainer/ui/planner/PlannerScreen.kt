@@ -551,20 +551,50 @@ fun PlannerScreen(
                 HorizontalDivider()
 
                 when (activePlannerSheet) {
-                    "classic" -> listOf(
-                        "5x5_linear" to "5×5 Linear Strength (3d/wk · 4w)",
-                        "upper_lower" to "Upper / Lower Classic (4d/wk · 4w)",
-                        "ppl_6d" to "Push / Pull / Legs (6d/wk · 4w)",
-                        "531_bbb" to "5/3/1 + BBB (4d/wk · 4w)"
-                    ).forEach { (id, label) ->
-                        PlannerSheetOption(
-                            label = label,
-                            selected = program?.styleId == "static_${id.substringBefore('_')}" || program?.styleName?.contains(label.substringBefore(" (")) == true,
-                            onClick = {
-                                vm.loadStaticProgram(id)
-                                activePlannerSheet = null
+                    "classic" -> LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            Text("Classic Splits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                        items(
+                            listOf(
+                                "5x5_linear" to "5×5 Linear Strength (3d/wk · 4w)",
+                                "upper_lower" to "Upper / Lower Classic (4d/wk · 4w)",
+                                "ppl_6d" to "Push / Pull / Legs (6d/wk · 4w)",
+                                "531_bbb" to "5/3/1 + BBB (4d/wk · 4w)"
+                            )
+                        ) { (id, label) ->
+                            PlannerSheetOption(
+                                label = label,
+                                selected = program?.styleId == "static_${id.substringBefore('_')}" || program?.styleName?.contains(label.substringBefore(" (")) == true,
+                                onClick = {
+                                    vm.loadStaticProgram(id)
+                                    activePlannerSheet = null
+                                }
+                            )
+                        }
+                        if (loadedDefs.staticPrograms.isNotEmpty()) {
+                            item {
+                                Text(
+                                    "Jim Stoppani Programs (${loadedDefs.staticPrograms.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
                             }
-                        )
+                            items(loadedDefs.staticPrograms, key = { it.id }) { prog ->
+                                PlannerSheetOption(
+                                    label = "${prog.name} — ${prog.summary}",
+                                    selected = program?.styleId == prog.id,
+                                    onClick = {
+                                        vm.loadAssetStaticProgram(prog)
+                                        activePlannerSheet = null
+                                    }
+                                )
+                            }
+                        }
                     }
                     "style" -> LazyColumn(
                         modifier = Modifier.weight(1f, fill = false),

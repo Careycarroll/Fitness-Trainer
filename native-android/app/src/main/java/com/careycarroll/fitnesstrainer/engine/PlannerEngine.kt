@@ -166,6 +166,18 @@ data class MobilityFlowDef(
 @Serializable
 data class MobilityFlowsFile(val flows: List<MobilityFlowDef> = emptyList())
 
+@Serializable
+data class StaticProgramDef(
+    val id: String,
+    val name: String,
+    val category: String = "Classic",
+    val summary: String = "",
+    val weeks: List<GeneratedWeek> = emptyList()
+)
+
+@Serializable
+data class StaticProgramsFile(val programs: List<StaticProgramDef> = emptyList())
+
 data class EngineDefs(
     val exercises: List<EngineExerciseDef>,
     val styles: List<StyleDef>,
@@ -173,7 +185,8 @@ data class EngineDefs(
     val equipmentProfiles: List<EquipmentProfileDef>,
     val benchmarks: List<BenchmarkDef>,
     val landmarks: Map<String, VolumeLandmarkDef> = emptyMap(),
-    val mobilityFlows: List<MobilityFlowDef> = emptyList()
+    val mobilityFlows: List<MobilityFlowDef> = emptyList(),
+    val staticPrograms: List<StaticProgramDef> = emptyList()
 ) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -181,6 +194,9 @@ data class EngineDefs(
         fun loadFromAssets(context: Context): EngineDefs {
             fun readAsset(path: String): String =
                 context.assets.open(path).bufferedReader().use { it.readText() }
+            val staticProgs = runCatching {
+                json.decodeFromString<StaticProgramsFile>(readAsset("data/static_programs.json")).programs
+            }.getOrDefault(emptyList())
             return EngineDefs(
                 exercises = json.decodeFromString<ExercisesSeedFile>(readAsset("data/exercises.seed.json")).exercises,
                 styles = json.decodeFromString<StylesFile>(readAsset("data/styles.json")).styles,
@@ -188,7 +204,8 @@ data class EngineDefs(
                 equipmentProfiles = json.decodeFromString<EquipmentFile>(readAsset("data/equipment.json")).profiles,
                 benchmarks = json.decodeFromString<BenchmarksFile>(readAsset("data/benchmarks.json")).benchmarks,
                 landmarks = json.decodeFromString<LandmarksFile>(readAsset("data/landmarks.json")).landmarks,
-                mobilityFlows = json.decodeFromString<MobilityFlowsFile>(readAsset("data/mobility-flows.json")).flows
+                mobilityFlows = json.decodeFromString<MobilityFlowsFile>(readAsset("data/mobility-flows.json")).flows,
+                staticPrograms = staticProgs
             )
         }
     }
