@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -560,23 +561,45 @@ fun ExerciseTrackScreen(
 
                 HorizontalDivider()
 
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!isTimeEdit) {
-                        StepBtn("−${WorkoutLogic.formatNum(step)} $unit") { vm.stepSet(editingSet.id, "weightKg", -step) }
-                        StepBtn("+${WorkoutLogic.formatNum(step)} $unit") { vm.stepSet(editingSet.id, "weightKg", step) }
-                        StepBtn("−1 rep") { vm.stepSet(editingSet.id, "reps", -1.0) }
-                        StepBtn("+1 rep") { vm.stepSet(editingSet.id, "reps", 1.0) }
-                    } else {
-                        StepBtn("−5s") { vm.stepSet(editingSet.id, "durationSec", -5.0) }
-                        StepBtn("+5s") { vm.stepSet(editingSet.id, "durationSec", 5.0) }
+                if (!isTimeEdit) {
+                    Text("Weight ($unit)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StepBtn("−${WorkoutLogic.formatNum(step)} $unit", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "weightKg", -step)
+                        }
+                        StepBtn("+${WorkoutLogic.formatNum(step)} $unit", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "weightKg", step)
+                        }
                     }
-                    val curRir = editingSet.rir ?: 2.0
-                    StepBtn("−0.5 RIR") { vm.updateSetRir(editingSet.id, max(0.0, curRir - 0.5)) }
-                    StepBtn("+0.5 RIR") { vm.updateSetRir(editingSet.id, curRir + 0.5) }
+                    Text("Reps", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StepBtn("−1 rep", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "reps", -1.0)
+                        }
+                        StepBtn("+1 rep", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "reps", 1.0)
+                        }
+                    }
+                } else {
+                    Text("Duration", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StepBtn("−5s", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "durationSec", -5.0)
+                        }
+                        StepBtn("+5s", modifier = Modifier.weight(1f)) {
+                            vm.stepSet(editingSet.id, "durationSec", 5.0)
+                        }
+                    }
+                }
+                val curRir = editingSet.rir ?: 2.0
+                Text("RIR", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StepBtn("−0.5 RIR", modifier = Modifier.weight(1f)) {
+                        vm.updateSetRir(editingSet.id, max(0.0, curRir - 0.5))
+                    }
+                    StepBtn("+0.5 RIR", modifier = Modifier.weight(1f)) {
+                        vm.updateSetRir(editingSet.id, curRir + 0.5)
+                    }
                 }
 
                 Row(
@@ -753,21 +776,31 @@ fun ExerciseTrackScreen(
 }
 
 @Composable
-private fun StepBtn(label: String, onClick: () -> Unit) {
+private fun StepBtn(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
