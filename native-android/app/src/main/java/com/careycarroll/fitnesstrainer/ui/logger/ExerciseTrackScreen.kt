@@ -485,7 +485,8 @@ fun ExerciseTrackScreen(
                     }
                 }
                 val curRir = editingSet.rir ?: 2.0
-                Text("RIR", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                val rirLabel = if (curRir == 0.0) "RIR: 0 (Failure)" else "RIR: ${WorkoutLogic.formatNum(curRir)}"
+                Text(rirLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StepBtn("−0.5 RIR", modifier = Modifier.weight(1f)) {
                         vm.updateSetRir(editingSet.id, max(0.0, curRir - 0.5))
