@@ -144,11 +144,7 @@ fun CatalogScreen(
             val muscleOk = selectedMuscle.isEmpty() || selectedMuscle in prim || selectedMuscle in sec
             val eqOk = selectedEquipment.isEmpty() || selectedEquipment in eq
             val gymOk = !onlyMyGym || eq.all { it == "bodyweight" || it in ownedEquipment }
-            val qOk = q.isEmpty() ||
-                ex.name.lowercase().contains(q) ||
-                (ex.pattern ?: "").lowercase().contains(q) ||
-                prim.any { it.lowercase().contains(q) } ||
-                eq.any { it.lowercase().contains(q) }
+            val qOk = com.careycarroll.fitnesstrainer.ui.logger.matchesExerciseQuery(ex, q)
             patternOk && trackingOk && muscleOk && eqOk && gymOk && qOk
         }
     }

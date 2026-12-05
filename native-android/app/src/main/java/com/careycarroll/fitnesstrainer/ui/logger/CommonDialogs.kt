@@ -54,6 +54,72 @@ import kotlin.math.max
 
 data class TargetGroupOption(val blockId: String?, val label: String)
 
+private val EXERCISE_SEARCH_ALIASES: Map<String, List<String>> = mapOf(
+    "ghd" to listOf("glute-ham", "glute ham"),
+    "ghr" to listOf("glute-ham", "glute ham"),
+    "rdl" to listOf("romanian deadlift"),
+    "sldl" to listOf("stiff-leg deadlift", "stiff leg deadlift"),
+    "ohp" to listOf("overhead press", "military press", "shoulder press"),
+    "cgbp" to listOf("close-grip bench", "close grip bench"),
+    "bss" to listOf("bulgarian split squat"),
+    "db" to listOf("dumbbell"),
+    "bb" to listOf("barbell"),
+    "kb" to listOf("kettlebell"),
+    "ez" to listOf("ez-bar", "ez bar"),
+    "t2b" to listOf("toes-to-bar", "toes to bar"),
+    "hspu" to listOf("handstand push-up", "handstand pushup"),
+    "tgu" to listOf("turkish get-up", "turkish get up"),
+    "bw" to listOf("bodyweight"),
+    "ab wheel" to listOf("ab-wheel", "ab wheel", "rollout"),
+    "skullcrusher" to listOf("skull crusher", "lying triceps extension"),
+    "skull crusher" to listOf("skull crusher", "lying triceps extension"),
+    "pec deck" to listOf("pec deck", "machine fly", "chest fly")
+)
+
+private fun matchesSingleTerm(ex: ExerciseEntity, term: String): Boolean {
+    if (term.isEmpty()) return true
+    val name = ex.name.lowercase()
+    val eq = ex.equipment.lowercase()
+    val prim = ex.primaryMuscles.lowercase()
+    val sec = ex.secondaryMuscles.lowercase()
+    val pat = (ex.pattern ?: "").lowercase()
+    if (name.contains(term) || prim.contains(term) || sec.contains(term) || eq.contains(term) || pat.contains(term)) {
+        return true
+    }
+    val aliases = EXERCISE_SEARCH_ALIASES[term] ?: return false
+    return aliases.any { alias -> name.contains(alias) || eq.contains(alias) || ex.id.lowercase().contains(alias) }
+}
+
+private val QUERY_TOKEN_REGEX = Regex(""""([^"]+)"|(\S+)""")
+
+internal fun matchesExerciseQuery(ex: ExerciseEntity, rawQuery: String): Boolean {
+    val q = rawQuery.trim()
+    if (q.isEmpty()) return true
+
+    if (q.startsWith("/") && q.endsWith("/") && q.length > 2) {
+        val pattern = q.substring(1, q.length - 1)
+        val regex = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull() ?: return false
+        val haystack = "${ex.name} ${ex.primaryMuscles} ${ex.secondaryMuscles} ${ex.equipment} ${ex.pattern ?: ""}"
+        return regex.containsMatchIn(haystack)
+    }
+
+    val orClauses = q.split(Regex("""\s*\|\s*|\s+OR\s+"""))
+    return orClauses.any { clause ->
+        val tokens = QUERY_TOKEN_REGEX.findAll(clause)
+            .map { m -> (m.groupValues[1].ifEmpty { m.groupValues[2] }).trim() }
+            .filter { it.isNotEmpty() && it != "AND" }
+            .toList()
+        if (tokens.isEmpty()) return@any false
+        tokens.all { tok ->
+            if ((tok.startsWith("-") || tok.startsWith("!")) && tok.length > 1) {
+                !matchesSingleTerm(ex, tok.substring(1).lowercase())
+            } else {
+                matchesSingleTerm(ex, tok.lowercase())
+            }
+        }
+    }
+}
+
 private val BIG_LIFT_IDS = listOf(
     "back-squat", "front-squat",
     "bench-press", "barbell-bench-press", "incline-bench-press", "incline-barbell-bench-press",
@@ -109,10 +175,7 @@ fun ExercisePickerDialog(
                 else -> ex.primaryMuscles.lowercase().contains(activeMuscle) ||
                     ex.secondaryMuscles.lowercase().contains(activeMuscle)
             }
-            val qMatch = q.isEmpty() ||
-                ex.name.lowercase().contains(q) ||
-                ex.primaryMuscles.lowercase().contains(q) ||
-                ex.equipment.lowercase().contains(q)
+            val qMatch = matchesExerciseQuery(ex, q)
             muscleMatch && qMatch
         }.let { list ->
             if (dataPointCounts != null) {
@@ -176,7 +239,7 @@ fun ExercisePickerDialog(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search name, muscle, equipment…") },
+                placeholder = { Text("Search, -exclude, OR, /regex/…") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
