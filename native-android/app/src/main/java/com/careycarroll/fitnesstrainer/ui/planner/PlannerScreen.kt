@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -26,6 +27,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +58,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +85,7 @@ fun PlannerScreen(
     var activeWodSheet by remember { mutableStateOf<String?>(null) }
     var showPlannerControls by remember { mutableStateOf(true) }
     var showWodControls by remember { mutableStateOf(true) }
+    var scheduledBanner by remember { mutableStateOf<String?>(null) }
 
     val loadedDefs = defs
     if (loadedDefs == null) {
@@ -406,6 +418,63 @@ fun PlannerScreen(
         }
 
         if (weeks.isNotEmpty()) {
+            item(key = "schedule_program_bar") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = program?.styleName ?: "Program",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${weeks.size} wks · ${weeks.sumOf { it.sessions.size }} workouts",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(onClick = { activePlannerSheet = "schedule_program" }) {
+                                Text("📅 Schedule")
+                            }
+                        }
+                        if (scheduledBanner != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = scheduledBanner!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { scheduledBanner = null }) {
+                                        Text("Dismiss")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "week_tabs") {
                 PrimaryScrollableTabRow(
                     selectedTabIndex = selectedWeekIdx.coerceIn(0, weeks.lastIndex),
@@ -543,6 +612,7 @@ fun PlannerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val sheetTitle = when (activePlannerSheet) {
+                    "schedule_program" -> "Schedule Program"
                     "style" -> "Training Style"
                     "gym" -> "Equipment Profile"
                     "split" -> "Weekly Split"
@@ -560,6 +630,144 @@ fun PlannerScreen(
                 HorizontalDivider()
 
                 when (activePlannerSheet) {
+                    "schedule_program" -> {
+                        val today = remember { LocalDate.now() }
+                        val tomorrow = remember { today.plusDays(1) }
+                        val nextMonday = remember { today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) }
+                        var startDate by remember { mutableStateOf(today) }
+                        var replaceFuturePlanned by remember { mutableStateOf(true) }
+                        var showDatePicker by remember { mutableStateOf(false) }
+
+                        val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
+                        val fullDateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy") }
+                        val preview = remember(program, startDate) {
+                            program?.let { PlannerViewModel.computeProgramSchedule(it, startDate) }.orEmpty()
+                        }
+                        val week1Preview = remember(preview) {
+                            val firstWeekNum = preview.firstOrNull()?.weekNumber
+                            preview.filter { it.weekNumber == firstWeekNum }
+                        }
+
+                        Text("Start Date", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = startDate == today,
+                                onClick = { startDate = today },
+                                label = { Text("Today") }
+                            )
+                            FilterChip(
+                                selected = startDate == tomorrow,
+                                onClick = { startDate = tomorrow },
+                                label = { Text("Tomorrow") }
+                            )
+                            FilterChip(
+                                selected = startDate == nextMonday,
+                                onClick = { startDate = nextMonday },
+                                label = { Text("Next Mon") }
+                            )
+                            FilterChip(
+                                selected = startDate != today && startDate != tomorrow && startDate != nextMonday,
+                                onClick = { showDatePicker = true },
+                                label = { Text("Pick Date…") }
+                            )
+                        }
+                        Text(
+                            text = "Starts ${startDate.format(fullDateFmt)} · ${preview.size} workouts" +
+                                (preview.lastOrNull()?.let { " (ends ${it.date.format(dateFmt)})" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Text("Week 1 Preview", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 200.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            week1Preview.forEach { entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = entry.date.format(dateFmt),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = entry.session.dayLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { replaceFuturePlanned = !replaceFuturePlanned }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = replaceFuturePlanned,
+                                onCheckedChange = { replaceFuturePlanned = it }
+                            )
+                            Text(
+                                text = "Replace existing planned workouts from start date",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                val chosenStart = startDate
+                                vm.scheduleProgram(chosenStart, replaceFuturePlanned) { count ->
+                                    scheduledBanner = "✓ Scheduled $count workouts starting ${chosenStart.format(dateFmt)}"
+                                    activePlannerSheet = null
+                                }
+                            },
+                            enabled = preview.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Confirm & Schedule (${preview.size} workouts)")
+                        }
+
+                        if (showDatePicker) {
+                            val pickerState = rememberDatePickerState(
+                                initialSelectedDateMillis = startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                            )
+                            DatePickerDialog(
+                                onDismissRequest = { showDatePicker = false },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            pickerState.selectedDateMillis?.let { millis ->
+                                                startDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                                            }
+                                            showDatePicker = false
+                                        }
+                                    ) { Text("OK") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                                }
+                            ) {
+                                DatePicker(state = pickerState)
+                            }
+                        }
+                    }
                     "style" -> LazyColumn(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)

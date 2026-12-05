@@ -34,6 +34,13 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.round
 
+data class ScheduledSessionPreview(
+    val weekNumber: Int,
+    val date: LocalDate,
+    val session: GeneratedSession,
+    val title: String
+)
+
 data class WodRequest(
     val track: String = "hiit",
     val sessionMinutes: Int = 30,
@@ -354,63 +361,150 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                     status = "planned"
                 )
             )
-            val json = Json { ignoreUnknownKeys = true }
-            val trainingDefaults = db.settingsDao().get("training_defaults")?.let { raw ->
-                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
-            }
-            val plateIncrement = (trainingDefaults?.plateIncrement ?: 5.0).let { if (it > 0.0) it else 5.0 }
-            val maxesByExId = db.settingsDao().get("exercise_maxes")?.let { raw ->
-                runCatching { json.decodeFromString<List<KnownMaxEntry>>(raw) }.getOrNull()
-            }?.associate { it.exerciseId to it.e1rmLb } ?: emptyMap()
-
+            val (plateIncrement, maxesByExId) = loadPrescriptionConfig()
             val newBlocks = mutableListOf<WorkoutBlockEntity>()
             val newSets = mutableListOf<LoggedSetEntity>()
-            var setOrder = 0
-            genSession.blocks.forEachIndexed { bIdx, blk ->
-                val blkId = "blk_${UUID.randomUUID()}"
-                newBlocks.add(
-                    WorkoutBlockEntity(
-                        id = blkId,
-                        sessionId = sessId,
-                        orderIndex = bIdx,
-                        blockType = blk.blockType,
-                        title = blk.title,
-                        timeCapSec = blk.timeCapSec,
-                        roundsTarget = blk.roundsTarget
-                    )
-                )
-                val maxSets = blk.items.maxOfOrNull { it.setCount } ?: 1
-                for (r in 0 until maxSets) {
-                    for (item in blk.items) {
-                        if (r < item.setCount) {
-                            val prescribedWeightKg = item.intensityPct?.let { pct ->
-                                maxesByExId[item.exerciseId]?.takeIf { it > 0.0 }?.let { e1rmLb ->
-                                    val targetLb = round((e1rmLb * (pct / 100.0)) / plateIncrement) * plateIncrement
-                                    WorkoutLogic.displayToKg(targetLb, "lb")
-                                }
-                            }
-                            newSets.add(
-                                LoggedSetEntity(
-                                    id = "set_${UUID.randomUUID()}",
-                                    sessionId = sessId,
-                                    blockId = blkId,
-                                    exerciseId = item.exerciseId,
-                                    orderIndex = setOrder++,
-                                    setType = "working",
-                                    weightKg = prescribedWeightKg,
-                                    reps = item.reps,
-                                    durationSec = item.durationSec,
-                                    rir = item.rir.toDouble(),
-                                    restSec = item.restSec
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+            appendSessionBlocksAndSets(sessId, genSession, plateIncrement, maxesByExId, newBlocks, newSets)
             if (newBlocks.isNotEmpty()) loggerDao.upsertBlocks(newBlocks)
             if (newSets.isNotEmpty()) loggerDao.upsertSets(newSets)
             onOpened(sessId)
+        }
+    }
+
+    fun scheduleProgram(
+        startDate: LocalDate,
+        replaceFuturePlanned: Boolean,
+        onScheduled: (Int) -> Unit
+    ) {
+        val currentProgram = _program.value ?: return
+        val entries = computeProgramSchedule(currentProgram, startDate)
+        if (entries.isEmpty()) return
+
+        viewModelScope.launch {
+            val (plateIncrement, maxesByExId) = loadPrescriptionConfig()
+            val newSessions = mutableListOf<WorkoutSessionEntity>()
+            val newBlocks = mutableListOf<WorkoutBlockEntity>()
+            val newSets = mutableListOf<LoggedSetEntity>()
+
+            entries.forEach { entry ->
+                val sessId = "sess_${UUID.randomUUID()}"
+                newSessions.add(
+                    WorkoutSessionEntity(
+                        id = sessId,
+                        date = entry.date.toString(),
+                        title = entry.title,
+                        source = "planner",
+                        status = "planned"
+                    )
+                )
+                appendSessionBlocksAndSets(sessId, entry.session, plateIncrement, maxesByExId, newBlocks, newSets)
+            }
+
+            withContext(Dispatchers.IO) {
+                if (replaceFuturePlanned) {
+                    loggerDao.deletePlannedSessionsFrom(startDate.toString())
+                }
+                loggerDao.upsertSessions(newSessions)
+                if (newBlocks.isNotEmpty()) loggerDao.upsertBlocks(newBlocks)
+                if (newSets.isNotEmpty()) loggerDao.upsertSets(newSets)
+            }
+            onScheduled(newSessions.size)
+        }
+    }
+
+    private suspend fun loadPrescriptionConfig(): Pair<Double, Map<String, Double>> {
+        val json = Json { ignoreUnknownKeys = true }
+        val trainingDefaults = db.settingsDao().get("training_defaults")?.let { raw ->
+            runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
+        }
+        val plateIncrement = (trainingDefaults?.plateIncrement ?: 5.0).let { if (it > 0.0) it else 5.0 }
+        val maxesByExId = db.settingsDao().get("exercise_maxes")?.let { raw ->
+            runCatching { json.decodeFromString<List<KnownMaxEntry>>(raw) }.getOrNull()
+        }?.associate { it.exerciseId to it.e1rmLb } ?: emptyMap()
+        return plateIncrement to maxesByExId
+    }
+
+    private fun appendSessionBlocksAndSets(
+        sessId: String,
+        genSession: GeneratedSession,
+        plateIncrement: Double,
+        maxesByExId: Map<String, Double>,
+        outBlocks: MutableList<WorkoutBlockEntity>,
+        outSets: MutableList<LoggedSetEntity>
+    ) {
+        var setOrder = 0
+        genSession.blocks.forEachIndexed { bIdx, blk ->
+            val blkId = "blk_${UUID.randomUUID()}"
+            outBlocks.add(
+                WorkoutBlockEntity(
+                    id = blkId,
+                    sessionId = sessId,
+                    orderIndex = bIdx,
+                    blockType = blk.blockType,
+                    title = blk.title,
+                    timeCapSec = blk.timeCapSec,
+                    roundsTarget = blk.roundsTarget
+                )
+            )
+            val maxSets = blk.items.maxOfOrNull { it.setCount } ?: 1
+            for (r in 0 until maxSets) {
+                for (item in blk.items) {
+                    if (r < item.setCount) {
+                        val prescribedWeightKg = item.intensityPct?.let { pct ->
+                            maxesByExId[item.exerciseId]?.takeIf { it > 0.0 }?.let { e1rmLb ->
+                                val targetLb = round((e1rmLb * (pct / 100.0)) / plateIncrement) * plateIncrement
+                                WorkoutLogic.displayToKg(targetLb, "lb")
+                            }
+                        }
+                        outSets.add(
+                            LoggedSetEntity(
+                                id = "set_${UUID.randomUUID()}",
+                                sessionId = sessId,
+                                blockId = blkId,
+                                exerciseId = item.exerciseId,
+                                orderIndex = setOrder++,
+                                setType = "working",
+                                weightKg = prescribedWeightKg,
+                                reps = item.reps,
+                                durationSec = item.durationSec,
+                                rir = item.rir.toDouble(),
+                                restSec = item.restSec
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun dayOffsetsForSessionsPerWeek(count: Int): List<Int> = when (count) {
+            1 -> listOf(0)
+            2 -> listOf(0, 3)
+            3 -> listOf(0, 2, 4)
+            4 -> listOf(0, 1, 3, 4)
+            5 -> listOf(0, 1, 2, 4, 5)
+            6 -> listOf(0, 1, 2, 3, 4, 5)
+            else -> (0 until count).toList()
+        }
+
+        fun computeProgramSchedule(
+            program: GeneratedProgram,
+            startDate: LocalDate
+        ): List<ScheduledSessionPreview> {
+            return program.weeks.flatMapIndexed { weekIdx, week ->
+                val weekStart = startDate.plusWeeks(weekIdx.toLong())
+                val offsets = dayOffsetsForSessionsPerWeek(week.sessions.size)
+                week.sessions.mapIndexed { idx, sess ->
+                    val offset = offsets.getOrElse(idx) { idx }
+                    ScheduledSessionPreview(
+                        weekNumber = week.week,
+                        date = weekStart.plusDays(offset.toLong()),
+                        session = sess,
+                        title = "W${week.week} · ${sess.dayLabel}"
+                    )
+                }
+            }
         }
     }
 

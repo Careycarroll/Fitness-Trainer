@@ -43,6 +43,12 @@ interface WorkoutLoggerDao {
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
     @Upsert
+    suspend fun upsertSessions(sessions: List<WorkoutSessionEntity>)
+
+    @Query("DELETE FROM workout_sessions WHERE status = 'planned' AND date >= :fromDate")
+    suspend fun deletePlannedSessionsFrom(fromDate: String)
+
+    @Upsert
     suspend fun upsertBlock(block: WorkoutBlockEntity)
 
     @Upsert
