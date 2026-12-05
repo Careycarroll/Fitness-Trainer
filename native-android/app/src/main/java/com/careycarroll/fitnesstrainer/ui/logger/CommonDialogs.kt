@@ -54,6 +54,30 @@ import kotlin.math.max
 
 data class TargetGroupOption(val blockId: String?, val label: String)
 
+private val BIG_LIFT_IDS = listOf(
+    "back-squat", "front-squat",
+    "bench-press", "barbell-bench-press", "incline-bench-press", "incline-barbell-bench-press",
+    "deadlift", "conventional-deadlift", "romanian-deadlift", "sumo-deadlift", "trap-bar-deadlift",
+    "overhead-press", "barbell-overhead-press",
+    "barbell-row", "pendlay-row", "bent-over-barbell-row",
+    "pull-up", "chin-up", "dip", "chest-dip",
+    "hip-thrust", "barbell-hip-thrust",
+    "leg-press", "lat-pulldown", "seated-cable-row"
+)
+
+private val COMPOUND_PATTERNS = setOf(
+    "squat", "hinge", "horizontal_push", "vertical_push", "horizontal_pull", "vertical_pull"
+)
+
+private fun exercisePriorityScore(ex: ExerciseEntity): Int {
+    val bigIdx = BIG_LIFT_IDS.indexOf(ex.id)
+    if (bigIdx >= 0) return 1000 - bigIdx
+    val eq = ex.equipment.lowercase()
+    if (ex.warmupRequired == 1 || (eq.contains("barbell") && ex.unilateral == 0)) return 200
+    if (ex.unilateral == 0 && ex.pattern in COMPOUND_PATTERNS) return 100
+    return 0
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExercisePickerDialog(
@@ -69,19 +93,22 @@ fun ExercisePickerDialog(
     var selectedTargetBlockId by remember { mutableStateOf<String?>(null) }
     var targetMenuOpen by remember { mutableStateOf(false) }
 
-    val chips = listOf("all", "chest", "lats", "quads", "hamstrings", "glutes", "shoulders", "biceps", "triceps", "abs")
+    val chips = listOf("all", "big", "chest", "lats", "quads", "hamstrings", "glutes", "shoulders", "biceps", "triceps", "abs")
     val uniqueExercises = remember(exercises) {
         exercises
             .sortedBy { it.isCustom }
             .distinctBy { it.name.trim().lowercase() }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareByDescending<ExerciseEntity> { exercisePriorityScore(it) }.thenBy { it.name.lowercase() })
     }
     val filtered = remember(uniqueExercises, query, activeMuscle, dataPointCounts) {
         val q = query.trim().lowercase()
         uniqueExercises.filter { ex ->
-            val muscleMatch = activeMuscle == "all" ||
-                ex.primaryMuscles.lowercase().contains(activeMuscle) ||
-                ex.secondaryMuscles.lowercase().contains(activeMuscle)
+            val muscleMatch = when (activeMuscle) {
+                "all" -> true
+                "big" -> exercisePriorityScore(ex) >= 200
+                else -> ex.primaryMuscles.lowercase().contains(activeMuscle) ||
+                    ex.secondaryMuscles.lowercase().contains(activeMuscle)
+            }
             val qMatch = q.isEmpty() ||
                 ex.name.lowercase().contains(q) ||
                 ex.primaryMuscles.lowercase().contains(q) ||
@@ -89,7 +116,17 @@ fun ExercisePickerDialog(
             muscleMatch && qMatch
         }.let { list ->
             if (dataPointCounts != null) {
-                list.sortedByDescending { dataPointCounts[it.id] ?: 0 }
+                list.sortedWith(
+                    compareByDescending<ExerciseEntity> { dataPointCounts[it.id] ?: 0 }
+                        .thenByDescending { exercisePriorityScore(it) }
+                        .thenBy { it.name.lowercase() }
+                )
+            } else if (q.isNotEmpty()) {
+                list.sortedWith(
+                    compareByDescending<ExerciseEntity> { if (it.name.lowercase().startsWith(q)) 1 else 0 }
+                        .thenByDescending { exercisePriorityScore(it) }
+                        .thenBy { it.name.lowercase() }
+                )
             } else {
                 list
             }
@@ -152,7 +189,15 @@ fun ExercisePickerDialog(
                     FilterChip(
                         selected = activeMuscle == c,
                         onClick = { activeMuscle = c },
-                        label = { Text(if (c == "all") "All" else c) }
+                        label = {
+                            Text(
+                                when (c) {
+                                    "all" -> "All"
+                                    "big" -> "★ Big Lifts"
+                                    else -> c
+                                }
+                            )
+                        }
                     )
                 }
             }
@@ -175,7 +220,8 @@ fun ExercisePickerDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(vertical = 2.dp)
                         ) {
-                            Text(ex.name, fontWeight = FontWeight.SemiBold)
+                            val isBig = exercisePriorityScore(ex) >= 500
+                            Text(if (isBig) "★ ${ex.name}" else ex.name, fontWeight = FontWeight.SemiBold)
                             val countPrefix = if (dataPointCounts != null) {
                                 if (ptCount == 1) "1 pt · " else "$ptCount pts · "
                             } else ""
