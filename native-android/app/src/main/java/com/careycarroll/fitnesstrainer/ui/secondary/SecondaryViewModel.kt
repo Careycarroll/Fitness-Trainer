@@ -798,6 +798,19 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
                     singleBlock("Plank", "plank", 4, null, durSec = 45, restSec = 60),
                     singleBlock("Face Pull", "face-pull", 3, 15, restSec = 60)
                 )
+            ),
+            Triple("prescribed_barbell_complex", "Barbell Giant-Set Complex", "Prescribed · Complex") to TemplatePayload(
+                blocks = listOf(
+                    TemplateBlockSpec(
+                        blockType = "circuit",
+                        title = "135 lb Barbell Giant Set",
+                        exercises = sets("overhead-press", 5, 6, restSec = 0) +
+                            sets("conventional-deadlift", 5, 6, restSec = 0) +
+                            sets("barbell-row", 5, 6, restSec = 0) +
+                            sets("back-squat", 5, 6, restSec = 0) +
+                            sets("push-up", 5, 10, restSec = 120)
+                    )
+                )
             )
         )
 

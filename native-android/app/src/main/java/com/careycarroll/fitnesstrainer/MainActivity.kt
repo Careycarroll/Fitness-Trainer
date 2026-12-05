@@ -8,7 +8,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +38,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -57,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -80,6 +89,7 @@ import com.careycarroll.fitnesstrainer.ui.nav.AppDestination
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerScreen
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerViewModel
+import com.careycarroll.fitnesstrainer.ui.planner.ProgramsLibraryScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.MealsScreen
 import com.careycarroll.fitnesstrainer.ui.secondary.SecondaryViewModel
 import com.careycarroll.fitnesstrainer.ui.secondary.SettingsScreen
@@ -153,6 +163,7 @@ private fun FitnessTrainerAppContent(
 ) {
     val scope = rememberCoroutineScope()
     var currentDest by remember { mutableStateOf(AppDestination.LOG_HOME) }
+    var planMenuExpanded by remember { mutableStateOf(false) }
     var showMoreNavSheet by remember { mutableStateOf(false) }
     var showRenameWorkoutSheet by remember { mutableStateOf(false) }
     val settingsSection by secondaryVm.settingsSection.collectAsStateWithLifecycle()
@@ -309,37 +320,51 @@ private fun FitnessTrainerAppContent(
         bottomBar = {
             if (activeSessionId == null) {
                 val isMoreDest = currentDest == AppDestination.SETTINGS ||
-                    currentDest == AppDestination.CATALOG ||
                     currentDest == AppDestination.TEMPLATES ||
                     currentDest == AppDestination.MEALS
+                val isPlanDest = currentDest == AppDestination.PLANNER ||
+                    currentDest == AppDestination.PROGRAMS ||
+                    currentDest == AppDestination.WOD
                 NavigationBar {
                     NavigationBarItem(
                         selected = currentDest == AppDestination.TRENDS,
-                        onClick = { currentDest = AppDestination.TRENDS },
+                        onClick = {
+                            planMenuExpanded = false
+                            currentDest = AppDestination.TRENDS
+                        },
                         icon = { Icon(Icons.Default.Star, contentDescription = "Trends") },
                         label = { Text("Trends") }
                     )
                     NavigationBarItem(
-                        selected = currentDest == AppDestination.PLANNER,
-                        onClick = { currentDest = AppDestination.PLANNER },
+                        selected = isPlanDest || planMenuExpanded,
+                        onClick = { planMenuExpanded = !planMenuExpanded },
                         icon = { Icon(Icons.Default.Build, contentDescription = "Plan") },
                         label = { Text("Plan") }
                     )
                     NavigationBarItem(
                         selected = currentDest == AppDestination.LOG_HOME,
-                        onClick = { currentDest = AppDestination.LOG_HOME },
+                        onClick = {
+                            planMenuExpanded = false
+                            currentDest = AppDestination.LOG_HOME
+                        },
                         icon = { Icon(Icons.Default.DateRange, contentDescription = "Log") },
                         label = { Text("Log") }
                     )
                     NavigationBarItem(
-                        selected = currentDest == AppDestination.WOD,
-                        onClick = { currentDest = AppDestination.WOD },
-                        icon = { Icon(Icons.Default.PlayArrow, contentDescription = "WODs") },
-                        label = { Text("WODs") }
+                        selected = currentDest == AppDestination.CATALOG,
+                        onClick = {
+                            planMenuExpanded = false
+                            currentDest = AppDestination.CATALOG
+                        },
+                        icon = { Icon(Icons.Default.Search, contentDescription = "Catalog") },
+                        label = { Text("Catalog") }
                     )
                     NavigationBarItem(
                         selected = isMoreDest,
-                        onClick = { showMoreNavSheet = true },
+                        onClick = {
+                            planMenuExpanded = false
+                            showMoreNavSheet = true
+                        },
                         icon = { Icon(Icons.Default.Menu, contentDescription = "More") },
                         label = { Text("More") }
                     )
@@ -377,6 +402,11 @@ private fun FitnessTrainerAppContent(
                     onNavigatePlanner = { wod ->
                         currentDest = if (wod) AppDestination.WOD else AppDestination.PLANNER
                     },
+                    modifier = Modifier.padding(innerPadding)
+                )
+                currentDest == AppDestination.PROGRAMS -> ProgramsLibraryScreen(
+                    vm = plannerVm,
+                    onOpenedProgram = { currentDest = AppDestination.PLANNER },
                     modifier = Modifier.padding(innerPadding)
                 )
                 currentDest == AppDestination.PLANNER -> PlannerScreen(
@@ -425,6 +455,54 @@ private fun FitnessTrainerAppContent(
                     onImportBackup = { importLauncher.launch(arrayOf("application/json")) },
                     modifier = Modifier.padding(innerPadding)
                 )
+            }
+            if (planMenuExpanded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { planMenuExpanded = false }
+                )
+            }
+            AnimatedVisibility(
+                visible = planMenuExpanded,
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(innerPadding)
+                    .padding(start = 52.dp, bottom = 10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        AppDestination.PROGRAMS to "📚 Programs",
+                        AppDestination.PLANNER to "🛠️ Planner",
+                        AppDestination.WOD to "⚡ WOD"
+                    ).forEach { (dest, label) ->
+                        val active = currentDest == dest
+                        Surface(
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(24.dp),
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.clickable {
+                                currentDest = dest
+                                planMenuExpanded = false
+                            }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
