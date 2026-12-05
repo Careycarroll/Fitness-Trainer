@@ -476,7 +476,7 @@ private fun FitnessTrainerAppContent(
                     .padding(innerPadding)
                     .padding(start = 52.dp, bottom = 10.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(
                         AppDestination.PROGRAMS to "📚 Programs",
                         AppDestination.PLANNER to "🛠️ Planner",
@@ -486,7 +486,7 @@ private fun FitnessTrainerAppContent(
                         Surface(
                             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                             contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(28.dp),
                             shadowElevation = 6.dp,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.clickable {
@@ -496,9 +496,9 @@ private fun FitnessTrainerAppContent(
                         ) {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
                             )
                         }
                     }

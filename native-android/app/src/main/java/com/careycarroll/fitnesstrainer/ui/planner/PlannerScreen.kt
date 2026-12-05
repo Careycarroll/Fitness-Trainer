@@ -876,7 +876,22 @@ fun PlannerScreen(
                         val today = remember { LocalDate.now() }
                         val tomorrow = remember { today.plusDays(1) }
                         val nextMonday = remember { today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) }
-                        var startDate by remember { mutableStateOf(today) }
+                        val allowedTokens = remember(request.availableDays) {
+                            request.availableDays.map { it.lowercase() }.toSet()
+                        }
+                        val defaultStart = remember(today, allowedTokens) {
+                            if (allowedTokens.isEmpty() || allowedTokens.size >= 7) today
+                            else {
+                                var d = today
+                                var steps = 0
+                                while (d.dayOfWeek.name.take(3).lowercase() !in allowedTokens && steps < 7) {
+                                    d = d.plusDays(1)
+                                    steps++
+                                }
+                                d
+                            }
+                        }
+                        var startDate by remember(defaultStart) { mutableStateOf(defaultStart) }
                         var replaceFuturePlanned by remember { mutableStateOf(true) }
                         var showDatePicker by remember { mutableStateOf(false) }
 

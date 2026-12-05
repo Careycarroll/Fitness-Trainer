@@ -105,6 +105,9 @@ interface SettingsDao {
     @Query("SELECT value_json FROM user_settings WHERE key = :key LIMIT 1")
     suspend fun get(key: String): String?
 
+    @Query("SELECT value_json FROM user_settings WHERE key = :key LIMIT 1")
+    fun observe(key: String): Flow<String?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun set(setting: UserSettingEntity)
 }

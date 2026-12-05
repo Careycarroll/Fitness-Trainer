@@ -108,6 +108,17 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             _program.value = PlannerEngine.generate(_request.value, loaded)
             refreshWod(_wodRequest.value, loaded)
 
+            viewModelScope.launch {
+                db.settingsDao().observe("planner_defaults").collect { raw ->
+                    val pd = raw?.let { runCatching { json.decodeFromString<PlannerDefaultsState>(it) }.getOrNull() }
+                        ?: return@collect
+                    val days = pd.availableDays.takeIf { it.isNotEmpty() } ?: _request.value.availableDays
+                    if (days != _request.value.availableDays) {
+                        _request.value = _request.value.copy(availableDays = days)
+                    }
+                }
+            }
+
             var firstDbEmission = true
             db.profileDao().observeAll().collect { dbProfiles ->
                 if (dbProfiles.isEmpty()) return@collect
