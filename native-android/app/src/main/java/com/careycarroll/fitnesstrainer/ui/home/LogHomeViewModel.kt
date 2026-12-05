@@ -112,4 +112,12 @@ class LogHomeViewModel(application: Application) : AndroidViewModel(application)
             workoutDao.deleteSession(sessionId)
         }
     }
+
+    fun rescheduleSession(sessionId: String, newDate: LocalDate) {
+        viewModelScope.launch {
+            workoutDao.rescheduleSession(sessionId, newDate.toString())
+            _selectedDate.value = newDate
+            _currentMonth.value = YearMonth.from(newDate)
+        }
+    }
 }

@@ -89,6 +89,7 @@ fun LogHomeScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var showTemplatePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var rescheduleTarget by remember { mutableStateOf<WorkoutSessionEntity?>(null) }
 
     val sessionsByDate = remember(monthSessions) {
         monthSessions.groupBy { it.date }
@@ -236,6 +237,7 @@ fun LogHomeScreen(
                     SessionCard(
                         session = sess,
                         onOpen = { onOpenSession(sess.id) },
+                        onReschedule = { rescheduleTarget = sess },
                         onDelete = { vm.deleteSession(sess.id) }
                     )
                 }
@@ -260,6 +262,7 @@ fun LogHomeScreen(
                     SessionCard(
                         session = sess,
                         onOpen = { onOpenSession(sess.id) },
+                        onReschedule = { rescheduleTarget = sess },
                         onDelete = { vm.deleteSession(sess.id) }
                     )
                 }
@@ -304,6 +307,36 @@ fun LogHomeScreen(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+
+    if (rescheduleTarget != null) {
+        val target = rescheduleTarget!!
+        val initialDate = remember(target.id, target.date) {
+            runCatching { LocalDate.parse(target.date) }.getOrElse { LocalDate.now() }
+        }
+        val initMillis = remember(initialDate) {
+            initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val reschedulePickerState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+        DatePickerDialog(
+            onDismissRequest = { rescheduleTarget = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        reschedulePickerState.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            vm.rescheduleSession(target.id, picked)
+                        }
+                        rescheduleTarget = null
+                    }
+                ) { Text("Reschedule") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rescheduleTarget = null }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = reschedulePickerState)
         }
     }
 
@@ -532,6 +565,7 @@ private fun CalendarMonthCard(
 private fun SessionCard(
     session: WorkoutSessionEntity,
     onOpen: () -> Unit,
+    onReschedule: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -571,6 +605,9 @@ private fun SessionCard(
                         )
                     }
                 }
+            }
+            TextButton(onClick = onReschedule) {
+                Text("Reschedule")
             }
             IconButton(onClick = onDelete) {
                 Icon(
