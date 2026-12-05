@@ -397,8 +397,45 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                     timeCapSec = timeCapSec
                 )
             )
+            if (blockType in WorkoutLogic.COND_BLOCK_TYPES && roundsTarget != null && roundsTarget > 0) {
+                syncBlockSetsToRounds(sid, blockId, roundsTarget)
+            }
             balanceGroupSetsInternal(sid, blockId)
         }
+    }
+
+    private suspend fun syncBlockSetsToRounds(sessionId: String, blockId: String, targetRounds: Int) {
+        val blockSets = loggerDao.getSetsForBlock(blockId)
+        val workingByEx = blockSets.filter { it.parentSetId == null && it.setType != "warmup" }.groupBy { it.exerciseId }
+        var maxOrd = blockSets.maxOfOrNull { it.orderIndex } ?: 0
+        val additions = mutableListOf<LoggedSetEntity>()
+
+        for ((_, exSets) in workingByEx) {
+            if (exSets.size < targetRounds) {
+                val template = exSets.lastOrNull() ?: continue
+                repeat(targetRounds - exSets.size) {
+                    maxOrd += 1
+                    additions.add(
+                        template.copy(
+                            id = "set_${UUID.randomUUID()}",
+                            sessionId = sessionId,
+                            orderIndex = maxOrd,
+                            isComplete = 0,
+                            completedAt = null,
+                            isPr = 0,
+                            notes = null
+                        )
+                    )
+                }
+            } else if (exSets.size > targetRounds) {
+                val excess = exSets.size - targetRounds
+                val removable = exSets.asReversed().filter { it.isComplete == 0 }.take(excess)
+                for (st in removable) {
+                    loggerDao.deleteSet(st.id)
+                }
+            }
+        }
+        if (additions.isNotEmpty()) loggerDao.upsertSets(additions)
     }
 
     fun unlinkExercise(blockId: String, exerciseId: String) {
