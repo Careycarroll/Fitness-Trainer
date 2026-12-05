@@ -28,6 +28,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ fun TemplatesScreen(
 ) {
     val templates by vm.templates.collectAsStateWithLifecycle()
     var editingTemplate by remember { mutableStateOf<WorkoutTemplateEntity?>(null) }
+    var showPrescribedSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -57,6 +59,18 @@ fun TemplatesScreen(
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "templates_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${templates.size} saved templates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { showPrescribedSheet = true }) {
+                    Text("📋 Prescribed Packs")
+                }
+            }
+        }
         if (templates.isEmpty()) {
             item(key = "empty_templates") {
                 Card(
@@ -64,12 +78,16 @@ fun TemplatesScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "No saved workout templates yet. Save any workout from Workout Overview using 💾 Save.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "No saved workout templates yet. Save any workout from Workout Overview using 💾 Save, or load a prescribed starter pack.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = { showPrescribedSheet = true }) {
+                            Text("📋 Load Prescribed Templates")
+                        }
+                    }
                 }
             }
         } else {
@@ -168,6 +186,49 @@ fun TemplatesScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Name & Category") }
+            }
+        }
+    }
+
+    if (showPrescribedSheet) {
+        ModalBottomSheet(onDismissRequest = { showPrescribedSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Prescribed Workout Packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showPrescribedSheet = false }) { Text("Close") }
+                }
+                listOf(
+                    Triple("all", "⭐ Load All Starter Packs (10)", "Push/Pull/Legs, Upper/Lower, Full Body A/B & Core"),
+                    Triple("ppl", "🏋️ Push / Pull / Legs (3)", "Classic 3-day hypertrophy & strength rotation"),
+                    Triple("upper_lower", "⚖️ Upper / Lower (4)", "Strength (A) + Hypertrophy (B) 4-day split"),
+                    Triple("full_body", "🔥 Full Body Classic + Core (3)", "Squat/Bench/Row, Deadlift/OHP/Pull-Up & Core")
+                ).forEach { (packId, title, desc) ->
+                    OutlinedButton(
+                        onClick = {
+                            vm.loadPrescribedTemplatePack(packId)
+                            showPrescribedSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(title, fontWeight = FontWeight.SemiBold)
+                            Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
     }

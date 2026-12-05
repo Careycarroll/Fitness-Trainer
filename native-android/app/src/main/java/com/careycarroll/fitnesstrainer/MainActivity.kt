@@ -314,10 +314,10 @@ private fun FitnessTrainerAppContent(
                     currentDest == AppDestination.MEALS
                 NavigationBar {
                     NavigationBarItem(
-                        selected = currentDest == AppDestination.LOG_HOME,
-                        onClick = { currentDest = AppDestination.LOG_HOME },
-                        icon = { Icon(Icons.Default.DateRange, contentDescription = "Log") },
-                        label = { Text("Log") }
+                        selected = currentDest == AppDestination.TRENDS,
+                        onClick = { currentDest = AppDestination.TRENDS },
+                        icon = { Icon(Icons.Default.Star, contentDescription = "Trends") },
+                        label = { Text("Trends") }
                     )
                     NavigationBarItem(
                         selected = currentDest == AppDestination.PLANNER,
@@ -326,10 +326,10 @@ private fun FitnessTrainerAppContent(
                         label = { Text("Plan") }
                     )
                     NavigationBarItem(
-                        selected = currentDest == AppDestination.TRENDS,
-                        onClick = { currentDest = AppDestination.TRENDS },
-                        icon = { Icon(Icons.Default.Star, contentDescription = "Trends") },
-                        label = { Text("Trends") }
+                        selected = currentDest == AppDestination.LOG_HOME,
+                        onClick = { currentDest = AppDestination.LOG_HOME },
+                        icon = { Icon(Icons.Default.DateRange, contentDescription = "Log") },
+                        label = { Text("Log") }
                     )
                     NavigationBarItem(
                         selected = currentDest == AppDestination.WOD,

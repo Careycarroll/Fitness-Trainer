@@ -11,8 +11,11 @@ import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.engine.BenchmarkDef
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
+import com.careycarroll.fitnesstrainer.engine.GeneratedBlock
 import com.careycarroll.fitnesstrainer.engine.GeneratedProgram
 import com.careycarroll.fitnesstrainer.engine.GeneratedSession
+import com.careycarroll.fitnesstrainer.engine.GeneratedSetSpec
+import com.careycarroll.fitnesstrainer.engine.GeneratedWeek
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.StyleDef
@@ -160,6 +163,164 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectWeek(index: Int) {
         _selectedWeekIdx.value = index
+    }
+
+    fun loadStaticProgram(programId: String) {
+        val defsMap = _defs.value?.exercises?.associateBy { it.id } ?: emptyMap()
+        fun spec(exId: String, fallbackName: String, sets: Int, reps: Int?, durSec: Int? = null, restSec: Int = 120, rir: Int = 2): GeneratedSetSpec {
+            val ex = defsMap[exId]
+            return GeneratedSetSpec(
+                exerciseId = exId,
+                exerciseName = ex?.name ?: fallbackName,
+                trackingType = ex?.trackingType ?: if (durSec != null) "time" else "weight_reps",
+                setCount = sets,
+                reps = reps,
+                durationSec = durSec,
+                restSec = restSec,
+                rir = rir
+            )
+        }
+        fun block(title: String, item: GeneratedSetSpec) = GeneratedBlock(blockType = "straight", title = title, items = listOf(item))
+
+        val (styleId, styleName, splitId, splitName, baseSessions) = when (programId) {
+            "5x5_linear" -> listOf(
+                "static_5x5", "5×5 Linear Strength", "static_3d", "Full Body A/B (3d/wk)",
+                listOf(
+                    GeneratedSession("Day 1 · Workout A", listOf(
+                        block("Squat", spec("back-squat", "Back Squat", 5, 5, restSec = 180, rir = 2)),
+                        block("Bench", spec("barbell-bench-press", "Barbell Bench Press", 5, 5, restSec = 150, rir = 2)),
+                        block("Row", spec("barbell-row", "Barbell Row", 5, 5, restSec = 120, rir = 2))
+                    )),
+                    GeneratedSession("Day 2 · Workout B", listOf(
+                        block("Squat", spec("back-squat", "Back Squat", 5, 5, restSec = 180, rir = 2)),
+                        block("Press", spec("overhead-press", "Overhead Press", 5, 5, restSec = 150, rir = 2)),
+                        block("Deadlift", spec("conventional-deadlift", "Conventional Deadlift", 1, 5, restSec = 180, rir = 1))
+                    )),
+                    GeneratedSession("Day 3 · Workout A", listOf(
+                        block("Squat", spec("back-squat", "Back Squat", 5, 5, restSec = 180, rir = 2)),
+                        block("Bench", spec("barbell-bench-press", "Barbell Bench Press", 5, 5, restSec = 150, rir = 2)),
+                        block("Row", spec("barbell-row", "Barbell Row", 5, 5, restSec = 120, rir = 2))
+                    ))
+                )
+            )
+            "ppl_6d" -> listOf(
+                "static_ppl", "Push / Pull / Legs", "static_6d", "PPL 6-Day Rotation",
+                listOf(
+                    GeneratedSession("Day 1 · Push A", listOf(
+                        block("Bench", spec("barbell-bench-press", "Barbell Bench Press", 4, 6, restSec = 150)),
+                        block("Incline", spec("incline-dumbbell-press", "Incline Dumbbell Press", 3, 10, restSec = 90)),
+                        block("OHP", spec("overhead-press", "Overhead Press", 3, 8, restSec = 120)),
+                        block("Side Delt", spec("dumbbell-lateral-raise", "Dumbbell Lateral Raise", 3, 15, restSec = 60)),
+                        block("Triceps", spec("cable-triceps-pushdown", "Cable Triceps Pushdown", 3, 12, restSec = 60))
+                    )),
+                    GeneratedSession("Day 2 · Pull A", listOf(
+                        block("Vertical Pull", spec("pull-up", "Pull-Up", 3, 8, restSec = 120)),
+                        block("Row", spec("barbell-row", "Barbell Row", 4, 8, restSec = 120)),
+                        block("Cable Row", spec("seated-cable-row", "Seated Cable Row", 3, 12, restSec = 90)),
+                        block("Rear Delt", spec("face-pull", "Face Pull", 3, 15, restSec = 60)),
+                        block("Biceps", spec("barbell-curl", "Barbell Curl", 3, 10, restSec = 60))
+                    )),
+                    GeneratedSession("Day 3 · Legs A", listOf(
+                        block("Squat", spec("back-squat", "Back Squat", 4, 6, restSec = 180)),
+                        block("Hinge", spec("romanian-deadlift", "Romanian Deadlift", 3, 8, restSec = 120)),
+                        block("Quad", spec("leg-press", "Leg Press", 3, 12, restSec = 90)),
+                        block("Calves", spec("standing-calf-raise", "Standing Calf Raise", 4, 15, restSec = 60))
+                    )),
+                    GeneratedSession("Day 4 · Push B", listOf(
+                        block("OHP", spec("overhead-press", "Overhead Press", 4, 6, restSec = 150)),
+                        block("Incline", spec("incline-dumbbell-press", "Incline Dumbbell Press", 4, 10, restSec = 90)),
+                        block("Side Delt", spec("dumbbell-lateral-raise", "Dumbbell Lateral Raise", 4, 15, restSec = 60)),
+                        block("Triceps", spec("cable-triceps-pushdown", "Cable Triceps Pushdown", 3, 12, restSec = 60))
+                    )),
+                    GeneratedSession("Day 5 · Pull B", listOf(
+                        block("Pulldown", spec("lat-pulldown", "Lat Pulldown", 4, 10, restSec = 90)),
+                        block("Cable Row", spec("seated-cable-row", "Seated Cable Row", 4, 10, restSec = 90)),
+                        block("Rear Delt", spec("face-pull", "Face Pull", 3, 15, restSec = 60)),
+                        block("Biceps", spec("dumbbell-curl", "Dumbbell Curl", 3, 12, restSec = 60))
+                    )),
+                    GeneratedSession("Day 6 · Legs B", listOf(
+                        block("Deadlift", spec("conventional-deadlift", "Conventional Deadlift", 3, 5, restSec = 180)),
+                        block("Front Squat", spec("front-squat", "Front Squat", 3, 8, restSec = 120)),
+                        block("Leg Press", spec("leg-press", "Leg Press", 3, 12, restSec = 90)),
+                        block("Abs", spec("hanging-leg-raise", "Hanging Leg Raise", 3, 12, restSec = 60))
+                    ))
+                )
+            )
+            "531_bbb" -> listOf(
+                "static_531", "5/3/1 + BBB", "static_4d", "4-Day Main + Supplemental",
+                listOf(
+                    GeneratedSession("Day 1 · Squat 5/3/1", listOf(
+                        block("Main Lift", spec("back-squat", "Back Squat", 3, 5, restSec = 180, rir = 1)),
+                        block("BBB 5×10", spec("front-squat", "Front Squat", 5, 10, restSec = 90, rir = 3)),
+                        block("Core", spec("hanging-leg-raise", "Hanging Leg Raise", 4, 12, restSec = 60))
+                    )),
+                    GeneratedSession("Day 2 · Bench 5/3/1", listOf(
+                        block("Main Lift", spec("barbell-bench-press", "Barbell Bench Press", 3, 5, restSec = 180, rir = 1)),
+                        block("BBB 5×10", spec("incline-dumbbell-press", "Incline Dumbbell Press", 5, 10, restSec = 90, rir = 3)),
+                        block("Pull", spec("barbell-row", "Barbell Row", 4, 10, restSec = 90))
+                    )),
+                    GeneratedSession("Day 3 · Deadlift 5/3/1", listOf(
+                        block("Main Lift", spec("conventional-deadlift", "Conventional Deadlift", 3, 5, restSec = 180, rir = 1)),
+                        block("BBB 5×10", spec("romanian-deadlift", "Romanian Deadlift", 5, 10, restSec = 90, rir = 3)),
+                        block("Core", spec("plank", "Plank", 3, null, durSec = 45, restSec = 60))
+                    )),
+                    GeneratedSession("Day 4 · OHP 5/3/1", listOf(
+                        block("Main Lift", spec("overhead-press", "Overhead Press", 3, 5, restSec = 180, rir = 1)),
+                        block("BBB 5×10", spec("dumbbell-lateral-raise", "Dumbbell Lateral Raise", 5, 12, restSec = 60, rir = 2)),
+                        block("Pull", spec("pull-up", "Pull-Up", 4, 8, restSec = 90))
+                    ))
+                )
+            )
+            else -> listOf(
+                "static_ul", "Upper / Lower Classic", "static_4d", "Upper/Lower 4-Day",
+                listOf(
+                    GeneratedSession("Day 1 · Upper Strength", listOf(
+                        block("Bench", spec("barbell-bench-press", "Barbell Bench Press", 4, 5, restSec = 150)),
+                        block("Row", spec("barbell-row", "Barbell Row", 4, 5, restSec = 150)),
+                        block("OHP", spec("overhead-press", "Overhead Press", 3, 6, restSec = 120)),
+                        block("Pull-Up", spec("pull-up", "Pull-Up", 3, 8, restSec = 90))
+                    )),
+                    GeneratedSession("Day 2 · Lower Squat", listOf(
+                        block("Squat", spec("back-squat", "Back Squat", 4, 5, restSec = 180)),
+                        block("RDL", spec("romanian-deadlift", "Romanian Deadlift", 3, 8, restSec = 120)),
+                        block("Leg Press", spec("leg-press", "Leg Press", 3, 10, restSec = 90)),
+                        block("Calves", spec("standing-calf-raise", "Standing Calf Raise", 4, 12, restSec = 60))
+                    )),
+                    GeneratedSession("Day 3 · Upper Hypertrophy", listOf(
+                        block("Incline", spec("incline-dumbbell-press", "Incline Dumbbell Press", 4, 10, restSec = 90)),
+                        block("Cable Row", spec("seated-cable-row", "Seated Cable Row", 4, 10, restSec = 90)),
+                        block("Lat Pulldown", spec("lat-pulldown", "Lat Pulldown", 3, 12, restSec = 90)),
+                        block("Lateral", spec("dumbbell-lateral-raise", "Dumbbell Lateral Raise", 3, 15, restSec = 60)),
+                        block("Arms", spec("barbell-curl", "Barbell Curl", 3, 10, restSec = 60))
+                    )),
+                    GeneratedSession("Day 4 · Lower Hinge", listOf(
+                        block("Deadlift", spec("conventional-deadlift", "Conventional Deadlift", 3, 5, restSec = 180)),
+                        block("Front Squat", spec("front-squat", "Front Squat", 3, 8, restSec = 120)),
+                        block("Calves", spec("standing-calf-raise", "Standing Calf Raise", 4, 15, restSec = 60)),
+                        block("Core", spec("hanging-leg-raise", "Hanging Leg Raise", 3, 12, restSec = 60))
+                    ))
+                )
+            )
+        }
+        @Suppress("UNCHECKED_CAST")
+        val sessions = baseSessions as List<GeneratedSession>
+        val weeks = (1..4).map { wk ->
+            val isDeload = wk == 4
+            val adjusted = if (!isDeload) sessions else sessions.map { s ->
+                s.copy(blocks = s.blocks.map { b ->
+                    b.copy(items = b.items.map { it.copy(setCount = (it.setCount / 2).coerceAtLeast(1), rir = 4) })
+                })
+            }
+            GeneratedWeek(week = wk, isDeload = isDeload, sessions = adjusted)
+        }
+        _program.value = GeneratedProgram(
+            styleId = styleId as String,
+            styleName = styleName as String,
+            splitId = splitId as String,
+            splitName = splitName as String,
+            weeks = weeks
+        )
+        _selectedWeekIdx.value = 0
     }
 
     fun launchGeneratedSession(

@@ -344,8 +344,11 @@ fun PlannerScreen(
                                 )
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (showPlannerControls) {
+                                OutlinedButton(onClick = { activePlannerSheet = "classic" }) {
+                                    Text("📋 Classics")
+                                }
                                 OutlinedButton(onClick = { vm.updateRequest { it.copy(seed = it.seed + 1L) } }) {
                                     Text("🎲 Reseed")
                                 }
@@ -530,6 +533,7 @@ fun PlannerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val sheetTitle = when (activePlannerSheet) {
+                    "classic" -> "Static Classic Programs"
                     "style" -> "Training Style"
                     "gym" -> "Equipment Profile"
                     "split" -> "Weekly Split"
@@ -547,6 +551,21 @@ fun PlannerScreen(
                 HorizontalDivider()
 
                 when (activePlannerSheet) {
+                    "classic" -> listOf(
+                        "5x5_linear" to "5×5 Linear Strength (3d/wk · 4w)",
+                        "upper_lower" to "Upper / Lower Classic (4d/wk · 4w)",
+                        "ppl_6d" to "Push / Pull / Legs (6d/wk · 4w)",
+                        "531_bbb" to "5/3/1 + BBB (4d/wk · 4w)"
+                    ).forEach { (id, label) ->
+                        PlannerSheetOption(
+                            label = label,
+                            selected = program?.styleId == "static_${id.substringBefore('_')}" || program?.styleName?.contains(label.substringBefore(" (")) == true,
+                            onClick = {
+                                vm.loadStaticProgram(id)
+                                activePlannerSheet = null
+                            }
+                        )
+                    }
                     "style" -> LazyColumn(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)

@@ -12,6 +12,9 @@ import com.careycarroll.fitnesstrainer.data.db.MealPresetEntity
 import com.careycarroll.fitnesstrainer.data.db.UserSettingEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.ui.logger.TemplateBlockSpec
+import com.careycarroll.fitnesstrainer.ui.logger.TemplatePayload
+import com.careycarroll.fitnesstrainer.ui.logger.TemplateSetSpec
 import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
 import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
 import kotlinx.coroutines.Dispatchers
@@ -687,6 +690,140 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 db.openHelper.writableDatabase.execSQL("DELETE FROM workout_templates WHERE id = ?", arrayOf(id))
+            }
+        }
+    }
+
+    fun loadPrescribedTemplatePack(packId: String) {
+        fun sets(exId: String, count: Int, reps: Int?, durSec: Int? = null, restSec: Int = 90): List<TemplateSetSpec> =
+            List(count) { TemplateSetSpec(exerciseId = exId, reps = reps, durationSec = durSec, restSec = restSec) }
+
+        fun singleBlock(title: String, exId: String, count: Int, reps: Int?, durSec: Int? = null, restSec: Int = 90) =
+            TemplateBlockSpec(blockType = "straight", title = title, exercises = sets(exId, count, reps, durSec, restSec))
+
+        val ppl = listOf(
+            Triple("prescribed_ppl_push", "Push Day (PPL)", "Prescribed · PPL") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Barbell Bench Press", "barbell-bench-press", 4, 6, restSec = 150),
+                    singleBlock("Incline Dumbbell Press", "incline-dumbbell-press", 3, 10, restSec = 90),
+                    singleBlock("Overhead Press", "overhead-press", 3, 8, restSec = 120),
+                    singleBlock("Lateral Raise", "dumbbell-lateral-raise", 3, 15, restSec = 60),
+                    singleBlock("Triceps Pushdown", "cable-triceps-pushdown", 3, 12, restSec = 60)
+                )
+            ),
+            Triple("prescribed_ppl_pull", "Pull Day (PPL)", "Prescribed · PPL") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Pull-Up", "pull-up", 3, 8, restSec = 120),
+                    singleBlock("Barbell Row", "barbell-row", 4, 8, restSec = 120),
+                    singleBlock("Lat Pulldown", "lat-pulldown", 3, 10, restSec = 90),
+                    singleBlock("Seated Cable Row", "seated-cable-row", 3, 12, restSec = 90),
+                    singleBlock("Face Pull", "face-pull", 3, 15, restSec = 60),
+                    singleBlock("Barbell Curl", "barbell-curl", 3, 10, restSec = 60)
+                )
+            ),
+            Triple("prescribed_ppl_legs", "Leg Day (PPL)", "Prescribed · PPL") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Back Squat", "back-squat", 4, 6, restSec = 180),
+                    singleBlock("Romanian Deadlift", "romanian-deadlift", 3, 8, restSec = 120),
+                    singleBlock("Leg Press", "leg-press", 3, 12, restSec = 90),
+                    singleBlock("Standing Calf Raise", "standing-calf-raise", 4, 15, restSec = 60),
+                    singleBlock("Hanging Leg Raise", "hanging-leg-raise", 3, 12, restSec = 60)
+                )
+            )
+        )
+
+        val upperLower = listOf(
+            Triple("prescribed_ul_upper_a", "Upper A (Strength)", "Prescribed · Upper/Lower") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Barbell Bench Press", "barbell-bench-press", 4, 5, restSec = 150),
+                    singleBlock("Barbell Row", "barbell-row", 4, 5, restSec = 150),
+                    singleBlock("Overhead Press", "overhead-press", 3, 6, restSec = 120),
+                    singleBlock("Pull-Up", "pull-up", 3, 8, restSec = 90),
+                    singleBlock("Barbell Curl", "barbell-curl", 2, 10, restSec = 60),
+                    singleBlock("Triceps Pushdown", "cable-triceps-pushdown", 2, 10, restSec = 60)
+                )
+            ),
+            Triple("prescribed_ul_lower_a", "Lower A (Squat)", "Prescribed · Upper/Lower") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Back Squat", "back-squat", 4, 5, restSec = 180),
+                    singleBlock("Romanian Deadlift", "romanian-deadlift", 3, 8, restSec = 120),
+                    singleBlock("Leg Press", "leg-press", 3, 10, restSec = 90),
+                    singleBlock("Standing Calf Raise", "standing-calf-raise", 4, 12, restSec = 60),
+                    singleBlock("Plank", "plank", 3, null, durSec = 45, restSec = 60)
+                )
+            ),
+            Triple("prescribed_ul_upper_b", "Upper B (Hypertrophy)", "Prescribed · Upper/Lower") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Incline Dumbbell Press", "incline-dumbbell-press", 4, 10, restSec = 90),
+                    singleBlock("Seated Cable Row", "seated-cable-row", 4, 10, restSec = 90),
+                    singleBlock("Lateral Raise", "dumbbell-lateral-raise", 3, 15, restSec = 60),
+                    singleBlock("Lat Pulldown", "lat-pulldown", 3, 12, restSec = 90),
+                    singleBlock("Face Pull", "face-pull", 3, 15, restSec = 60),
+                    singleBlock("Dumbbell Curl", "dumbbell-curl", 3, 12, restSec = 60)
+                )
+            ),
+            Triple("prescribed_ul_lower_b", "Lower B (Deadlift)", "Prescribed · Upper/Lower") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Conventional Deadlift", "conventional-deadlift", 3, 5, restSec = 180),
+                    singleBlock("Front Squat", "front-squat", 3, 8, restSec = 120),
+                    singleBlock("Leg Press", "leg-press", 3, 12, restSec = 90),
+                    singleBlock("Standing Calf Raise", "standing-calf-raise", 4, 15, restSec = 60),
+                    singleBlock("Hanging Leg Raise", "hanging-leg-raise", 3, 12, restSec = 60)
+                )
+            )
+        )
+
+        val fullBody = listOf(
+            Triple("prescribed_fb_a", "Full Body A", "Prescribed · Full Body") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Back Squat", "back-squat", 3, 5, restSec = 180),
+                    singleBlock("Barbell Bench Press", "barbell-bench-press", 3, 5, restSec = 150),
+                    singleBlock("Barbell Row", "barbell-row", 3, 8, restSec = 120),
+                    singleBlock("Lateral Raise", "dumbbell-lateral-raise", 3, 12, restSec = 60),
+                    singleBlock("Plank", "plank", 3, null, durSec = 45, restSec = 60)
+                )
+            ),
+            Triple("prescribed_fb_b", "Full Body B", "Prescribed · Full Body") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Conventional Deadlift", "conventional-deadlift", 3, 5, restSec = 180),
+                    singleBlock("Overhead Press", "overhead-press", 3, 5, restSec = 150),
+                    singleBlock("Pull-Up", "pull-up", 3, 8, restSec = 120),
+                    singleBlock("Dumbbell Curl", "dumbbell-curl", 3, 10, restSec = 60),
+                    singleBlock("Triceps Pushdown", "cable-triceps-pushdown", 3, 10, restSec = 60)
+                )
+            ),
+            Triple("prescribed_core_cond", "Core & Posture", "Prescribed · Core") to TemplatePayload(
+                blocks = listOf(
+                    singleBlock("Hanging Leg Raise", "hanging-leg-raise", 4, 12, restSec = 60),
+                    singleBlock("Plank", "plank", 4, null, durSec = 45, restSec = 60),
+                    singleBlock("Face Pull", "face-pull", 3, 15, restSec = 60)
+                )
+            )
+        )
+
+        val selected = when (packId) {
+            "ppl" -> ppl
+            "upper_lower" -> upperLower
+            "full_body" -> fullBody
+            else -> ppl + upperLower + fullBody
+        }
+
+        viewModelScope.launch {
+            val now = Instant.now().toString()
+            selected.forEach { (meta, payload) ->
+                val (id, name, cat) = meta
+                templateDao.upsert(
+                    WorkoutTemplateEntity(
+                        id = id,
+                        name = name,
+                        category = cat,
+                        source = "prescribed",
+                        templateJson = json.encodeToString(payload),
+                        lastUsedAt = null,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
             }
         }
     }
