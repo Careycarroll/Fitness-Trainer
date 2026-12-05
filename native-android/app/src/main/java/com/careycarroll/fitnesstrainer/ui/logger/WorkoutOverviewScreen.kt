@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
@@ -27,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,18 +256,16 @@ fun WorkoutOverviewScreen(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
-                                    if (editOrder) {
-                                        IconButton(
-                                            onClick = { editingGroupBlock = blk },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = "Rename group",
-                                                tint = groupColor,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                    IconButton(
+                                        onClick = { editingGroupBlock = blk },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Group settings",
+                                            tint = groupColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                                 if (editOrder) {
@@ -454,6 +455,11 @@ fun WorkoutOverviewScreen(
 
     editingGroupBlock?.let { blk ->
         var titleText by remember(blk.id) { mutableStateOf(blk.title ?: "") }
+        var blockType by remember(blk.id) { mutableStateOf(blk.blockType) }
+        var roundsText by remember(blk.id) { mutableStateOf(blk.roundsTarget?.toString() ?: "") }
+        var timeCapMinText by remember(blk.id) {
+            mutableStateOf(blk.timeCapSec?.let { (it / 60).coerceAtLeast(1).toString() } ?: "")
+        }
         ModalBottomSheet(onDismissRequest = { editingGroupBlock = null }) {
             Column(
                 modifier = Modifier
@@ -462,22 +468,66 @@ fun WorkoutOverviewScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Rename Group", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Group Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = titleText,
                     onValueChange = { titleText = it },
                     label = { Text("Group Name") },
-                    placeholder = { Text(WorkoutLogic.blockLabel(blk.blockType)) },
+                    placeholder = { Text(WorkoutLogic.blockLabel(blockType)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("Format", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("superset", "circuit", "emom", "amrap", "for_time", "tabata").forEach { t ->
+                        FilterChip(
+                            selected = blockType == t,
+                            onClick = { blockType = t },
+                            label = { Text(WorkoutLogic.blockLabel(t)) }
+                        )
+                    }
+                }
+                if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = roundsText,
+                            onValueChange = { roundsText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Rounds") },
+                            placeholder = { Text("e.g. 4") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = timeCapMinText,
+                            onValueChange = { timeCapMinText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Time Cap (min)") },
+                            placeholder = { Text("e.g. 12") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Button(
                     onClick = {
-                        vm.updateBlockTitle(blk.id, titleText)
+                        val rounds = if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                            roundsText.toIntOrNull()?.takeIf { it > 0 }
+                        } else null
+                        val capSec = if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                            timeCapMinText.toIntOrNull()?.takeIf { it > 0 }?.times(60)
+                        } else null
+                        vm.updateGroupSettings(blk.id, titleText, blockType, rounds, capSec)
                         editingGroupBlock = null
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Name") }
+                ) { Text("Save Group") }
             }
         }
     }

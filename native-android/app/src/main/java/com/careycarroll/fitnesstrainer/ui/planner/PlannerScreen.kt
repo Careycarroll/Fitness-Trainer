@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,9 +57,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -98,6 +102,10 @@ fun PlannerScreen(
     if (showWodMode) {
         val curWodEquip = loadedDefs.equipmentProfiles.find { it.id == wodReq.equipmentProfileId } ?: loadedDefs.equipmentProfiles.firstOrNull()
         val curBmName = if (wodReq.benchmarkId == "daily") "Daily Benchmark (Rotates)" else (loadedDefs.benchmarks.find { it.id == wodReq.benchmarkId }?.name ?: wodReq.benchmarkId)
+        var editWodMode by remember { mutableStateOf(false) }
+        var editingWodBlockIdx by remember { mutableStateOf<Int?>(null) }
+        var editingWodItem by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        var addingExToWodBlockIdx by remember { mutableStateOf<Int?>(null) }
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
@@ -199,33 +207,80 @@ fun PlannerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(sess.dayLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Button(onClick = {
-                                    vm.launchGeneratedSession(
-                                        genSession = sess,
-                                        title = sess.dayLabel,
-                                        source = if (wodReq.track == "crossfit") "benchmark" else "wod",
-                                        onOpened = onOpenSession
-                                    )
-                                }) {
-                                    Text("▶ Start")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { editWodMode = !editWodMode }) {
+                                        Text(if (editWodMode) "Done" else "Edit")
+                                    }
+                                    Button(onClick = {
+                                        vm.launchGeneratedSession(
+                                            genSession = sess,
+                                            title = sess.dayLabel,
+                                            source = if (wodReq.track == "crossfit") "benchmark" else "wod",
+                                            onOpened = onOpenSession
+                                        )
+                                    }) {
+                                        Text("▶ Start")
+                                    }
                                 }
                             }
                             if (wodDesc.isNotBlank()) {
                                 Text(wodDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            sess.blocks.forEach { blk ->
-                                if (sess.blocks.size > 1 && !blk.title.isNullOrBlank()) {
-                                    Text(
-                                        text = blk.title,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
+                            sess.blocks.forEachIndexed { bIdx, blk ->
+                                val blkHeader = buildString {
+                                    append(blk.title?.takeIf { it.isNotBlank() } ?: WorkoutLogic.blockLabel(blk.blockType))
+                                    blk.roundsTarget?.let { append(" · $it rounds") }
+                                    blk.timeCapSec?.let { append(" · ${it / 60}m cap") }
                                 }
-                                blk.items.forEach { itSpec ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (sess.blocks.size > 1 || editWodMode || blk.roundsTarget != null || blk.timeCapSec != null) {
+                                        Text(
+                                            text = blkHeader,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                    if (editWodMode) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = { editingWodBlockIdx = bIdx }) { Text("Format") }
+                                            TextButton(onClick = { addingExToWodBlockIdx = bIdx }) { Text("+ Exercise") }
+                                        }
+                                    }
+                                }
+                                blk.items.forEachIndexed { iIdx, itSpec ->
                                     val target = itSpec.durationSec?.let { "${it}s work / ${itSpec.restSec}s rest" } ?: "${itSpec.reps ?: 0} reps"
-                                    Text("• ${itSpec.exerciseName}: ${itSpec.setCount} × $target", style = MaterialTheme.typography.bodySmall)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .let { m ->
+                                                if (editWodMode) m.clip(RoundedCornerShape(6.dp)).clickable { editingWodItem = bIdx to iIdx }.padding(vertical = 4.dp, horizontal = 4.dp)
+                                                else m
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "• ${itSpec.exerciseName}: ${itSpec.setCount} × $target",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (editWodMode) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Edit movement",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(start = 6.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -316,6 +371,185 @@ fun PlannerScreen(
                                 onClick = {
                                     vm.updateWodRequest { it.copy(skillLevel = lvl) }
                                     activeWodSheet = null
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        editingWodBlockIdx?.let { bIdx ->
+            val blk = wodSess?.blocks?.getOrNull(bIdx)
+            if (blk != null) {
+                var blockType by remember(bIdx, blk.blockType) { mutableStateOf(blk.blockType) }
+                var roundsText by remember(bIdx, blk.roundsTarget) { mutableStateOf(blk.roundsTarget?.toString() ?: "") }
+                var capMinText by remember(bIdx, blk.timeCapSec) {
+                    mutableStateOf(blk.timeCapSec?.let { (it / 60).coerceAtLeast(1).toString() } ?: "")
+                }
+                ModalBottomSheet(onDismissRequest = { editingWodBlockIdx = null }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("WOD Block Format", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("circuit", "emom", "amrap", "for_time", "tabata", "superset").forEach { t ->
+                                FilterChip(
+                                    selected = blockType == t,
+                                    onClick = { blockType = t },
+                                    label = { Text(WorkoutLogic.blockLabel(t)) }
+                                )
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = roundsText,
+                                onValueChange = { roundsText = it.filter { c -> c.isDigit() } },
+                                label = { Text("Rounds") },
+                                placeholder = { Text("e.g. 4") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = capMinText,
+                                onValueChange = { capMinText = it.filter { c -> c.isDigit() } },
+                                label = { Text("Time Cap (min)") },
+                                placeholder = { Text("e.g. 15") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                vm.updateWodBlock(
+                                    blockIdx = bIdx,
+                                    blockType = blockType,
+                                    roundsTarget = roundsText.toIntOrNull()?.takeIf { it > 0 },
+                                    timeCapSec = capMinText.toIntOrNull()?.takeIf { it > 0 }?.times(60)
+                                )
+                                editingWodBlockIdx = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Save Format") }
+                    }
+                }
+            }
+        }
+
+        editingWodItem?.let { (bIdx, iIdx) ->
+            val spec = wodSess?.blocks?.getOrNull(bIdx)?.items?.getOrNull(iIdx)
+            if (spec != null) {
+                val isTimed = spec.durationSec != null
+                var setsText by remember(bIdx, iIdx) { mutableStateOf(spec.setCount.toString()) }
+                var targetText by remember(bIdx, iIdx) {
+                    mutableStateOf((spec.durationSec ?: spec.reps ?: 10).toString())
+                }
+                var restText by remember(bIdx, iIdx) { mutableStateOf(spec.restSec.toString()) }
+                ModalBottomSheet(onDismissRequest = { editingWodItem = null }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(spec.exerciseName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = setsText,
+                                onValueChange = { setsText = it.filter { c -> c.isDigit() } },
+                                label = { Text("Sets / Rds") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = targetText,
+                                onValueChange = { targetText = it.filter { c -> c.isDigit() } },
+                                label = { Text(if (isTimed) "Work (sec)" else "Reps") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = restText,
+                                onValueChange = { restText = it.filter { c -> c.isDigit() } },
+                                label = { Text("Rest (sec)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    vm.removeWodItem(bIdx, iIdx)
+                                    editingWodItem = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Remove") }
+                            Button(
+                                onClick = {
+                                    val s = setsText.toIntOrNull()?.coerceAtLeast(1) ?: spec.setCount
+                                    val t = targetText.toIntOrNull()?.coerceAtLeast(1) ?: (spec.durationSec ?: spec.reps ?: 10)
+                                    val r = restText.toIntOrNull()?.coerceAtLeast(0) ?: spec.restSec
+                                    vm.updateWodItem(
+                                        blockIdx = bIdx,
+                                        itemIdx = iIdx,
+                                        setCount = s,
+                                        reps = if (isTimed) null else t,
+                                        durationSec = if (isTimed) t else null,
+                                        restSec = r
+                                    )
+                                    editingWodItem = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Save") }
+                        }
+                    }
+                }
+            }
+        }
+
+        addingExToWodBlockIdx?.let { bIdx ->
+            var exQuery by remember { mutableStateOf("") }
+            val filteredEx = remember(loadedDefs.exercises, exQuery) {
+                val q = exQuery.trim().lowercase()
+                val base = if (q.isEmpty()) loadedDefs.exercises else loadedDefs.exercises.filter {
+                    it.name.lowercase().contains(q) || it.primaryMuscles.any { m -> m.lowercase().contains(q) }
+                }
+                base.take(50)
+            }
+            ModalBottomSheet(
+                onDismissRequest = { addingExToWodBlockIdx = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Add Movement to WOD", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = exQuery,
+                        onValueChange = { exQuery = it },
+                        placeholder = { Text("Search exercises…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredEx, key = { it.id }) { ex ->
+                            PlannerSheetOption(
+                                label = ex.name,
+                                selected = false,
+                                onClick = {
+                                    vm.addWodExercise(bIdx, ex)
+                                    addingExToWodBlockIdx = null
                                 }
                             )
                         }

@@ -11,6 +11,7 @@ import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.engine.BenchmarkDef
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
+import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.engine.GeneratedBlock
 import com.careycarroll.fitnesstrainer.engine.GeneratedProgram
 import com.careycarroll.fitnesstrainer.engine.GeneratedSession
@@ -140,6 +141,84 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun regenerateWod() {
         updateWodRequest { it.copy(seed = it.seed + 1L) }
+    }
+
+    fun updateWodBlock(
+        blockIdx: Int,
+        blockType: String,
+        roundsTarget: Int?,
+        timeCapSec: Int?
+    ) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { idx, blk ->
+            if (idx != blockIdx) blk
+            else blk.copy(
+                blockType = blockType,
+                roundsTarget = roundsTarget,
+                timeCapSec = timeCapSec
+            )
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun updateWodItem(
+        blockIdx: Int,
+        itemIdx: Int,
+        setCount: Int,
+        reps: Int?,
+        durationSec: Int?,
+        restSec: Int
+    ) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else blk.copy(
+                items = blk.items.mapIndexed { iIdx, item ->
+                    if (iIdx != itemIdx) item
+                    else item.copy(
+                        setCount = setCount.coerceAtLeast(1),
+                        reps = reps,
+                        durationSec = durationSec,
+                        restSec = restSec.coerceAtLeast(0)
+                    )
+                }
+            )
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun removeWodItem(blockIdx: Int, itemIdx: Int) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexedNotNull { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else {
+                val nextItems = blk.items.filterIndexed { iIdx, _ -> iIdx != itemIdx }
+                if (nextItems.isEmpty()) null else blk.copy(items = nextItems)
+            }
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun addWodExercise(blockIdx: Int, exercise: EngineExerciseDef) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else {
+                val ref = blk.items.firstOrNull()
+                val newSpec = GeneratedSetSpec(
+                    exerciseId = exercise.id,
+                    exerciseName = exercise.name,
+                    trackingType = exercise.trackingType,
+                    setCount = ref?.setCount ?: (blk.roundsTarget ?: 3),
+                    reps = if (ref?.durationSec != null) null else (ref?.reps ?: 12),
+                    durationSec = ref?.durationSec,
+                    restSec = ref?.restSec ?: 30,
+                    rir = ref?.rir ?: 2
+                )
+                blk.copy(items = blk.items + newSpec)
+            }
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
     }
 
     private fun refreshWod(req: WodRequest, defs: EngineDefs) {

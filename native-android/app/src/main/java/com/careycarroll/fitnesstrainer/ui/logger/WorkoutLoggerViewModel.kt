@@ -348,7 +348,15 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
                 loggerDao.upsertSets(srcSets.map { it.copy(blockId = target.id, orderIndex = nextOrd++) })
                 loggerDao.deleteBlock(src.id)
             }
-            loggerDao.updateBlockType(target.id, blockType)
+            val defaultRounds = if (blockType in setOf("circuit", "tabata", "emom")) (target.roundsTarget ?: 3) else target.roundsTarget
+            val defaultCap = if (blockType in setOf("amrap", "emom", "for_time")) (target.timeCapSec ?: 600) else target.timeCapSec
+            loggerDao.upsertBlock(
+                target.copy(
+                    blockType = blockType,
+                    roundsTarget = defaultRounds,
+                    timeCapSec = defaultCap
+                )
+            )
             balanceGroupSetsInternal(sid, target.id)
             reindexBlocks(sid)
             _selectedBlockIds.value = emptySet()
@@ -368,6 +376,28 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         val blk = blocks.value.find { it.id == blockId } ?: return
         viewModelScope.launch {
             loggerDao.upsertBlock(blk.copy(title = title.trim().ifEmpty { null }))
+        }
+    }
+
+    fun updateGroupSettings(
+        blockId: String,
+        title: String,
+        blockType: String,
+        roundsTarget: Int?,
+        timeCapSec: Int?
+    ) {
+        val sid = _sessionId.value ?: return
+        val blk = blocks.value.find { it.id == blockId } ?: return
+        viewModelScope.launch {
+            loggerDao.upsertBlock(
+                blk.copy(
+                    title = title.trim().ifEmpty { null },
+                    blockType = blockType,
+                    roundsTarget = roundsTarget,
+                    timeCapSec = timeCapSec
+                )
+            )
+            balanceGroupSetsInternal(sid, blockId)
         }
     }
 
