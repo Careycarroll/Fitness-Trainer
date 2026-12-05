@@ -496,6 +496,15 @@ fun ExerciseTrackScreen(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        noteTargetSet = editingSet
+                        editingSetId = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("📝 Note") }
+
+                Text("Set Modifiers", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -529,18 +538,21 @@ fun ExerciseTrackScreen(
                             editingSetId = null
                         }
                     ) { Text(if (editingSet.setType == "warmup") "Make Working" else "Mark Warm-up") }
-                    OutlinedButton(
-                        onClick = {
-                            noteTargetSet = editingSet
-                            editingSetId = null
-                        }
-                    ) { Text("📝 Note") }
-                    OutlinedButton(
-                        onClick = {
-                            vm.deleteSet(editingSet.id)
-                            editingSetId = null
-                        }
-                    ) { Text("Delete Set", color = MaterialTheme.colorScheme.error) }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        vm.deleteSet(editingSet.id)
+                        editingSetId = null
+                    },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "🗑 Delete Set",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
