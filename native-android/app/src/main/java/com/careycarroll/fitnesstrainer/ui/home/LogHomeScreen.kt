@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -90,6 +91,15 @@ fun LogHomeScreen(
     var showTemplatePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var rescheduleTarget by remember { mutableStateOf<WorkoutSessionEntity?>(null) }
+    var showClearPlannedConfirm by remember { mutableStateOf(false) }
+    val plannedSessions = remember(monthSessions, recentSessions) {
+        (monthSessions + recentSessions).distinctBy { it.id }.filter { it.status == "planned" }
+    }
+    val hasPlannedWorkouts = plannedSessions.isNotEmpty()
+    val plannedByProgram = remember(plannedSessions) {
+        plannedSessions.mapNotNull { s -> s.planId?.let { it to s } }
+            .groupBy({ it.first }, { it.second })
+    }
 
     val sessionsByDate = remember(monthSessions) {
         monthSessions.groupBy { it.date }
@@ -212,8 +222,15 @@ fun LogHomeScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = { showAddSheet = true }) {
-                        Text("+ Add for Day")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (hasPlannedWorkouts) {
+                            TextButton(onClick = { showClearPlannedConfirm = true }) {
+                                Text("Clear Planned", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        TextButton(onClick = { showAddSheet = true }) {
+                            Text("+ Add for Day")
+                        }
                     }
                 }
             }
@@ -307,6 +324,87 @@ fun LogHomeScreen(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showClearPlannedConfirm) {
+        if (plannedByProgram.isEmpty()) {
+            AlertDialog(
+                onDismissRequest = { showClearPlannedConfirm = false },
+                title = { Text("Clear Planned Workouts?") },
+                text = { Text("This removes all scheduled (unstarted) planned workouts from your calendar. Completed and in-progress workouts are kept.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.clearPlannedSessions()
+                            showClearPlannedConfirm = false
+                        }
+                    ) { Text("Clear All", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearPlannedConfirm = false }) { Text("Cancel") }
+                }
+            )
+        } else {
+            ModalBottomSheet(onDismissRequest = { showClearPlannedConfirm = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Clear Planned Workouts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Remove a specific scheduled program or clear all unstarted planned workouts. Completed and in-progress workouts are kept.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    plannedByProgram.forEach { (pid, list) ->
+                        val parts = pid.split("|")
+                        val progName = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: pid
+                        val startStr = parts.getOrNull(2)?.let { " · starts $it" } ?: ""
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(progName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${list.size} planned workouts$startStr",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.clearPlannedByPlan(pid)
+                                        if (plannedByProgram.size <= 1 && plannedSessions.size == list.size) {
+                                            showClearPlannedConfirm = false
+                                        }
+                                    }
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            vm.clearPlannedSessions()
+                            showClearPlannedConfirm = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Clear All Planned (${plannedSessions.size})", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
         }
     }
 

@@ -120,4 +120,16 @@ class LogHomeViewModel(application: Application) : AndroidViewModel(application)
             _currentMonth.value = YearMonth.from(newDate)
         }
     }
+
+    fun clearPlannedSessions() {
+        viewModelScope.launch {
+            workoutDao.deleteAllPlannedSessions()
+        }
+    }
+
+    fun clearPlannedByPlan(planId: String) {
+        viewModelScope.launch {
+            workoutDao.deletePlannedSessionsByPlan(planId)
+        }
+    }
 }

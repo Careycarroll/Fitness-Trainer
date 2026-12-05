@@ -483,6 +483,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             val newBlocks = mutableListOf<WorkoutBlockEntity>()
             val newSets = mutableListOf<LoggedSetEntity>()
 
+            val runPlanId = "${currentProgram.styleId}|${currentProgram.styleName}|$startDate"
             entries.forEach { entry ->
                 val sessId = "sess_${UUID.randomUUID()}"
                 newSessions.add(
@@ -491,7 +492,8 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                         date = entry.date.toString(),
                         title = entry.title,
                         source = "planner",
-                        status = "planned"
+                        status = "planned",
+                        planId = runPlanId
                     )
                 )
                 appendSessionBlocksAndSets(sessId, entry.session, plateIncrement, maxesByExId, newBlocks, newSets)

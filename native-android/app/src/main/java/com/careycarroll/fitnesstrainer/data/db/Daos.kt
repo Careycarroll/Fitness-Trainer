@@ -71,6 +71,12 @@ interface WorkoutDao {
 
     @Query("UPDATE workout_sessions SET date = :newDate WHERE id = :sessionId AND status != 'completed'")
     suspend fun rescheduleSession(sessionId: String, newDate: String)
+
+    @Query("DELETE FROM workout_sessions WHERE status = 'planned'")
+    suspend fun deleteAllPlannedSessions()
+
+    @Query("DELETE FROM workout_sessions WHERE status = 'planned' AND plan_id = :planId")
+    suspend fun deletePlannedSessionsByPlan(planId: String)
 }
 
 @Dao
