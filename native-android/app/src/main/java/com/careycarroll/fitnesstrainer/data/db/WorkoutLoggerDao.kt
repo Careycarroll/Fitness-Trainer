@@ -33,6 +33,9 @@ interface WorkoutLoggerDao {
     @Query("SELECT * FROM logged_sets WHERE session_id = :sessionId ORDER BY order_index ASC")
     fun observeSets(sessionId: String): Flow<List<LoggedSetEntity>>
 
+    @Query("SELECT * FROM logged_sets WHERE session_id = :sessionId ORDER BY order_index ASC")
+    suspend fun getSets(sessionId: String): List<LoggedSetEntity>
+
     @Query("SELECT * FROM logged_sets WHERE block_id = :blockId ORDER BY order_index ASC")
     suspend fun getSetsForBlock(blockId: String): List<LoggedSetEntity>
 

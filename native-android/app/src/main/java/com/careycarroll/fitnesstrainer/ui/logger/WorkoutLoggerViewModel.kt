@@ -178,6 +178,23 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         _editOrder.value = false
         _selectedBlockIds.value = emptySet()
         _statusMsg.value = null
+
+        viewModelScope.launch {
+            val sess = loggerDao.getSession(sessionId) ?: return@launch
+            if (sess.status == "in_progress") {
+                val sessionBlocks = loggerDao.getBlocks(sessionId)
+                val sessionSets = loggerDao.getSets(sessionId)
+                val order = buildFocusOrderFor(sessionBlocks, sessionSets)
+                val target = order.firstOrNull { step ->
+                    sessionSets.any { it.id == step.setId && it.isComplete == 0 }
+                } ?: order.firstOrNull()
+                if (target != null && _sessionId.value == sessionId && _activeExercise.value == null) {
+                    _activeExercise.value = ActiveExerciseKey(target.blockId, target.exerciseId)
+                    _focusedSetId.value = target.setId
+                    loadExerciseContext(target.exerciseId)
+                }
+            }
+        }
     }
 
     fun closeSession() {
@@ -249,9 +266,12 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
 
     private data class FocusStep(val blockId: String, val exerciseId: String, val setId: String)
 
-    private fun buildFocusOrder(): List<FocusStep> {
-        val allBlocks = blocks.value
-        val allSets = sets.value
+    private fun buildFocusOrder(): List<FocusStep> = buildFocusOrderFor(blocks.value, sets.value)
+
+    private fun buildFocusOrderFor(
+        allBlocks: List<WorkoutBlockEntity>,
+        allSets: List<LoggedSetEntity>
+    ): List<FocusStep> {
         return buildList {
             for (blk in allBlocks) {
                 val primary = allSets.filter { it.blockId == blk.id && it.parentSetId == null }
