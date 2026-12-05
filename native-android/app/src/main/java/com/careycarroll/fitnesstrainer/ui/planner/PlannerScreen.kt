@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -339,8 +339,14 @@ fun PlannerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Program Builder", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                "Program Builder",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             if (!showPlannerControls) {
                                 Text(
                                     text = "${curStyle?.name ?: "Program"} · ${request.daysPerWeek}d × ${request.blockWeeks}w · Lv ${request.skillLevel}",
@@ -353,9 +359,6 @@ fun PlannerScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (showPlannerControls) {
-                                OutlinedButton(onClick = { activePlannerSheet = "classic" }) {
-                                    Text("📋 Classics")
-                                }
                                 OutlinedButton(onClick = { vm.updateRequest { it.copy(seed = it.seed + 1L) } }) {
                                     Text("🎲 Reseed")
                                 }
@@ -540,7 +543,6 @@ fun PlannerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val sheetTitle = when (activePlannerSheet) {
-                    "classic" -> "Static Classic Programs"
                     "style" -> "Training Style"
                     "gym" -> "Equipment Profile"
                     "split" -> "Weekly Split"
@@ -558,51 +560,6 @@ fun PlannerScreen(
                 HorizontalDivider()
 
                 when (activePlannerSheet) {
-                    "classic" -> LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        item {
-                            Text("Classic Splits", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        }
-                        items(
-                            listOf(
-                                "5x5_linear" to "5×5 Linear Strength (3d/wk · 4w)",
-                                "upper_lower" to "Upper / Lower Classic (4d/wk · 4w)",
-                                "ppl_6d" to "Push / Pull / Legs (6d/wk · 4w)",
-                                "531_bbb" to "5/3/1 + BBB (4d/wk · 4w)"
-                            )
-                        ) { (id, label) ->
-                            PlannerSheetOption(
-                                label = label,
-                                selected = program?.styleId == "static_${id.substringBefore('_')}" || program?.styleName?.contains(label.substringBefore(" (")) == true,
-                                onClick = {
-                                    vm.loadStaticProgram(id)
-                                    activePlannerSheet = null
-                                }
-                            )
-                        }
-                        if (loadedDefs.staticPrograms.isNotEmpty()) {
-                            item {
-                                Text(
-                                    "Jim Stoppani Programs (${loadedDefs.staticPrograms.size})",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 6.dp)
-                                )
-                            }
-                            items(loadedDefs.staticPrograms, key = { it.id }) { prog ->
-                                PlannerSheetOption(
-                                    label = "${prog.name} — ${prog.summary}",
-                                    selected = program?.styleId == prog.id,
-                                    onClick = {
-                                        vm.loadAssetStaticProgram(prog)
-                                        activePlannerSheet = null
-                                    }
-                                )
-                            }
-                        }
-                    }
                     "style" -> LazyColumn(
                         modifier = Modifier.weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -738,10 +695,23 @@ private fun PlannerSummaryRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Surface(
+            modifier = Modifier.widthIn(max = 180.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             shape = RoundedCornerShape(8.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
