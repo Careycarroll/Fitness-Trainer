@@ -882,8 +882,8 @@ fun PlannerScreen(
 
                         val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
                         val fullDateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy") }
-                        val preview = remember(program, startDate) {
-                            program?.let { PlannerViewModel.computeProgramSchedule(it, startDate) }.orEmpty()
+                        val preview = remember(program, startDate, request.availableDays) {
+                            program?.let { PlannerViewModel.computeProgramSchedule(it, startDate, request.availableDays) }.orEmpty()
                         }
                         val week1Preview = remember(preview) {
                             val firstWeekNum = preview.firstOrNull()?.weekNumber

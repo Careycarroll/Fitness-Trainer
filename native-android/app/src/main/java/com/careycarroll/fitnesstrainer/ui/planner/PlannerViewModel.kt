@@ -96,6 +96,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                 styleId = savedDefaults?.styleId ?: _request.value.styleId,
                 splitId = if (savedDefaults != null) savedDefaults.splitId else _request.value.splitId,
                 daysPerWeek = savedDefaults?.daysPerWeek ?: _request.value.daysPerWeek,
+                availableDays = savedDefaults?.availableDays?.takeIf { it.isNotEmpty() } ?: _request.value.availableDays,
                 blockWeeks = savedDefaults?.blockWeeks ?: _request.value.blockWeeks,
                 skillLevel = savedDefaults?.skillLevel ?: _request.value.skillLevel,
                 avoidJoints = trainingDefaults?.avoidJoints ?: _request.value.avoidJoints
@@ -462,7 +463,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
         onScheduled: (Int) -> Unit
     ) {
         val currentProgram = _program.value ?: return
-        val entries = computeProgramSchedule(currentProgram, startDate)
+        val entries = computeProgramSchedule(currentProgram, startDate, _request.value.availableDays)
         if (entries.isEmpty()) return
 
         viewModelScope.launch {
@@ -575,8 +576,28 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
 
         fun computeProgramSchedule(
             program: GeneratedProgram,
-            startDate: LocalDate
+            startDate: LocalDate,
+            availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         ): List<ScheduledSessionPreview> {
+            val allowedTokens = availableDays.map { it.lowercase() }.toSet()
+            if (allowedTokens.size in 1..6) {
+                var cursor = startDate
+                return program.weeks.flatMap { week ->
+                    week.sessions.map { sess ->
+                        while (cursor.dayOfWeek.name.take(3).lowercase() !in allowedTokens) {
+                            cursor = cursor.plusDays(1)
+                        }
+                        val assigned = cursor
+                        cursor = cursor.plusDays(1)
+                        ScheduledSessionPreview(
+                            weekNumber = week.week,
+                            date = assigned,
+                            session = sess,
+                            title = "W${week.week} · ${sess.dayLabel}"
+                        )
+                    }
+                }
+            }
             return program.weeks.flatMapIndexed { weekIdx, week ->
                 val weekStart = startDate.plusWeeks(weekIdx.toLong())
                 val offsets = dayOffsetsForSessionsPerWeek(week.sessions.size)

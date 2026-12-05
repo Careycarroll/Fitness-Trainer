@@ -355,6 +355,19 @@ fun SettingsScreen(
                                 valueLabel = "${plannerDefaults.daysPerWeek} days",
                                 onClick = { activeDefaultsSheet = "days" }
                             )
+                            val workoutDaysLabel = if (plannerDefaults.availableDays.size >= 7) {
+                                "All 7 days"
+                            } else {
+                                plannerDefaults.availableDays.joinToString(", ") {
+                                    it.take(3).replaceFirstChar { c -> c.uppercase() }
+                                }
+                            }
+                            HybridSettingRow(
+                                title = "Workout Days",
+                                subtitle = "Days of the week you train",
+                                valueLabel = workoutDaysLabel,
+                                onClick = { activeDefaultsSheet = "workout_days" }
+                            )
                             HybridSettingRow(
                                 title = "Block Length",
                                 subtitle = "Default mesocycle weeks",
@@ -768,6 +781,7 @@ fun SettingsScreen(
                     "style" -> "Default Training Style"
                     "split" -> "Default Weekly Split"
                     "days" -> "Default Sessions / Week"
+                    "workout_days" -> "Workout Days"
                     "weeks" -> "Default Block Length"
                     else -> "Default Experience Level"
                 }
@@ -868,6 +882,37 @@ fun SettingsScreen(
                                 activeDefaultsSheet = null
                             }
                         )
+                    }
+                    "workout_days" -> {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val orderedDays = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+                            orderedDays.forEach { d ->
+                                val active = d in plannerDefaults.availableDays
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        vm.updatePlannerDefaults { pd ->
+                                            val next = if (active && pd.availableDays.size > 1) {
+                                                pd.availableDays - d
+                                            } else if (!active) {
+                                                orderedDays.filter { it == d || it in pd.availableDays }
+                                            } else {
+                                                pd.availableDays
+                                            }
+                                            pd.copy(availableDays = next)
+                                        }
+                                    },
+                                    label = { Text(d.replaceFirstChar { it.uppercase() }) }
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { activeDefaultsSheet = null },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Done") }
                     }
                     "weeks" -> listOf(1, 2, 3, 4, 6, 8, 12).forEach { w ->
                         SheetOptionRow(
