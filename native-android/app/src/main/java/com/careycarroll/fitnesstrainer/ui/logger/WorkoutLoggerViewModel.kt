@@ -65,7 +65,8 @@ enum class ExerciseSubTab { TRACK, HISTORY, INFO }
 enum class LoggerLayoutMode(val label: String) {
     FOCUS("Focus"),
     LIST("List"),
-    CARD("Card")
+    CARD("Card"),
+    TIMER("Timer")
 }
 
 data class WodTimerState(
@@ -223,7 +224,8 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         val next = when (_layoutMode.value) {
             LoggerLayoutMode.FOCUS -> LoggerLayoutMode.LIST
             LoggerLayoutMode.LIST -> LoggerLayoutMode.CARD
-            LoggerLayoutMode.CARD -> LoggerLayoutMode.FOCUS
+            LoggerLayoutMode.CARD -> LoggerLayoutMode.TIMER
+            LoggerLayoutMode.TIMER -> LoggerLayoutMode.FOCUS
         }
         setLayoutMode(next)
     }
