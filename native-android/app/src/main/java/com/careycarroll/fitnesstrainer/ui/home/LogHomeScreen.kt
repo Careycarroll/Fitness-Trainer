@@ -606,8 +606,10 @@ private fun SessionCard(
                     }
                 }
             }
-            TextButton(onClick = onReschedule) {
-                Text("Reschedule")
+            if (session.status != "completed") {
+                TextButton(onClick = onReschedule) {
+                    Text("Reschedule")
+                }
             }
             IconButton(onClick = onDelete) {
                 Icon(

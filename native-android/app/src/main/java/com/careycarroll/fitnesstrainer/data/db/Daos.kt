@@ -69,7 +69,7 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
 
-    @Query("UPDATE workout_sessions SET date = :newDate WHERE id = :sessionId")
+    @Query("UPDATE workout_sessions SET date = :newDate WHERE id = :sessionId AND status != 'completed'")
     suspend fun rescheduleSession(sessionId: String, newDate: String)
 }
 
