@@ -3,6 +3,7 @@ package com.careycarroll.fitnesstrainer.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.careycarroll.fitnesstrainer.data.db.AndroidRoomRepository
 import com.careycarroll.fitnesstrainer.data.db.AppDatabase
 import com.careycarroll.fitnesstrainer.data.db.ExerciseEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutSessionEntity
@@ -28,6 +29,7 @@ class LogHomeViewModel(application: Application) : AndroidViewModel(application)
     private val workoutDao = db.workoutDao()
     private val templateDao = db.templateDao()
     private val exerciseDao = db.exerciseDao()
+    val sharedController = SharedHomeController(AndroidRoomRepository(db), viewModelScope)
 
     private val _currentMonth = MutableStateFlow(YearMonth.now())
     val currentMonth: StateFlow<YearMonth> = _currentMonth.asStateFlow()
@@ -89,6 +91,9 @@ class LogHomeViewModel(application: Application) : AndroidViewModel(application)
 
     fun setViewMode(mode: LogViewMode) {
         _viewMode.value = mode
+        sharedController.setViewMode(
+            if (mode == LogViewMode.CALENDAR) SharedLogViewMode.CALENDAR else SharedLogViewMode.LIST
+        )
     }
 
     fun createFreestyleWorkout(date: LocalDate, onCreated: (String) -> Unit) {

@@ -57,4 +57,41 @@ object DateHelper {
         val idx = (((days + 3) % 7 + 7) % 7).toInt()
         return weekdayNames[idx]
     }
+
+    private val monthNames = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+
+    fun yearMonthOf(isoDate: String): Pair<Int, Int> {
+        val parts = isoDate.split("-")
+        require(parts.size == 3) { "Invalid ISO date: $isoDate" }
+        return parts[0].toInt() to parts[1].toInt()
+    }
+
+    fun addMonths(year: Int, month: Int, delta: Int): Pair<Int, Int> {
+        val total = year * 12 + (month - 1) + delta
+        val y = kotlin.math.floor(total / 12.0).toInt()
+        val m = ((total % 12) + 12) % 12 + 1
+        return y to m
+    }
+
+    fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        1, 3, 5, 7, 8, 10, 12 -> 31
+        4, 6, 9, 11 -> 30
+        2 -> if ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)) 29 else 28
+        else -> 30
+    }
+
+    /** Returns `0` for Sunday, `1` for Monday, ..., `6` for Saturday. */
+    fun firstDayOffsetSundayZero(year: Int, month: Int): Int {
+        val days = daysFromCivil(year, month, 1)
+        // 1970-01-01 was Thursday (4 in Sun=0..Sat=6)
+        return (((days + 4) % 7 + 7) % 7).toInt()
+    }
+
+    fun monthName(month: Int): String = monthNames.getOrElse(month - 1) { "" }
+
+    fun formatDate(year: Int, month: Int, day: Int): String =
+        "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
 }

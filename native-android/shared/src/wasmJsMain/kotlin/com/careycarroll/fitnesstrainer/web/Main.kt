@@ -39,6 +39,8 @@ import com.careycarroll.fitnesstrainer.audio.WebAudioCuePlayer
 import com.careycarroll.fitnesstrainer.data.WebLocalStorageRepository
 import com.careycarroll.fitnesstrainer.domain.todayIsoDate
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
+import com.careycarroll.fitnesstrainer.ui.home.LogHomeContent
+import com.careycarroll.fitnesstrainer.ui.home.SharedHomeController
 import com.careycarroll.fitnesstrainer.ui.planner.ProgramsLibraryContent
 import com.careycarroll.fitnesstrainer.ui.planner.SharedPlannerController
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
@@ -69,10 +71,10 @@ fun main() {
         FitnessTrainerTheme {
             val scope = rememberCoroutineScope()
             val controller = remember { SharedPlannerController(repo, scope) }
+            val homeController = remember { SharedHomeController(repo, scope) }
             val defs by controller.defs.collectAsState()
             val program by controller.program.collectAsState()
             val weekIdx by controller.selectedWeekIdx.collectAsState()
-            val plannedSessions by repo.observeRecentSessions().collectAsState(initial = emptyList())
             var tab by remember { mutableStateOf(0) }
             var statusBanner by remember { mutableStateOf<String?>(null) }
 
@@ -218,40 +220,16 @@ fun main() {
                                 }
                             }
                         }
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Scheduled (${plannedSessions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    OutlinedButton(onClick = { audio.speakCue("Rest. Next: Back Squat", buzz = true) }) {
-                                        Text("Test Voice")
-                                    }
-                                }
-                            }
-                            items(plannedSessions, key = { it.id }) { sess ->
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text(sess.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text("${sess.date} · ${sess.status}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        else -> LogHomeContent(
+                            controller = homeController,
+                            templateItems = emptyList(),
+                            onOpenSession = { sessId ->
+                                statusBanner = "Opened session $sessId (Logger coming in Phase 6)"
+                                audio.speakCue("Workout ready", buzz = true)
+                            },
+                            onCreateFromTemplate = { _, _, _ -> },
+                            onNavigatePlanner = { tab = 1 }
+                        )
                     }
                 }
             }
