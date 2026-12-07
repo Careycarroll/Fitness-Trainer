@@ -245,7 +245,7 @@ fun SharedWorkoutLoggerContent(
                                             SharedBigStepper("Duration (sec)", "${activeSet.durationSec ?: 60}s", { controller.stepSet(activeSet.id, "durationSec", -5.0) }, { controller.stepSet(activeSet.id, "durationSec", 5.0) })
                                         }
                                         AnimatedVisibility(visible = showFanfare) {
-                                            Text("🎉 Set Complete!", color = AppColors.Success, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                            Text("✓ Set Complete!", color = AppColors.Success, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                         }
                                         Button(
                                             onClick = {

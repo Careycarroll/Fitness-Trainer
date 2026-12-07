@@ -601,7 +601,7 @@ fun PlannerContent(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (showPlannerControls) {
                                 OutlinedButton(onClick = { controller.updateRequest { it.copy(seed = it.seed + 1L) } }) {
-                                    Text("🎲 Reseed")
+                                    Text("Reseed")
                                 }
                             }
                             TextButton(onClick = { showPlannerControls = !showPlannerControls }) {
@@ -675,7 +675,7 @@ fun PlannerContent(
                                 )
                             }
                             Button(onClick = { activePlannerSheet = "schedule_program" }) {
-                                Text("📅 Schedule")
+                                Text("Schedule")
                             }
                         }
                         if (scheduledBanner != null) {

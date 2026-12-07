@@ -432,7 +432,7 @@ fun LogHomeContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("⚡ Quick Freestyle Workout")
+                    Text("Quick Freestyle Workout")
                 }
                 OutlinedButton(
                     onClick = {
@@ -442,7 +442,7 @@ fun LogHomeContent(
                     enabled = templateItems.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (templateItems.isEmpty()) "📋 Saved Templates (None yet)" else "📋 From Saved Template (${templateItems.size})")
+                    Text(if (templateItems.isEmpty()) "Saved Templates (None yet)" else "From Saved Template (${templateItems.size})")
                 }
                 OutlinedButton(
                     onClick = {
@@ -451,7 +451,7 @@ fun LogHomeContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("🛠️ Open Program Planner")
+                    Text("Open Program Planner")
                 }
                 OutlinedButton(
                     onClick = {
@@ -460,7 +460,7 @@ fun LogHomeContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("⏱️ Daily HIIT & WODs")
+                    Text("Daily HIIT & WODs")
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
