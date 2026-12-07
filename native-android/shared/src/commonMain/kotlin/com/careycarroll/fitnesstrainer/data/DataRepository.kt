@@ -29,4 +29,7 @@ interface DataRepository {
     suspend fun upsertProfile(profile: SharedEquipmentProfile)
     suspend fun setActiveProfile(profileId: String)
     suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>)
+
+    suspend fun exportSnapshot(): SharedBackupPayload
+    suspend fun importSnapshot(payload: SharedBackupPayload)
 }

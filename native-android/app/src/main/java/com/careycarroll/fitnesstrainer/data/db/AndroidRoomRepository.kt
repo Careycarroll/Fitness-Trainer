@@ -1,6 +1,7 @@
 package com.careycarroll.fitnesstrainer.data.db
 
 import com.careycarroll.fitnesstrainer.data.DataRepository
+import com.careycarroll.fitnesstrainer.data.SharedBackupPayload
 import com.careycarroll.fitnesstrainer.data.SharedBlock
 import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
@@ -115,6 +116,43 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
     override suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>) {
         if (db.profileDao().count() > 0 || profiles.isEmpty()) return
         profiles.forEach { upsertProfile(it) }
+    }
+
+    override suspend fun exportSnapshot(): SharedBackupPayload {
+        val sessions = db.workoutDao().getAllSessions().map { it.toShared() }
+        val blocks = db.workoutLoggerDao().getAllBlocks().map { it.toShared() }
+        val sets = db.workoutLoggerDao().getAllSets().map { it.toShared() }
+        val profiles = db.profileDao().getAll().map { p ->
+            val tokens = runCatching { json.decodeFromString<List<String>>(p.tokensJson) }.getOrDefault(emptyList())
+            SharedEquipmentProfile(
+                id = p.id,
+                name = p.name,
+                available = tokens,
+                isCustom = p.isCustom == 1,
+                isActive = p.isActive == 1,
+                updatedAt = p.updatedAt
+            )
+        }
+        val settings = db.settingsDao().getAll().associate { it.key to it.valueJson }
+        return SharedBackupPayload(
+            version = 2,
+            exportedAt = java.time.Instant.now().toString(),
+            sessions = sessions,
+            blocks = blocks,
+            sets = sets,
+            profiles = profiles,
+            settings = settings
+        )
+    }
+
+    override suspend fun importSnapshot(payload: SharedBackupPayload) {
+        if (payload.sessions.isNotEmpty()) upsertSessions(payload.sessions)
+        if (payload.blocks.isNotEmpty()) upsertBlocks(payload.blocks)
+        if (payload.sets.isNotEmpty()) upsertSets(payload.sets)
+        payload.profiles.forEach { upsertProfile(it) }
+        payload.settings.forEach { (k, v) ->
+            db.settingsDao().set(UserSettingEntity(k, v))
+        }
     }
 
     private fun WorkoutSessionEntity.toShared() = SharedSession(

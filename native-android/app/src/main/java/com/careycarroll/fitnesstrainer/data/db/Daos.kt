@@ -63,6 +63,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
     fun observeInProgressSession(): Flow<WorkoutSessionEntity?>
 
+    @Query("SELECT * FROM workout_sessions ORDER BY date DESC, started_at DESC")
+    suspend fun getAllSessions(): List<WorkoutSessionEntity>
+
     @Upsert
     suspend fun upsertSession(session: WorkoutSessionEntity)
 
@@ -96,6 +99,9 @@ interface ProfileDao {
     @Query("SELECT * FROM equipment_profiles ORDER BY is_active DESC, name ASC")
     fun observeAll(): Flow<List<EquipmentProfileEntity>>
 
+    @Query("SELECT * FROM equipment_profiles ORDER BY is_active DESC, name ASC")
+    suspend fun getAll(): List<EquipmentProfileEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(profile: EquipmentProfileEntity)
 
@@ -116,4 +122,7 @@ interface SettingsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun set(setting: UserSettingEntity)
+
+    @Query("SELECT * FROM user_settings")
+    suspend fun getAll(): List<UserSettingEntity>
 }

@@ -45,7 +45,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,8 +104,11 @@ private fun groupEquipmentTokens(tokens: List<String>): List<Pair<String, List<S
 fun SharedSettingsContent(
     controller: SharedSecondaryController,
     audio: AudioCuePlayer,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onExportBackupJson: ((String) -> Unit)? = null,
+    onImportBackupJson: (((String) -> Unit) -> Unit)? = null
 ) {
+    val scope = rememberCoroutineScope()
     val themeColor by controller.themeColor.collectAsState()
     val accentColor by controller.accentColor.collectAsState()
     val unit by controller.unit.collectAsState()
@@ -111,6 +116,7 @@ fun SharedSettingsContent(
     val plannerDefaults by controller.plannerDefaults.collectAsState()
     val profiles by controller.equipmentProfiles.collectAsState()
     val allTokens by controller.equipmentTokens.collectAsState()
+    val backupStatus by controller.backupStatus.collectAsState()
     val activeProfile = profiles.firstOrNull { it.isActive } ?: profiles.firstOrNull()
     val activeTokens = remember(activeProfile?.available) {
         activeProfile?.available?.toSet() ?: emptySet()
@@ -290,6 +296,55 @@ fun SharedSettingsContent(
                                 }
                                 Text("$selectedCount / ${tokens.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onExportBackupJson != null || onImportBackupJson != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Data & Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        HorizontalDivider()
+                        Text(
+                            "Export or import a JSON snapshot of workouts, sets, equipment profiles, templates, meals, and settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (onExportBackupJson != null) {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            val raw = controller.buildBackupJson()
+                                            onExportBackupJson(raw)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Export JSON") }
+                            }
+                            if (onImportBackupJson != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onImportBackupJson { raw ->
+                                            controller.importBackupJson(raw)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Import JSON") }
+                            }
+                        }
+                        if (!backupStatus.isNullOrBlank()) {
+                            Text(
+                                backupStatus!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

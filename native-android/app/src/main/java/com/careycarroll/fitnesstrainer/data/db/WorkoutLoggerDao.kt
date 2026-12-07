@@ -42,6 +42,12 @@ interface WorkoutLoggerDao {
     @Query("SELECT * FROM logged_sets WHERE id = :setId LIMIT 1")
     suspend fun getSet(setId: String): LoggedSetEntity?
 
+    @Query("SELECT * FROM workout_blocks ORDER BY order_index ASC")
+    suspend fun getAllBlocks(): List<WorkoutBlockEntity>
+
+    @Query("SELECT * FROM logged_sets ORDER BY order_index ASC")
+    suspend fun getAllSets(): List<LoggedSetEntity>
+
     @Upsert
     suspend fun upsertSession(session: WorkoutSessionEntity)
 

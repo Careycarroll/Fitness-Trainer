@@ -1,5 +1,6 @@
 package com.careycarroll.fitnesstrainer.data
 
+import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -164,6 +165,33 @@ class WebLocalStorageRepository : DataRepository {
     override suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>) {
         if (profilesFlow.value.isNotEmpty() || profiles.isEmpty()) return
         saveProfiles(profiles)
+    }
+
+    override suspend fun exportSnapshot(): SharedBackupPayload = SharedBackupPayload(
+        version = 2,
+        exportedAt = "${nowEpochMillis()}",
+        sessions = sessionsFlow.value,
+        blocks = blocksFlow.value,
+        sets = setsFlow.value,
+        profiles = profilesFlow.value,
+        settings = settingsFlow.value
+    )
+
+    override suspend fun importSnapshot(payload: SharedBackupPayload) {
+        if (payload.sessions.isNotEmpty()) upsertSessions(payload.sessions)
+        if (payload.blocks.isNotEmpty()) upsertBlocks(payload.blocks)
+        if (payload.sets.isNotEmpty()) upsertSets(payload.sets)
+        if (payload.profiles.isNotEmpty()) {
+            val ids = payload.profiles.map { it.id }.toSet()
+            val merged = (profilesFlow.value.filterNot { it.id in ids } + payload.profiles)
+                .sortedWith(compareByDescending<SharedEquipmentProfile> { it.isActive }.thenBy { it.name })
+            saveProfiles(merged)
+        }
+        if (payload.settings.isNotEmpty()) {
+            val next = settingsFlow.value + payload.settings
+            settingsFlow.value = next
+            jsSetItem(KEY_SETTINGS, json.encodeToString(next))
+        }
     }
 
     private companion object {

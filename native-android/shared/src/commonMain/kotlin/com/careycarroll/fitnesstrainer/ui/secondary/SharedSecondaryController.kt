@@ -1,6 +1,7 @@
 package com.careycarroll.fitnesstrainer.ui.secondary
 
 import com.careycarroll.fitnesstrainer.data.DataRepository
+import com.careycarroll.fitnesstrainer.data.SharedBackupPayload
 import com.careycarroll.fitnesstrainer.data.SharedBodyMetric
 import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
@@ -67,42 +68,49 @@ class SharedSecondaryController(
     private val _equipmentTokens = MutableStateFlow<List<String>>(emptyList())
     val equipmentTokens: StateFlow<List<String>> = _equipmentTokens.asStateFlow()
 
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
     init {
         scope.launch {
-            repo.getSetting("theme_color")?.let { raw ->
-                _themeColor.value = AppColorTheme.fromKey(raw.trim('"'))
+            loadSettingsFromRepo()
+        }
+    }
+
+    private suspend fun loadSettingsFromRepo() {
+        repo.getSetting("theme_color")?.let { raw ->
+            _themeColor.value = AppColorTheme.fromKey(raw.trim('"'))
+        }
+        repo.getSetting("accent_color")?.let { raw ->
+            _accentColor.value = AppAccentColor.fromKey(raw.trim('"'))
+        }
+        repo.getSetting("weight_unit")?.let { raw ->
+            val clean = raw.trim('"')
+            if (clean == "lb" || clean == "kg") _unit.value = clean
+        }
+        repo.getSetting("training_defaults")?.let { raw ->
+            runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()?.let {
+                _trainingDefaults.value = it
             }
-            repo.getSetting("accent_color")?.let { raw ->
-                _accentColor.value = AppAccentColor.fromKey(raw.trim('"'))
+        }
+        repo.getSetting("planner_defaults")?.let { raw ->
+            runCatching { json.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()?.let {
+                _plannerDefaults.value = it
             }
-            repo.getSetting("weight_unit")?.let { raw ->
-                val clean = raw.trim('"')
-                if (clean == "lb" || clean == "kg") _unit.value = clean
+        }
+        repo.getSetting("shared_meals")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedMealLog>>(raw) }.getOrNull()?.let {
+                _meals.value = it
             }
-            repo.getSetting("training_defaults")?.let { raw ->
-                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()?.let {
-                    _trainingDefaults.value = it
-                }
+        }
+        repo.getSetting("shared_body_metrics")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedBodyMetric>>(raw) }.getOrNull()?.let {
+                _bodyMetrics.value = it
             }
-            repo.getSetting("planner_defaults")?.let { raw ->
-                runCatching { json.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()?.let {
-                    _plannerDefaults.value = it
-                }
-            }
-            repo.getSetting("shared_meals")?.let { raw ->
-                runCatching { json.decodeFromString<List<SharedMealLog>>(raw) }.getOrNull()?.let {
-                    _meals.value = it
-                }
-            }
-            repo.getSetting("shared_body_metrics")?.let { raw ->
-                runCatching { json.decodeFromString<List<SharedBodyMetric>>(raw) }.getOrNull()?.let {
-                    _bodyMetrics.value = it
-                }
-            }
-            repo.getSetting("shared_templates")?.let { raw ->
-                runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
-                    _templates.value = it
-                }
+        }
+        repo.getSetting("shared_templates")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
+                _templates.value = it
             }
         }
     }
@@ -227,5 +235,24 @@ class SharedSecondaryController(
         val next = _templates.value.filterNot { it.id == id }
         _templates.value = next
         scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+
+    suspend fun buildBackupJson(): String {
+        val snapshot = repo.exportSnapshot()
+        _backupStatus.value = "Exported ${snapshot.sessions.size} sessions, ${snapshot.sets.size} sets, ${snapshot.profiles.size} profiles."
+        return json.encodeToString(snapshot)
+    }
+
+    fun importBackupJson(raw: String) {
+        scope.launch {
+            runCatching {
+                val payload = json.decodeFromString<SharedBackupPayload>(raw)
+                repo.importSnapshot(payload)
+                loadSettingsFromRepo()
+                _backupStatus.value = "Imported ${payload.sessions.size} sessions, ${payload.sets.size} sets, ${payload.profiles.size} profiles, ${payload.settings.size} settings."
+            }.onFailure { err ->
+                _backupStatus.value = "Import failed: ${err.message}"
+            }
+        }
     }
 }

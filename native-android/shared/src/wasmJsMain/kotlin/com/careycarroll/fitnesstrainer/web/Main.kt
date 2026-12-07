@@ -105,6 +105,32 @@ private enum class WebDest(val title: String) {
     GUIDE("Training Guide")
 }
 
+@JsFun("""(filename, content) => {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}""")
+private external fun jsDownloadJson(filename: String, content: String)
+
+@JsFun("""(onLoaded) => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.onchange = () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    file.text().then((text) => onLoaded(text));
+  };
+  input.click();
+}""")
+private external fun jsPickJsonFile(onLoaded: (JsString) -> Unit)
+
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 fun main() {
     val repo = WebLocalStorageRepository()
@@ -335,7 +361,13 @@ fun main() {
                                 )
                                 WebDest.SETTINGS -> SharedSettingsContent(
                                     controller = secondaryController,
-                                    audio = audio
+                                    audio = audio,
+                                    onExportBackupJson = { text ->
+                                        jsDownloadJson("fitness-trainer-backup.json", text)
+                                    },
+                                    onImportBackupJson = { onRaw ->
+                                        jsPickJsonFile { raw -> onRaw(raw.toString()) }
+                                    }
                                 )
                                 WebDest.TEMPLATES -> SharedTemplatesContent(
                                     controller = secondaryController,
