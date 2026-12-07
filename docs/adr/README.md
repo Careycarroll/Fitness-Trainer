@@ -20,7 +20,7 @@ That history is the point: it shows what was believed and why it changed.
 Nobody reads these front to back. You arrive with a question — start here.
 
 **Platform, storage, and process**
-[001](ADR-001-platform-web-pwa.md) · [004](ADR-004-storage-indexeddb-export.md) · [005](ADR-005-fork-scaffolding.md) · [007](ADR-007-no-deadline-quality-gates.md) · [011](ADR-011-persistence-gate.md) · [031](ADR-031-planner-not-logger.md) · [033](ADR-033-capacitor-android-logger-then-kotlin.md)
+[001](ADR-001-platform-web-pwa.md) · [004](ADR-004-storage-indexeddb-export.md) · [005](ADR-005-fork-scaffolding.md) · [007](ADR-007-no-deadline-quality-gates.md) · [011](ADR-011-persistence-gate.md) · [031](ADR-031-planner-not-logger.md) · [033](ADR-033-capacitor-android-logger-then-kotlin.md) · [039](ADR-039-kotlin-compose-multiplatform.md)
 
 **Engine and generation**
 [002](ADR-002-deterministic-rules-engine.md) · [010](ADR-010-styles-as-data.md) · [013](ADR-013-equipment-profiles-and-first-style.md) · [014](ADR-014-editable-profiles-and-whole-session-conditioning.md) · [015](ADR-015-arbitrary-training-days.md) · [027](ADR-027-block-setgroup-nesting.md) · [032](ADR-032-workout-of-the-day-and-benchmark-presets.md) · [034](ADR-034-injury-contraindication-filtering.md) · [035](ADR-035-periodization-model-ownership.md) · [037](ADR-037-movement-equivalence-classes.md)
@@ -78,6 +78,7 @@ Nobody reads these front to back. You arrive with a question — start here.
 | [036](ADR-036-bulk-catalog-source-and-licence.md) | Bulk catalog import source, licence, and column policy | ACCEPTED | 006, 012, 016, 026 | `free-exercise-db` (Unlicense) is the sole approved import source; no silent defaults. |
 | [037](ADR-037-movement-equivalence-classes.md) | Movement equivalence classes and implement variations | ACCEPTED | 002, 012, 023, 026 | Derived from `(exerciseFamily, pattern)`; e1RM stays per `exerciseId`. |
 | [038](ADR-038-mobility-third-domain.md) | Mobility as a third domain: yoga, pilates, and flexibility | ACCEPTED | 002, 009, 010, 012, 027 | `mobility` domain uses `flow` blocks, `holdSeconds`, and feasible `position` transitions. |
+| [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | ACCEPTED | 001, 033 | Single `:shared` KMP/CMP codebase for engine and UI across all targets. |
 
 ---
 

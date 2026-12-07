@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FitnessTrainerNative"
 include(":app")
+include(":shared")

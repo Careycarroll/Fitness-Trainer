@@ -20,6 +20,7 @@ import com.careycarroll.fitnesstrainer.engine.GeneratedWeek
 import com.careycarroll.fitnesstrainer.engine.StaticProgramDef
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
+import com.careycarroll.fitnesstrainer.engine.loadFromAssets
 import com.careycarroll.fitnesstrainer.engine.StyleDef
 import com.careycarroll.fitnesstrainer.ui.secondary.KnownMaxEntry
 import com.careycarroll.fitnesstrainer.ui.secondary.PlannerDefaultsState

@@ -1,6 +1,5 @@
 package com.careycarroll.fitnesstrainer.engine
 
-import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.max
@@ -191,20 +190,29 @@ data class EngineDefs(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun loadFromAssets(context: Context): EngineDefs {
-            fun readAsset(path: String): String =
-                context.assets.open(path).bufferedReader().use { it.readText() }
-            val staticProgs = runCatching {
-                json.decodeFromString<StaticProgramsFile>(readAsset("data/static_programs.json")).programs
-            }.getOrDefault(emptyList())
+        fun loadFromJson(
+            exercisesJson: String,
+            stylesJson: String,
+            splitsJson: String,
+            equipmentJson: String,
+            benchmarksJson: String,
+            landmarksJson: String,
+            mobilityFlowsJson: String,
+            staticProgramsJson: String? = null
+        ): EngineDefs {
+            val staticProgs = staticProgramsJson?.let { raw ->
+                runCatching {
+                    json.decodeFromString<StaticProgramsFile>(raw).programs
+                }.getOrDefault(emptyList())
+            } ?: emptyList()
             return EngineDefs(
-                exercises = json.decodeFromString<ExercisesSeedFile>(readAsset("data/exercises.seed.json")).exercises,
-                styles = json.decodeFromString<StylesFile>(readAsset("data/styles.json")).styles,
-                splits = json.decodeFromString<SplitsFile>(readAsset("data/splits.json")).splits,
-                equipmentProfiles = json.decodeFromString<EquipmentFile>(readAsset("data/equipment.json")).profiles,
-                benchmarks = json.decodeFromString<BenchmarksFile>(readAsset("data/benchmarks.json")).benchmarks,
-                landmarks = json.decodeFromString<LandmarksFile>(readAsset("data/landmarks.json")).landmarks,
-                mobilityFlows = json.decodeFromString<MobilityFlowsFile>(readAsset("data/mobility-flows.json")).flows,
+                exercises = json.decodeFromString<ExercisesSeedFile>(exercisesJson).exercises,
+                styles = json.decodeFromString<StylesFile>(stylesJson).styles,
+                splits = json.decodeFromString<SplitsFile>(splitsJson).splits,
+                equipmentProfiles = json.decodeFromString<EquipmentFile>(equipmentJson).profiles,
+                benchmarks = json.decodeFromString<BenchmarksFile>(benchmarksJson).benchmarks,
+                landmarks = json.decodeFromString<LandmarksFile>(landmarksJson).landmarks,
+                mobilityFlows = json.decodeFromString<MobilityFlowsFile>(mobilityFlowsJson).flows,
                 staticPrograms = staticProgs
             )
         }

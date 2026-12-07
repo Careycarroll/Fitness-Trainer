@@ -35,7 +35,8 @@ object WorkoutLogic {
 
     fun formatNum(value: Double?): String {
         if (value == null) return ""
-        return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+        val rounded = (value * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
     }
 
     fun estimate1RmKg(weightKg: Double, reps: Int): Double {
@@ -112,14 +113,16 @@ object WorkoutLogic {
         val currentRound: Int?,
         val totalRounds: Int?,
         val currentMovement: String,
-        val nextMovement: String
+        val nextMovement: String,
+        val phase: String = "work",
+        val phaseRemaining: Int? = null
     )
 
     fun formatClock(totalSeconds: Int): String {
         val sec = max(0, totalSeconds)
         val m = sec / 60
         val s = sec % 60
-        return "%02d:%02d".format(m, s)
+        return "${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
     }
 
     fun computeConditioningState(
@@ -162,7 +165,9 @@ object WorkoutLogic {
                 currentRound = roundIdx + 1,
                 totalRounds = totalRounds,
                 currentMovement = curMv,
-                nextMovement = nextMv
+                nextMovement = nextMv,
+                phase = if (completed) "done" else "work",
+                phaseRemaining = roundRem
             )
         }
 
@@ -178,7 +183,9 @@ object WorkoutLogic {
                 currentRound = null,
                 totalRounds = null,
                 currentMovement = mvs.joinToString(" → "),
-                nextMovement = if (completed) "Time Cap Reached" else "Repeat until cap"
+                nextMovement = if (completed) "Time Cap Reached" else "Repeat until cap",
+                phase = if (completed) "done" else "work",
+                phaseRemaining = remaining
             )
         }
 
@@ -200,7 +207,9 @@ object WorkoutLogic {
                 currentRound = roundIdx + 1,
                 totalRounds = totalRounds,
                 currentMovement = mvs[roundIdx % mvs.size],
-                nextMovement = if (completed) "Finished" else if (isWork) "Rest (10s)" else mvs[(roundIdx + 1) % mvs.size]
+                nextMovement = if (completed) "Finished" else if (isWork) "Rest (10s)" else mvs[(roundIdx + 1) % mvs.size],
+                phase = if (completed) "done" else if (isWork) "work" else "rest",
+                phaseRemaining = rem
             )
         }
 
@@ -234,7 +243,9 @@ object WorkoutLogic {
                     isWork && restSec > 0 -> "Rest (${restSec}s) → ${mvs[nextStation]}"
                     stepIdx + 1 < totalSteps -> mvs[nextStation]
                     else -> "Final Station"
-                }
+                },
+                phase = if (completed) "done" else if (isWork) "work" else "rest",
+                phaseRemaining = rem
             )
         }
 
@@ -247,7 +258,9 @@ object WorkoutLogic {
             currentRound = null,
             totalRounds = null,
             currentMovement = mvs.joinToString(" · "),
-            nextMovement = if (cap > 0) "Cap ${formatClock(cap)}" else "Log time when done"
+            nextMovement = if (cap > 0) "Cap ${formatClock(cap)}" else "Log time when done",
+            phase = if (cap > 0 && elapsed >= cap) "done" else "work",
+            phaseRemaining = if (cap > 0) max(0, cap - elapsed) else null
         )
     }
 }

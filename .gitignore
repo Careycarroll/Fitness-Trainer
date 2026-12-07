@@ -13,6 +13,12 @@ coverage/
 *.pre-remap
 import-sources/
 
+# Native Android / Gradle local artifacts
+native-android/local.properties
+native-android/.gradle/
+native-android/**/build/
+LOCAL_EMULATOR.md
+
 # Preset program templates (#81, M7.6).
 #
 # The MECHANISM ships; the TEMPLATES do not. Sets and reps are facts, but the
