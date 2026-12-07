@@ -26,6 +26,8 @@ import com.careycarroll.fitnesstrainer.data.WebLocalStorageRepository
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeContent
 import com.careycarroll.fitnesstrainer.ui.home.SharedHomeController
+import com.careycarroll.fitnesstrainer.ui.logger.SharedLoggerController
+import com.careycarroll.fitnesstrainer.ui.logger.SharedWorkoutLoggerContent
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerContent
 import com.careycarroll.fitnesstrainer.ui.planner.ProgramsLibraryContent
 import com.careycarroll.fitnesstrainer.ui.planner.SharedPlannerController
@@ -58,6 +60,8 @@ fun main() {
             val scope = rememberCoroutineScope()
             val controller = remember { SharedPlannerController(repo, scope) }
             val homeController = remember { SharedHomeController(repo, scope) }
+            val loggerController = remember { SharedLoggerController(repo, audio, scope) }
+            val activeSessId by loggerController.sessionId.collectAsState()
             val defs by controller.defs.collectAsState()
             val program by controller.program.collectAsState()
             var tab by remember { mutableStateOf(0) }
@@ -77,6 +81,7 @@ fun main() {
                     )
                 }.onSuccess { loaded ->
                     controller.initWithDefs(loaded)
+                    loggerController.setExercisesCatalog(loaded.exercises)
                 }.onFailure { err ->
                     statusBanner = "Failed to load data: ${err.message}"
                 }
@@ -128,7 +133,13 @@ fun main() {
                         }
                     }
 
-                    when (tab) {
+                    if (activeSessId != null) {
+                        SharedWorkoutLoggerContent(
+                            controller = loggerController,
+                            onClose = { loggerController.closeSession() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else when (tab) {
                         0 -> ProgramsLibraryContent(
                             defs = defs,
                             currentProgram = program,
@@ -144,28 +155,17 @@ fun main() {
                         1 -> PlannerContent(
                             controller = controller,
                             showWodMode = false,
-                            onOpenSession = { sessId ->
-                                statusBanner = "Started session $sessId"
-                                audio.speakCue("Workout ready", buzz = true)
-                                tab = 3
-                            }
+                            onOpenSession = { sessId -> loggerController.openSession(sessId) }
                         )
                         2 -> PlannerContent(
                             controller = controller,
                             showWodMode = true,
-                            onOpenSession = { sessId ->
-                                statusBanner = "Started WOD $sessId"
-                                audio.speakCue("WOD ready", buzz = true)
-                                tab = 3
-                            }
+                            onOpenSession = { sessId -> loggerController.openSession(sessId) }
                         )
                         else -> LogHomeContent(
                             controller = homeController,
                             templateItems = emptyList(),
-                            onOpenSession = { sessId ->
-                                statusBanner = "Opened session $sessId"
-                                audio.speakCue("Workout ready", buzz = true)
-                            },
+                            onOpenSession = { sessId -> loggerController.openSession(sessId) },
                             onCreateFromTemplate = { _, _, _ -> },
                             onNavigatePlanner = { wod -> tab = if (wod) 2 else 1 }
                         )

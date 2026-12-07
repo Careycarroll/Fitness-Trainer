@@ -1,0 +1,428 @@
+package com.careycarroll.fitnesstrainer.ui.logger
+
+import com.careycarroll.fitnesstrainer.audio.AudioCuePlayer
+import com.careycarroll.fitnesstrainer.data.DataRepository
+import com.careycarroll.fitnesstrainer.data.SharedBlock
+import com.careycarroll.fitnesstrainer.data.SharedSession
+import com.careycarroll.fitnesstrainer.data.SharedSet
+import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
+import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlin.math.max
+import kotlin.random.Random
+
+data class SharedActiveKey(val blockId: String, val exerciseId: String)
+
+enum class SharedLayoutMode(val label: String) {
+    FOCUS("Focus"),
+    LIST("List"),
+    CARD("Card"),
+    TIMER("Timer")
+}
+
+data class SharedWodTimerState(
+    val blockId: String? = null,
+    val running: Boolean = false,
+    val accumulatedSec: Int = 0,
+    val startedMs: Long = 0L,
+    val prepRemainingSec: Int = 0,
+    val prepEndMs: Long = 0L
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SharedLoggerController(
+    private val repo: DataRepository,
+    private val audio: AudioCuePlayer,
+    private val scope: CoroutineScope
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _sessionId = MutableStateFlow<String?>(null)
+    val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
+
+    private val _activeExercise = MutableStateFlow<SharedActiveKey?>(null)
+    val activeExercise: StateFlow<SharedActiveKey?> = _activeExercise.asStateFlow()
+
+    private val _focusedSetId = MutableStateFlow<String?>(null)
+    val focusedSetId: StateFlow<String?> = _focusedSetId.asStateFlow()
+
+    private val _layoutMode = MutableStateFlow(SharedLayoutMode.FOCUS)
+    val layoutMode: StateFlow<SharedLayoutMode> = _layoutMode.asStateFlow()
+
+    private val _unit = MutableStateFlow("lb")
+    val unit: StateFlow<String> = _unit.asStateFlow()
+
+    private val _wodTimer = MutableStateFlow(SharedWodTimerState())
+    val wodTimer: StateFlow<SharedWodTimerState> = _wodTimer.asStateFlow()
+
+    private val _wodElapsedSec = MutableStateFlow(0)
+    val wodElapsedSec: StateFlow<Int> = _wodElapsedSec.asStateFlow()
+
+    private val _exercises = MutableStateFlow<Map<String, EngineExerciseDef>>(emptyMap())
+    val exercises: StateFlow<Map<String, EngineExerciseDef>> = _exercises.asStateFlow()
+
+    val session: StateFlow<SharedSession?> = _sessionId.flatMapLatest { sid ->
+        if (sid == null) flowOf(null)
+        else repo.observeRecentSessions().map { list -> list.find { it.id == sid } }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    val blocks: StateFlow<List<SharedBlock>> = _sessionId.flatMapLatest { sid ->
+        if (sid == null) flowOf(emptyList()) else repo.observeBlocks(sid)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val sets: StateFlow<List<SharedSet>> = _sessionId.flatMapLatest { sid ->
+        if (sid == null) flowOf(emptyList()) else repo.observeSets(sid)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        scope.launch {
+            repo.getSetting("logger_layout_mode")?.let { raw ->
+                runCatching { SharedLayoutMode.valueOf(raw) }.getOrNull()?.let { _layoutMode.value = it }
+            }
+        }
+        scope.launch {
+            var lastPrepSpoken = -1
+            var lastBlockId: String? = null
+            var lastPhase: String? = null
+            var lastCompleted = false
+            var lastCueSec = -1
+            var hadPrep = false
+            while (true) {
+                val wt = _wodTimer.value
+                if (wt.running && wt.blockId != null && wt.prepEndMs > 0L) {
+                    val prepRem = ((wt.prepEndMs - nowEpochMillis() + 999L) / 1000L).toInt().coerceAtLeast(0)
+                    if (prepRem > 0) {
+                        hadPrep = true
+                        if (prepRem != wt.prepRemainingSec) _wodTimer.value = wt.copy(prepRemainingSec = prepRem)
+                        if (prepRem != lastPrepSpoken) {
+                            lastPrepSpoken = prepRem
+                            if (prepRem == 5 || (prepRem > 5 && prepRem % 5 == 0)) {
+                                val firstExId = sets.value.firstOrNull { it.blockId == wt.blockId && it.setType != "warmup" }?.exerciseId
+                                val phrase = firstExId?.let { _exercises.value[it]?.name ?: it } ?: "Get ready"
+                                audio.speakCue(phrase, buzz = true, flush = true)
+                            } else if (prepRem in 1..3) {
+                                audio.speakCue(prepRem.toString(), buzz = true, flush = true)
+                            }
+                        }
+                        delay(100L)
+                        continue
+                    } else {
+                        lastPrepSpoken = -1
+                        _wodTimer.value = wt.copy(prepRemainingSec = 0, prepEndMs = 0L, startedMs = nowEpochMillis())
+                    }
+                }
+                val curWt = _wodTimer.value
+                val elapsed = if (curWt.running) {
+                    curWt.accumulatedSec + ((nowEpochMillis() - curWt.startedMs) / 1000L).toInt().coerceAtLeast(0)
+                } else curWt.accumulatedSec
+                _wodElapsedSec.value = elapsed
+
+                if (curWt.running && curWt.blockId != null) {
+                    val blk = blocks.value.find { it.id == curWt.blockId }
+                    if (blk != null && blk.blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                        val blkSets = sets.value.filter { it.blockId == blk.id && it.setType != "warmup" && it.parentSetId == null }
+                        val byEx = blkSets.groupBy { it.exerciseId }.values.toList()
+                        val exMap = _exercises.value
+                        val movements = byEx.mapNotNull { list ->
+                            list.firstOrNull()?.let { exMap[it.exerciseId]?.name ?: it.exerciseId }
+                        }
+                        val firstTimed = blkSets.firstOrNull { it.durationSec != null && it.durationSec > 0 }
+                        val wst = WorkoutLogic.computeConditioningState(
+                            mode = blk.blockType,
+                            elapsedSec = elapsed,
+                            roundsTarget = blk.roundsTarget,
+                            timeCapSec = blk.timeCapSec,
+                            movements = movements,
+                            roundLabels = movements,
+                            intervalWorkSec = firstTimed?.durationSec,
+                            intervalRestSec = firstTimed?.restSec ?: 0
+                        )
+                        if (curWt.blockId != lastBlockId) {
+                            lastBlockId = curWt.blockId
+                            lastPhase = wst.phase
+                            lastCompleted = wst.completed
+                            lastCueSec = elapsed
+                            audio.speakCue(if (hadPrep) "Begin" else "Begin. ${wst.currentMovement}", buzz = true, flush = true)
+                            hadPrep = false
+                        } else if (wst.completed && !lastCompleted) {
+                            lastCompleted = true
+                            audio.speakCue("Workout complete", buzz = true, flush = true)
+                        } else if (!wst.completed && wst.phase != lastPhase) {
+                            lastPhase = wst.phase
+                            val cue = if (wst.phase == "rest") {
+                                if (wst.nextMovement == "Finished") "Rest" else "Rest. Next: ${wst.nextMovement}"
+                            } else wst.currentMovement
+                            audio.speakCue(cue, buzz = true, flush = true)
+                        } else if (!wst.completed && wst.phaseRemaining != null && elapsed != lastCueSec) {
+                            lastCueSec = elapsed
+                            val pRem = wst.phaseRemaining!!
+                            if (wst.phase == "rest" && pRem == 5 && wst.nextMovement != "Finished") {
+                                audio.speakCue("${wst.nextMovement} in 5", buzz = true, flush = false)
+                            } else if (wst.phase == "work" && pRem == 10) {
+                                audio.speakCue("10 seconds", buzz = false, flush = false)
+                            } else if (wst.phase == "work" && pRem in 1..3) {
+                                audio.speakCue("", buzz = true, flush = false)
+                            }
+                        }
+                    }
+                } else {
+                    lastBlockId = null
+                    lastPhase = null
+                    lastCompleted = false
+                    lastCueSec = -1
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    fun setExercisesCatalog(list: List<EngineExerciseDef>) {
+        _exercises.value = list.associateBy { it.id }
+    }
+
+    fun openSession(sessionId: String) {
+        _sessionId.value = sessionId
+        _activeExercise.value = null
+        _focusedSetId.value = null
+        scope.launch {
+            val sess = repo.observeRecentSessions().first().find { it.id == sessionId }
+            if (sess?.status == "in_progress") {
+                val b = repo.observeBlocks(sessionId).first()
+                val s = repo.observeSets(sessionId).first()
+                val order = buildFocusOrder(b, s)
+                val target = order.firstOrNull { step -> s.any { it.id == step.third && it.isComplete == 0 } } ?: order.firstOrNull()
+                if (target != null && _sessionId.value == sessionId) {
+                    _activeExercise.value = SharedActiveKey(target.first, target.second)
+                    _focusedSetId.value = target.third
+                }
+            }
+        }
+    }
+
+    fun closeSession() {
+        _sessionId.value = null
+        _activeExercise.value = null
+    }
+
+    fun selectExercise(blockId: String, exerciseId: String) {
+        _activeExercise.value = SharedActiveKey(blockId, exerciseId)
+        _focusedSetId.value = null
+    }
+
+    fun backToOverview() {
+        _activeExercise.value = null
+    }
+
+    fun setLayoutMode(mode: SharedLayoutMode) {
+        _layoutMode.value = mode
+        scope.launch { repo.setSetting("logger_layout_mode", mode.name) }
+    }
+
+    fun cycleLayoutMode() {
+        val next = when (_layoutMode.value) {
+            SharedLayoutMode.FOCUS -> SharedLayoutMode.LIST
+            SharedLayoutMode.LIST -> SharedLayoutMode.CARD
+            SharedLayoutMode.CARD -> SharedLayoutMode.TIMER
+            SharedLayoutMode.TIMER -> SharedLayoutMode.FOCUS
+        }
+        setLayoutMode(next)
+    }
+
+    private fun buildFocusOrder(allBlocks: List<SharedBlock>, allSets: List<SharedSet>): List<Triple<String, String, String>> =
+        buildList {
+            for (blk in allBlocks) {
+                val primary = allSets.filter { it.blockId == blk.id && it.parentSetId == null }
+                val exIds = primary.map { it.exerciseId }.distinct()
+                if (WorkoutLogic.isGroupedBlockType(blk.blockType) && exIds.size > 1) {
+                    val byEx = exIds.associateWith { eId -> primary.filter { it.exerciseId == eId } }
+                    val maxSets = byEx.values.maxOfOrNull { it.size } ?: 0
+                    for (r in 0 until maxSets) {
+                        for (eId in exIds) {
+                            byEx[eId]?.getOrNull(r)?.let { add(Triple(blk.id, eId, it.id)) }
+                        }
+                    }
+                } else {
+                    for (eId in exIds) {
+                        primary.filter { it.exerciseId == eId }.forEach { add(Triple(blk.id, eId, it.id)) }
+                    }
+                }
+            }
+        }
+
+    fun navigateFocusSet(delta: Int) {
+        val order = buildFocusOrder(blocks.value, sets.value)
+        if (order.isEmpty()) return
+        val curKey = _activeExercise.value
+        val curIdx = order.indexOfFirst { it.third == _focusedSetId.value }.takeIf { it >= 0 }
+            ?: order.indexOfFirst { it.first == curKey?.blockId && it.second == curKey?.exerciseId }.takeIf { it >= 0 }
+            ?: 0
+        val target = order[(curIdx + delta).coerceIn(0, order.lastIndex)]
+        _activeExercise.value = SharedActiveKey(target.first, target.second)
+        _focusedSetId.value = target.third
+    }
+
+    fun stepSet(setId: String, field: String, delta: Double) {
+        val st = sets.value.find { it.id == setId } ?: return
+        val u = _unit.value
+        val updated = when (field) {
+            "weightKg" -> {
+                val curDisp = WorkoutLogic.kgToDisplay(st.weightKg, u)
+                val nextDisp = max(0.0, curDisp + delta)
+                st.copy(weightKg = WorkoutLogic.displayToKg(nextDisp, u))
+            }
+            "reps" -> st.copy(reps = max(0, (st.reps ?: 0) + delta.toInt()))
+            "durationSec" -> st.copy(durationSec = max(0, (st.durationSec ?: 0) + delta.toInt()))
+            else -> st
+        }
+        scope.launch { repo.upsertSets(listOf(updated)) }
+    }
+
+    fun updateSetRir(setId: String, rir: Double) {
+        val st = sets.value.find { it.id == setId } ?: return
+        scope.launch { repo.upsertSets(listOf(st.copy(rir = rir))) }
+    }
+
+    fun markSetAsWarmup(setId: String) {
+        val st = sets.value.find { it.id == setId } ?: return
+        scope.launch { repo.upsertSets(listOf(st.copy(setType = if (st.setType == "warmup") "working" else "warmup"))) }
+    }
+
+    fun markSetAsFailure(setId: String) {
+        val st = sets.value.find { it.id == setId } ?: return
+        scope.launch { repo.upsertSets(listOf(st.copy(rir = if (st.rir == 0.0) 2.0 else 0.0))) }
+    }
+
+    fun toggleSetComplete(setId: String, checked: Boolean) {
+        val sid = _sessionId.value ?: return
+        val st = sets.value.find { it.id == setId } ?: return
+        val updated = st.copy(isComplete = if (checked) 1 else 0)
+        scope.launch {
+            if (checked) {
+                session.value?.let { s ->
+                    if (s.status == "planned") repo.upsertSession(s.copy(status = "in_progress"))
+                }
+                val exName = _exercises.value[updated.exerciseId]?.name ?: "Rest"
+                audio.startRestTimer(updated.restSec ?: 90, "Rest ($exName)")
+            }
+            repo.upsertSets(listOf(updated))
+            if (checked) {
+                val order = buildFocusOrder(blocks.value, sets.value)
+                val curIdx = order.indexOfFirst { it.third == updated.id }
+                if (curIdx >= 0) {
+                    val doneIds = sets.value.filter { it.isComplete == 1 }.map { it.id }.toSet() + updated.id
+                    val next = (1..order.size).firstNotNullOfOrNull { off ->
+                        val cand = order[(curIdx + off) % order.size]
+                        if (cand.third !in doneIds) cand else null
+                    }
+                    if (next != null) {
+                        _activeExercise.value = SharedActiveKey(next.first, next.second)
+                        _focusedSetId.value = next.third
+                    }
+                }
+            }
+        }
+    }
+
+    fun addSet(blockId: String, exerciseId: String) {
+        val sid = _sessionId.value ?: return
+        val exSets = sets.value.filter { it.blockId == blockId && it.exerciseId == exerciseId }
+        val prev = exSets.lastOrNull()
+        val maxOrd = sets.value.maxOfOrNull { it.orderIndex } ?: 0
+        val newSet = SharedSet(
+            id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}",
+            sessionId = sid,
+            blockId = blockId,
+            exerciseId = exerciseId,
+            orderIndex = maxOrd + 1,
+            setType = "working",
+            weightKg = prev?.weightKg,
+            reps = prev?.reps ?: 8,
+            durationSec = prev?.durationSec,
+            rir = prev?.rir ?: 2.0,
+            restSec = prev?.restSec ?: 90
+        )
+        scope.launch { repo.upsertSets(listOf(newSet)) }
+    }
+
+    fun addExercise(ex: EngineExerciseDef) {
+        val sid = _sessionId.value ?: return
+        val maxBlkOrd = blocks.value.maxOfOrNull { it.orderIndex } ?: -1
+        val maxSetOrd = sets.value.maxOfOrNull { it.orderIndex } ?: -1
+        val blkId = "blk_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}"
+        val blk = SharedBlock(id = blkId, sessionId = sid, orderIndex = maxBlkOrd + 1, blockType = "straight")
+        val newSets = (0 until 3).map { idx ->
+            SharedSet(
+                id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}_$idx",
+                sessionId = sid,
+                blockId = blkId,
+                exerciseId = ex.id,
+                orderIndex = maxSetOrd + 1 + idx,
+                reps = if (ex.trackingType == "time") null else 10,
+                durationSec = if (ex.trackingType == "time") 30 else null,
+                restSec = 90
+            )
+        }
+        scope.launch {
+            repo.upsertBlocks(listOf(blk))
+            repo.upsertSets(newSets)
+        }
+    }
+
+    fun toggleSessionStatus() {
+        val s = session.value ?: return
+        val next = if (s.status == "planned") "in_progress" else "completed"
+        scope.launch { repo.upsertSession(s.copy(status = next)) }
+    }
+
+    fun toggleWodTimer(blockId: String) {
+        val cur = _wodTimer.value
+        if (cur.blockId != blockId || (!cur.running && cur.accumulatedSec == 0 && cur.prepRemainingSec == 0)) {
+            scope.launch {
+                val td = repo.getSetting("training_defaults")?.let { raw ->
+                    runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
+                }
+                val prepSec = (td?.wodPrepSec ?: 5).coerceAtLeast(0)
+                val now = nowEpochMillis()
+                _wodTimer.value = if (prepSec > 0) {
+                    SharedWodTimerState(blockId = blockId, running = true, prepRemainingSec = prepSec, prepEndMs = now + prepSec * 1000L)
+                } else {
+                    SharedWodTimerState(blockId = blockId, running = true, startedMs = now)
+                }
+            }
+        } else if (cur.running) {
+            if (cur.prepEndMs > 0L) {
+                val rem = ((cur.prepEndMs - nowEpochMillis() + 999L) / 1000L).toInt().coerceAtLeast(0)
+                _wodTimer.value = cur.copy(running = false, prepRemainingSec = rem, prepEndMs = 0L)
+            } else {
+                val elapsed = cur.accumulatedSec + ((nowEpochMillis() - cur.startedMs) / 1000L).toInt().coerceAtLeast(0)
+                _wodTimer.value = cur.copy(running = false, accumulatedSec = elapsed)
+            }
+        } else {
+            val now = nowEpochMillis()
+            _wodTimer.value = if (cur.prepRemainingSec > 0) {
+                cur.copy(running = true, prepEndMs = now + cur.prepRemainingSec * 1000L)
+            } else {
+                cur.copy(running = true, startedMs = now)
+            }
+        }
+    }
+
+    fun resetWodTimer() {
+        _wodTimer.value = _wodTimer.value.copy(running = false, accumulatedSec = 0, startedMs = 0L, prepRemainingSec = 0, prepEndMs = 0L)
+    }
+}
