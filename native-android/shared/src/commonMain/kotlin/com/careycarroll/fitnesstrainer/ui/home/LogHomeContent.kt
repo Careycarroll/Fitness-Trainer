@@ -497,7 +497,7 @@ fun LogHomeContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SharedDatePickerSheet(
+internal fun SharedDatePickerSheet(
     title: String,
     initialDate: String,
     confirmLabel: String,

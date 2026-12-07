@@ -3,6 +3,7 @@ package com.careycarroll.fitnesstrainer.ui.planner
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.careycarroll.fitnesstrainer.data.db.AndroidRoomRepository
 import com.careycarroll.fitnesstrainer.data.db.AppDatabase
 import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
@@ -56,6 +57,7 @@ data class WodRequest(
 class PlannerViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
     private val loggerDao = db.workoutLoggerDao()
+    val sharedController = SharedPlannerController(AndroidRoomRepository(db), viewModelScope)
 
     private val _defs = MutableStateFlow<EngineDefs?>(null)
     val defs: StateFlow<EngineDefs?> = _defs.asStateFlow()
@@ -109,6 +111,7 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)
             refreshWod(_wodRequest.value, loaded)
+            sharedController.initWithDefs(loaded)
 
             viewModelScope.launch {
                 db.settingsDao().observe("planner_defaults").collect { raw ->

@@ -4,6 +4,7 @@ import com.careycarroll.fitnesstrainer.data.DataRepository
 import com.careycarroll.fitnesstrainer.data.SharedBlock
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
+import com.careycarroll.fitnesstrainer.domain.DateHelper
 import com.careycarroll.fitnesstrainer.domain.KnownMaxEntry
 import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
 import com.careycarroll.fitnesstrainer.domain.ProgramScheduler
@@ -58,7 +59,9 @@ class SharedPlannerController(
     private val _selectedWeekIdx = MutableStateFlow(0)
     val selectedWeekIdx: StateFlow<Int> = _selectedWeekIdx.asStateFlow()
 
-    private val _wodRequest = MutableStateFlow(SharedWodRequest())
+    private val _wodRequest = MutableStateFlow(
+        SharedWodRequest(seed = DateHelper.parseEpochDays(todayIsoDate()))
+    )
     val wodRequest: StateFlow<SharedWodRequest> = _wodRequest.asStateFlow()
 
     private val _wodSession = MutableStateFlow<GeneratedSession?>(null)
@@ -319,6 +322,86 @@ class SharedPlannerController(
     }
 
     fun regenerateWod() = updateWodRequest { it.copy(seed = it.seed + 1L) }
+
+    fun updateWodBlock(
+        blockIdx: Int,
+        blockType: String,
+        roundsTarget: Int?,
+        timeCapSec: Int?
+    ) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { idx, blk ->
+            if (idx != blockIdx) blk
+            else blk.copy(blockType = blockType, roundsTarget = roundsTarget, timeCapSec = timeCapSec)
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun updateWodItem(
+        blockIdx: Int,
+        itemIdx: Int,
+        setCount: Int,
+        reps: Int?,
+        durationSec: Int?,
+        restSec: Int
+    ) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else blk.copy(
+                items = blk.items.mapIndexed { iIdx, item ->
+                    if (iIdx != itemIdx) item
+                    else item.copy(
+                        setCount = setCount.coerceAtLeast(1),
+                        reps = reps,
+                        durationSec = durationSec,
+                        restSec = restSec.coerceAtLeast(0)
+                    )
+                }
+            )
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun swapWodItem(blockIdx: Int, itemIdx: Int, exercise: EngineExerciseDef) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else blk.copy(
+                items = blk.items.mapIndexed { iIdx, item ->
+                    if (iIdx != itemIdx) item
+                    else item.copy(
+                        exerciseId = exercise.id,
+                        exerciseName = exercise.name,
+                        trackingType = exercise.trackingType
+                    )
+                }
+            )
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
+
+    fun addWodExercise(blockIdx: Int, exercise: EngineExerciseDef) {
+        val sess = _wodSession.value ?: return
+        val updatedBlocks = sess.blocks.mapIndexed { bIdx, blk ->
+            if (bIdx != blockIdx) blk
+            else {
+                val ref = blk.items.firstOrNull()
+                val newSpec = GeneratedSetSpec(
+                    exerciseId = exercise.id,
+                    exerciseName = exercise.name,
+                    trackingType = exercise.trackingType,
+                    setCount = ref?.setCount ?: (blk.roundsTarget ?: 3),
+                    reps = if (ref?.durationSec != null) null else (ref?.reps ?: 12),
+                    durationSec = ref?.durationSec,
+                    restSec = ref?.restSec ?: 30,
+                    rir = ref?.rir ?: 2
+                )
+                blk.copy(items = blk.items + newSpec)
+            }
+        }
+        _wodSession.value = sess.copy(blocks = updatedBlocks)
+    }
 
     private fun refreshWod(req: SharedWodRequest, defs: EngineDefs) {
         val (sess, desc) = PlannerEngine.generateDailyWod(
