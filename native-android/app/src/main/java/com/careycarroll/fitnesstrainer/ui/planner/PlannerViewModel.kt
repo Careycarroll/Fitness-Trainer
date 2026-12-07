@@ -7,6 +7,10 @@ import com.careycarroll.fitnesstrainer.data.db.AppDatabase
 import com.careycarroll.fitnesstrainer.data.db.LoggedSetEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutSessionEntity
+import com.careycarroll.fitnesstrainer.domain.KnownMaxEntry
+import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
+import com.careycarroll.fitnesstrainer.domain.ProgramScheduler
+import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.engine.BenchmarkDef
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
@@ -22,9 +26,6 @@ import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
 import com.careycarroll.fitnesstrainer.engine.loadFromAssets
 import com.careycarroll.fitnesstrainer.engine.StyleDef
-import com.careycarroll.fitnesstrainer.ui.secondary.KnownMaxEntry
-import com.careycarroll.fitnesstrainer.ui.secondary.PlannerDefaultsState
-import com.careycarroll.fitnesstrainer.ui.secondary.TrainingDefaultsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -578,81 +579,25 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
-        fun dayOffsetsForSessionsPerWeek(count: Int): List<Int> = when (count) {
-            1 -> listOf(0)
-            2 -> listOf(0, 3)
-            3 -> listOf(0, 2, 4)
-            4 -> listOf(0, 1, 3, 4)
-            5 -> listOf(0, 1, 2, 4, 5)
-            6 -> listOf(0, 1, 2, 3, 4, 5)
-            else -> (0 until count).toList()
-        }
+        fun dayOffsetsForSessionsPerWeek(count: Int): List<Int> =
+            ProgramScheduler.dayOffsetsForSessionsPerWeek(count)
 
         fun computeProgramSchedule(
             program: GeneratedProgram,
             startDate: LocalDate,
             availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         ): List<ScheduledSessionPreview> {
-            val allowedTokens = availableDays.map { it.lowercase() }.toSet()
-                .ifEmpty { setOf("mon", "tue", "wed", "thu", "fri", "sat", "sun") }
-
-            var overflowCursor = startDate
-            return program.weeks.flatMapIndexed { weekIdx, week ->
-                val n = week.sessions.size
-                if (n == 0) return@flatMapIndexed emptyList()
-
-                if (allowedTokens.size >= 7) {
-                    val weekStart = startDate.plusWeeks(weekIdx.toLong())
-                    val offsets = dayOffsetsForSessionsPerWeek(n)
-                    return@flatMapIndexed week.sessions.mapIndexed { idx, sess ->
-                        val offset = offsets.getOrElse(idx) { idx }
-                        ScheduledSessionPreview(
-                            weekNumber = week.week,
-                            date = weekStart.plusDays(offset.toLong()),
-                            session = sess,
-                            title = "W${week.week} · ${sess.dayLabel}"
-                        )
-                    }
-                }
-
-                val weekStart = startDate.plusWeeks(weekIdx.toLong())
-                val candidates = (0L..6L)
-                    .map { weekStart.plusDays(it) }
-                    .filter { it.dayOfWeek.name.take(3).lowercase() in allowedTokens }
-
-                if (candidates.size >= n && !overflowCursor.isAfter(weekStart)) {
-                    val pickedDates = if (n == 1) {
-                        listOf(candidates.first())
-                    } else {
-                        (0 until n).map { i ->
-                            candidates[(i * (candidates.size - 1)) / (n - 1)]
-                        }
-                    }
-                    overflowCursor = pickedDates.last().plusDays(1)
-                    week.sessions.mapIndexed { idx, sess ->
-                        ScheduledSessionPreview(
-                            weekNumber = week.week,
-                            date = pickedDates[idx],
-                            session = sess,
-                            title = "W${week.week} · ${sess.dayLabel}"
-                        )
-                    }
-                } else {
-                    if (overflowCursor.isBefore(weekStart)) overflowCursor = weekStart
-                    week.sessions.map { sess ->
-                        while (overflowCursor.dayOfWeek.name.take(3).lowercase() !in allowedTokens) {
-                            overflowCursor = overflowCursor.plusDays(1)
-                        }
-                        val assigned = overflowCursor
-                        overflowCursor = overflowCursor.plusDays(1)
-                        ScheduledSessionPreview(
-                            weekNumber = week.week,
-                            date = assigned,
-                            session = sess,
-                            title = "W${week.week} · ${sess.dayLabel}"
-                        )
-                    }
-                }
+            return ProgramScheduler.computeSchedule(
+                program = program,
+                startIsoDate = startDate.toString(),
+                availableDays = availableDays
+            ).map { spec ->
+                ScheduledSessionPreview(
+                    weekNumber = spec.weekNumber,
+                    date = LocalDate.parse(spec.isoDate),
+                    session = spec.session,
+                    title = spec.title
+                )
             }
         }
     }

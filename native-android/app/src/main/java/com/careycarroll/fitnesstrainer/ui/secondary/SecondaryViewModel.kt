@@ -11,6 +11,9 @@ import com.careycarroll.fitnesstrainer.data.db.MealLogEntity
 import com.careycarroll.fitnesstrainer.data.db.MealPresetEntity
 import com.careycarroll.fitnesstrainer.data.db.UserSettingEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
+import com.careycarroll.fitnesstrainer.domain.KnownMaxEntry
+import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
+import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.ui.logger.TemplateBlockSpec
 import com.careycarroll.fitnesstrainer.ui.logger.TemplatePayload
@@ -134,30 +137,6 @@ data class BackupMealLog(val id: String, val date: String, val mealSlot: String,
 
 @Serializable
 data class BackupMealPreset(val id: String, val name: String, val mealSlot: String, val calories: Int?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val createdAt: String)
-
-@Serializable
-data class KnownMaxEntry(val exerciseId: String, val exerciseName: String, val e1rmLb: Double, val effectiveDate: String)
-
-@Serializable
-data class TrainingDefaultsState(
-    val plateIncrement: Double = 5.0,
-    val standardBarWeight: Double = 45.0,
-    val ezBarWeight: Double = 25.0,
-    val safetyBarWeight: Double = 65.0,
-    val wodPrepSec: Int = 5,
-    val dropSetPct: Int = 20,
-    val avoidJoints: Set<String> = emptySet()
-)
-
-@Serializable
-data class PlannerDefaultsState(
-    val styleId: String = "hypertrophy",
-    val splitId: String? = null,
-    val daysPerWeek: Int = 4,
-    val availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"),
-    val blockWeeks: Int = 4,
-    val skillLevel: Int = 2
-)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SecondaryViewModel(application: Application) : AndroidViewModel(application) {

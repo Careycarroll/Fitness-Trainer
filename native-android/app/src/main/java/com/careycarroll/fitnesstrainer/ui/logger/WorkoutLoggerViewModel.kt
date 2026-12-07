@@ -10,6 +10,7 @@ import com.careycarroll.fitnesstrainer.data.db.PriorSetRow
 import com.careycarroll.fitnesstrainer.data.db.WorkoutBlockEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutSessionEntity
 import com.careycarroll.fitnesstrainer.data.db.WorkoutTemplateEntity
+import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.timer.RestTimerService
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,9 @@ data class WodTimerState(
     val running: Boolean = false,
     val accumulatedSec: Int = 0,
     val startedMs: Long = 0L,
-    val amrapRounds: Int = 0
+    val amrapRounds: Int = 0,
+    val prepRemainingSec: Int = 0,
+    val prepEndMs: Long = 0L
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -158,14 +161,153 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         viewModelScope.launch {
+            var lastWodBlockId: String? = null
+            var lastWodPhase: String? = null
+            var lastWodRound: Int? = null
+            var lastWodMovement: String? = null
+            var lastWodCompleted = false
+            var lastCueSecond = -1
+            var lastPrepSpoken = -1
+            var hadPrep = false
             while (true) {
                 val wt = _wodTimer.value
-                _wodElapsedSec.value = if (wt.running) {
-                    wt.accumulatedSec + ((System.currentTimeMillis() - wt.startedMs) / 1000L).toInt().coerceAtLeast(0)
-                } else {
-                    wt.accumulatedSec
+                if (wt.running && wt.blockId != null && wt.prepEndMs > 0L) {
+                    val prepRem = ((wt.prepEndMs - System.currentTimeMillis() + 999L) / 1000L).toInt().coerceAtLeast(0)
+                    if (prepRem > 0) {
+                        hadPrep = true
+                        if (prepRem != wt.prepRemainingSec) {
+                            _wodTimer.value = wt.copy(prepRemainingSec = prepRem)
+                        }
+                        if (prepRem != lastPrepSpoken) {
+                            lastPrepSpoken = prepRem
+                            val firstExId = sets.value.firstOrNull {
+                                it.blockId == wt.blockId && it.setType != "warmup" && it.parentSetId == null
+                            }?.exerciseId
+                            val firstMove = firstExId?.let { exerciseMap.value[it]?.name ?: it }
+                            if (prepRem == 5 || (prepRem > 5 && prepRem % 5 == 0)) {
+                                val phrase = firstMove ?: "Get ready"
+                                RestTimerService.speakCue(getApplication(), phrase, buzz = true, flush = true)
+                            } else if (prepRem in 1..3) {
+                                RestTimerService.speakCue(getApplication(), prepRem.toString(), buzz = true, flush = true)
+                            }
+                        }
+                        delay(100L)
+                        continue
+                    } else {
+                        lastPrepSpoken = -1
+                        _wodTimer.value = wt.copy(prepRemainingSec = 0, prepEndMs = 0L, startedMs = System.currentTimeMillis())
+                    }
                 }
-                delay(500L)
+                val curWt = _wodTimer.value
+                val elapsed = if (curWt.running) {
+                    curWt.accumulatedSec + ((System.currentTimeMillis() - curWt.startedMs) / 1000L).toInt().coerceAtLeast(0)
+                } else {
+                    curWt.accumulatedSec
+                }
+                _wodElapsedSec.value = elapsed
+
+                if (curWt.running && curWt.blockId != null) {
+                    val blk = blocks.value.find { it.id == curWt.blockId }
+                    if (blk != null && blk.blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                        val blkSets = sets.value.filter { it.blockId == blk.id && it.setType != "warmup" && it.parentSetId == null }
+                        val byEx = blkSets.groupBy { it.exerciseId }.values.toList()
+                        val exMap = exerciseMap.value
+                        val maxLen = byEx.maxOfOrNull { it.size } ?: 0
+                        val roundLabels = buildList {
+                            for (r in 0 until maxLen) {
+                                for (list in byEx) {
+                                    val st = list.getOrNull(r) ?: continue
+                                    add(exMap[st.exerciseId]?.name ?: st.exerciseId)
+                                }
+                            }
+                        }
+                        val movements = byEx.mapNotNull { list ->
+                            val st = list.firstOrNull() ?: return@mapNotNull null
+                            exMap[st.exerciseId]?.name ?: st.exerciseId
+                        }
+                        val firstTimed = blkSets.firstOrNull { it.durationSec != null && it.durationSec > 0 }
+                        val wst = WorkoutLogic.computeConditioningState(
+                            mode = blk.blockType,
+                            elapsedSec = elapsed,
+                            roundsTarget = blk.roundsTarget,
+                            timeCapSec = blk.timeCapSec,
+                            movements = movements,
+                            roundLabels = roundLabels,
+                            intervalWorkSec = firstTimed?.durationSec,
+                            intervalRestSec = firstTimed?.restSec ?: 0
+                        )
+                        if (curWt.blockId != lastWodBlockId) {
+                            lastWodBlockId = curWt.blockId
+                            lastWodPhase = wst.phase
+                            lastWodRound = wst.currentRound
+                            lastWodMovement = wst.currentMovement
+                            lastWodCompleted = wst.completed
+                            lastCueSecond = elapsed
+                            val startCue = if (hadPrep) "Begin" else "Begin. ${wst.currentMovement}"
+                            hadPrep = false
+                            RestTimerService.speakCue(
+                                getApplication(),
+                                startCue,
+                                buzz = true,
+                                flush = true
+                            )
+                        } else {
+                            if (wst.completed && !lastWodCompleted) {
+                                lastWodCompleted = true
+                                RestTimerService.speakCue(getApplication(), "Workout complete", buzz = true, flush = true)
+                            } else if (!wst.completed && wst.phase != lastWodPhase) {
+                                lastWodPhase = wst.phase
+                                lastWodRound = wst.currentRound
+                                lastWodMovement = wst.currentMovement
+                                val cue = if (wst.phase == "rest") {
+                                    if (wst.nextMovement == "Finished") "Rest" else "Rest. Next: ${wst.nextMovement}"
+                                } else {
+                                    wst.currentMovement
+                                }
+                                RestTimerService.speakCue(getApplication(), cue, buzz = true, flush = true)
+                            } else if (!wst.completed && wst.currentRound != null && wst.currentRound != lastWodRound && wst.phase == "work") {
+                                lastWodRound = wst.currentRound
+                                lastWodMovement = wst.currentMovement
+                                RestTimerService.speakCue(
+                                    getApplication(),
+                                    "Round ${wst.currentRound}. ${wst.currentMovement}",
+                                    buzz = true,
+                                    flush = true
+                                )
+                            } else if (!wst.completed && wst.currentMovement != lastWodMovement) {
+                                lastWodMovement = wst.currentMovement
+                                RestTimerService.speakCue(getApplication(), wst.currentMovement, buzz = true, flush = true)
+                            }
+
+                            val pRem = wst.phaseRemaining
+                            if (!wst.completed && pRem != null && elapsed != lastCueSecond) {
+                                lastCueSecond = elapsed
+                                if (wst.phase == "rest") {
+                                    if (pRem == 5 && wst.nextMovement != "Finished") {
+                                        RestTimerService.speakCue(getApplication(), "${wst.nextMovement} in 5", buzz = true, flush = false)
+                                    } else if (pRem in 1..4) {
+                                        RestTimerService.speakCue(getApplication(), pRem.toString(), buzz = true, flush = false)
+                                    }
+                                } else if (wst.phase == "work") {
+                                    if (pRem == 10) {
+                                        RestTimerService.speakCue(getApplication(), "10 seconds", buzz = false, flush = false)
+                                    } else if (pRem in 1..3) {
+                                        // Beeps only for 3-2-1 so we never cut off an active phrase
+                                        RestTimerService.speakCue(getApplication(), "", buzz = true, flush = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    lastWodBlockId = null
+                    lastWodPhase = null
+                    lastWodRound = null
+                    lastWodMovement = null
+                    lastWodCompleted = false
+                    lastCueSecond = -1
+                }
+                delay(250L)
             }
         }
     }
@@ -973,7 +1115,7 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val parent = loggerDao.getSet(parentSetId) ?: return@launch
             val td = db.settingsDao().get("training_defaults")?.let { raw ->
-                runCatching { json.decodeFromString<com.careycarroll.fitnesstrainer.ui.secondary.TrainingDefaultsState>(raw) }.getOrNull()
+                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
             }
             val dropFrac = (100 - (td?.dropSetPct ?: 20).coerceIn(5, 50)) / 100.0
             val inc = (td?.plateIncrement ?: 5.0).let { if (it > 0.0) it else 5.0 }
@@ -1102,19 +1244,47 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
 
     fun toggleWodTimer(blockId: String) {
         val cur = _wodTimer.value
-        if (cur.blockId != blockId) {
-            _wodTimer.value = WodTimerState(blockId = blockId, running = true, startedMs = System.currentTimeMillis())
+        if (cur.blockId != blockId || (!cur.running && cur.accumulatedSec == 0 && cur.prepRemainingSec == 0)) {
+            viewModelScope.launch {
+                val td = withContext(Dispatchers.IO) {
+                    db.settingsDao().get("training_defaults")?.let { raw ->
+                        runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()
+                    }
+                }
+                val prepSec = (td?.wodPrepSec ?: 5).coerceAtLeast(0)
+                val now = System.currentTimeMillis()
+                _wodTimer.value = if (prepSec > 0) {
+                    WodTimerState(
+                        blockId = blockId,
+                        running = true,
+                        prepRemainingSec = prepSec,
+                        prepEndMs = now + prepSec * 1000L
+                    )
+                } else {
+                    WodTimerState(blockId = blockId, running = true, startedMs = now)
+                }
+            }
         } else if (cur.running) {
-            val elapsed = cur.accumulatedSec + ((System.currentTimeMillis() - cur.startedMs) / 1000L).toInt().coerceAtLeast(0)
-            _wodTimer.value = cur.copy(running = false, accumulatedSec = elapsed)
+            if (cur.prepEndMs > 0L) {
+                val rem = ((cur.prepEndMs - System.currentTimeMillis() + 999L) / 1000L).toInt().coerceAtLeast(0)
+                _wodTimer.value = cur.copy(running = false, prepRemainingSec = rem, prepEndMs = 0L)
+            } else {
+                val elapsed = cur.accumulatedSec + ((System.currentTimeMillis() - cur.startedMs) / 1000L).toInt().coerceAtLeast(0)
+                _wodTimer.value = cur.copy(running = false, accumulatedSec = elapsed)
+            }
         } else {
-            _wodTimer.value = cur.copy(running = true, startedMs = System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            if (cur.prepRemainingSec > 0) {
+                _wodTimer.value = cur.copy(running = true, prepEndMs = now + cur.prepRemainingSec * 1000L)
+            } else {
+                _wodTimer.value = cur.copy(running = true, startedMs = now)
+            }
         }
     }
 
     fun resetWodTimer() {
         val cur = _wodTimer.value
-        _wodTimer.value = cur.copy(running = false, accumulatedSec = 0, startedMs = 0L)
+        _wodTimer.value = cur.copy(running = false, accumulatedSec = 0, startedMs = 0L, prepRemainingSec = 0, prepEndMs = 0L)
     }
 
     fun incrementAmrapRound() {
