@@ -39,6 +39,9 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        wasmJsMain {
+            resources.srcDir("../app/src/main/assets")
+        }
     }
 }
 
