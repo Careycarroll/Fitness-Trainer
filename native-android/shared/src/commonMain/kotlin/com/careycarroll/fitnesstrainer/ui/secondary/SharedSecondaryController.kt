@@ -237,6 +237,10 @@ class SharedSecondaryController(
         scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
     }
 
+    fun setBackupStatus(msg: String?) {
+        _backupStatus.value = msg
+    }
+
     suspend fun buildBackupJson(): String {
         val snapshot = repo.exportSnapshot()
         _backupStatus.value = "Exported ${snapshot.sessions.size} sessions, ${snapshot.sets.size} sets, ${snapshot.profiles.size} profiles."

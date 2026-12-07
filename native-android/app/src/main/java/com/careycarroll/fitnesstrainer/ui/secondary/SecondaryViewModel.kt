@@ -822,32 +822,32 @@ class SecondaryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun buildBackupJson(): String = withContext(Dispatchers.IO) {
-        val tmpls = templates.value.map { BackupTemplate(it.id, it.name, it.category, it.templateJson, it.createdAt, it.updatedAt) }
-        val bms = bodyMetrics.value.map { BackupBodyMetric(it.id, it.date, it.weightKg, it.bodyFatPct, it.notes, it.createdAt) }
-        val presets = mealPresets.value.map { BackupMealPreset(it.id, it.name, it.mealSlot, it.calories, it.proteinG, it.carbsG, it.fatG, it.createdAt) }
-        val payload = AppBackupPayload(
-            exportedAt = Instant.now().toString(),
-            templates = tmpls,
-            bodyMetrics = bms,
-            mealPresets = presets
-        )
-        json.encodeToString(payload)
+        val snapshot = com.careycarroll.fitnesstrainer.data.db.AndroidRoomRepository(db).exportSnapshot()
+        json.encodeToString(snapshot)
     }
 
     fun importBackupJson(raw: String) {
         viewModelScope.launch {
             runCatching {
-                val payload = json.decodeFromString<AppBackupPayload>(raw)
-                payload.templates.forEach {
-                    templateDao.upsert(WorkoutTemplateEntity(it.id, it.name, it.category, "user", it.templateJson, null, it.createdAt, it.updatedAt))
+                val root = json.parseToJsonElement(raw).jsonObject
+                val version = root["version"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1
+                if (version >= 2) {
+                    val payload = json.decodeFromString<com.careycarroll.fitnesstrainer.data.SharedBackupPayload>(raw)
+                    com.careycarroll.fitnesstrainer.data.db.AndroidRoomRepository(db).importSnapshot(payload)
+                    _backupStatus.value = "Imported v2 JSON: ${payload.sessions.size} sessions, ${payload.sets.size} sets, ${payload.profiles.size} profiles."
+                } else {
+                    val payload = json.decodeFromString<AppBackupPayload>(raw)
+                    payload.templates.forEach {
+                        templateDao.upsert(WorkoutTemplateEntity(it.id, it.name, it.category, "user", it.templateJson, null, it.createdAt, it.updatedAt))
+                    }
+                    payload.bodyMetrics.forEach {
+                        trendsDao.upsertBodyMetric(BodyMetricEntity(it.id, it.date, it.weightKg, it.bodyFatPct, it.notes, it.createdAt))
+                    }
+                    payload.mealPresets.forEach {
+                        mealDao.upsertPreset(MealPresetEntity(it.id, it.name, it.mealSlot, it.calories, it.proteinG, it.carbsG, it.fatG, null, it.createdAt))
+                    }
+                    _backupStatus.value = "Imported ${payload.templates.size} templates, ${payload.bodyMetrics.size} body metrics, ${payload.mealPresets.size} meal presets."
                 }
-                payload.bodyMetrics.forEach {
-                    trendsDao.upsertBodyMetric(BodyMetricEntity(it.id, it.date, it.weightKg, it.bodyFatPct, it.notes, it.createdAt))
-                }
-                payload.mealPresets.forEach {
-                    mealDao.upsertPreset(MealPresetEntity(it.id, it.name, it.mealSlot, it.calories, it.proteinG, it.carbsG, it.fatG, null, it.createdAt))
-                }
-                _backupStatus.value = "Imported ${payload.templates.size} templates, ${payload.bodyMetrics.size} body metrics, ${payload.mealPresets.size} meal presets."
             }.onFailure { err ->
                 _backupStatus.value = "Import failed: ${err.message}"
             }

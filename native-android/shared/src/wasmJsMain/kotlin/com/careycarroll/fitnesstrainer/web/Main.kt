@@ -78,6 +78,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 import kotlin.js.JsString
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @JsFun("""(url, onOk, onErr) => {
     fetch(url).then(r => r.text()).then(t => onOk(t)).catch(e => onErr(String(e)));
@@ -155,7 +157,23 @@ fun main() {
         var showMoreSheet by remember { mutableStateOf(false) }
         var statusBanner by remember { mutableStateOf<String?>(null) }
 
+        val autoBackupSupported = remember { WebAutoBackup.isSupported() }
+        var autoBackupFolderLabel by remember { mutableStateOf<String?>(null) }
+        var autoBackupEnabled by remember { mutableStateOf(false) }
+        val recentSessions by secondaryController.recentSessions.collectAsState()
+        val completedSignature = remember(recentSessions) {
+            recentSessions.filter { it.status == "completed" }.let { list ->
+                "${list.size}:${list.firstOrNull()?.completedAt.orEmpty()}"
+            }
+        }
+        var lastBackedUpSignature by remember { mutableStateOf<String?>(null) }
+
         LaunchedEffect(Unit) {
+            if (autoBackupSupported) {
+                autoBackupFolderLabel = WebAutoBackup.loadFolderName()
+                autoBackupEnabled = repo.getSetting("web_auto_backup_enabled")?.trim('"') == "true"
+            }
+            lastBackedUpSignature = completedSignature
             runCatching {
                 EngineDefs.loadFromJson(
                     exercisesJson = fetchAsset("data/exercises.seed.json"),
@@ -173,6 +191,36 @@ fun main() {
                 secondaryController.setEquipmentCatalog(loaded.equipmentProfiles)
             }.onFailure { err ->
                 statusBanner = "Failed to load data: ${err.message}"
+            }
+        }
+
+        LaunchedEffect(completedSignature, autoBackupEnabled, autoBackupFolderLabel) {
+            if (autoBackupSupported &&
+                autoBackupEnabled &&
+                autoBackupFolderLabel != null &&
+                lastBackedUpSignature != null &&
+                completedSignature != lastBackedUpSignature
+            ) {
+                lastBackedUpSignature = completedSignature
+                runCatching {
+                    val raw = secondaryController.buildBackupJson()
+                    WebAutoBackup.writeBackup(raw, requestPermissionIfNeeded = false)
+                }.onSuccess { folder ->
+                    val msg = "Auto-backed up to $folder/${WebAutoBackup.DEFAULT_FILENAME}"
+                    secondaryController.setBackupStatus(msg)
+                    statusBanner = msg
+                }.onFailure { err ->
+                    val msg = "Auto-backup needs attention: ${err.message}"
+                    secondaryController.setBackupStatus(msg)
+                    statusBanner = msg
+                }
+            }
+        }
+
+        LaunchedEffect(statusBanner) {
+            if (statusBanner != null) {
+                delay(6000)
+                statusBanner = null
             }
         }
 
@@ -243,7 +291,7 @@ fun main() {
                             statusBanner?.let { msg ->
                                 Surface(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().clickable { statusBanner = null }
                                 ) {
                                     Text(
                                         text = msg,
@@ -367,6 +415,56 @@ fun main() {
                                     },
                                     onImportBackupJson = { onRaw ->
                                         jsPickJsonFile { raw -> onRaw(raw.toString()) }
+                                    },
+                                    autoBackupSupported = autoBackupSupported,
+                                    autoBackupFolderLabel = autoBackupFolderLabel,
+                                    autoBackupEnabled = autoBackupEnabled,
+                                    onPickAutoBackupFolder = {
+                                        scope.launch {
+                                            runCatching {
+                                                val name = WebAutoBackup.pickFolder()
+                                                autoBackupFolderLabel = name
+                                                autoBackupEnabled = true
+                                                repo.setSetting("web_auto_backup_enabled", "true")
+                                                val raw = secondaryController.buildBackupJson()
+                                                WebAutoBackup.writeBackup(raw, requestPermissionIfNeeded = true)
+                                                secondaryController.setBackupStatus("Auto-backup enabled: $name/${WebAutoBackup.DEFAULT_FILENAME}")
+                                            }.onFailure { err ->
+                                                secondaryController.setBackupStatus("Folder picker: ${err.message}")
+                                            }
+                                        }
+                                    },
+                                    onToggleAutoBackup = { enabled ->
+                                        if (enabled && autoBackupFolderLabel == null) {
+                                            scope.launch {
+                                                runCatching {
+                                                    val name = WebAutoBackup.pickFolder()
+                                                    autoBackupFolderLabel = name
+                                                    autoBackupEnabled = true
+                                                    repo.setSetting("web_auto_backup_enabled", "true")
+                                                    val raw = secondaryController.buildBackupJson()
+                                                    WebAutoBackup.writeBackup(raw, requestPermissionIfNeeded = true)
+                                                    secondaryController.setBackupStatus("Auto-backup enabled: $name/${WebAutoBackup.DEFAULT_FILENAME}")
+                                                }.onFailure { err ->
+                                                    autoBackupEnabled = false
+                                                    secondaryController.setBackupStatus("Folder picker: ${err.message}")
+                                                }
+                                            }
+                                        } else {
+                                            autoBackupEnabled = enabled
+                                            scope.launch { repo.setSetting("web_auto_backup_enabled", enabled.toString()) }
+                                        }
+                                    },
+                                    onRunAutoBackupNow = {
+                                        scope.launch {
+                                            runCatching {
+                                                val raw = secondaryController.buildBackupJson()
+                                                val folder = WebAutoBackup.writeBackup(raw, requestPermissionIfNeeded = true)
+                                                secondaryController.setBackupStatus("Saved $folder/${WebAutoBackup.DEFAULT_FILENAME}")
+                                            }.onFailure { err ->
+                                                secondaryController.setBackupStatus("Auto-backup: ${err.message}")
+                                            }
+                                        }
                                     }
                                 )
                                 WebDest.TEMPLATES -> SharedTemplatesContent(

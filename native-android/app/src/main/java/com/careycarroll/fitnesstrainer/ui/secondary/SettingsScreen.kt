@@ -318,6 +318,49 @@ fun SettingsScreen(
                                 valueLabel = jointsSummary,
                                 onClick = { activeDefaultsSheet = "joints" }
                             )
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Voice Cues (TTS)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Speak countdowns and rest-complete cues", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = defaults.voiceCuesEnabled,
+                                    onCheckedChange = { on -> vm.updateTrainingDefaults { it.copy(voiceCuesEnabled = on) } }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Timer Buzzer", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Play tone when rest or round completes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = defaults.buzzerEnabled,
+                                    onCheckedChange = { on -> vm.updateTrainingDefaults { it.copy(buzzerEnabled = on) } }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Force Audio Over DND", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Use Alarm stream so voice & buzzer bypass Do Not Disturb", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = defaults.overrideDndAudio,
+                                    onCheckedChange = { on -> vm.updateTrainingDefaults { it.copy(overrideDndAudio = on) } }
+                                )
+                            }
                         }
                     }
                 }
@@ -603,8 +646,8 @@ fun SettingsScreen(
                             ) {
                                 Text("JSON Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 InfoTooltipIcon(
-                                    title = "Partial / Merge Backup (.json)",
-                                    body = "Only exports/imports Workout Templates, Body Metrics, and Meal Presets. Does not include workout history or settings."
+                                    title = "Full Cross-Platform Backup (.json)",
+                                    body = "Exports/imports workouts, sets, equipment profiles, and settings (v2 JSON) compatible with the Web app."
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

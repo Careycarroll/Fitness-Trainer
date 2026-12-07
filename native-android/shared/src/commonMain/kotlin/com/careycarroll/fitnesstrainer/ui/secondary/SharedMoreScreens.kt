@@ -106,7 +106,13 @@ fun SharedSettingsContent(
     audio: AudioCuePlayer,
     modifier: Modifier = Modifier,
     onExportBackupJson: ((String) -> Unit)? = null,
-    onImportBackupJson: (((String) -> Unit) -> Unit)? = null
+    onImportBackupJson: (((String) -> Unit) -> Unit)? = null,
+    autoBackupSupported: Boolean = false,
+    autoBackupFolderLabel: String? = null,
+    autoBackupEnabled: Boolean = false,
+    onPickAutoBackupFolder: (() -> Unit)? = null,
+    onToggleAutoBackup: ((Boolean) -> Unit)? = null,
+    onRunAutoBackupNow: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val themeColor by controller.themeColor.collectAsState()
@@ -302,7 +308,7 @@ fun SharedSettingsContent(
             }
         }
 
-        if (onExportBackupJson != null || onImportBackupJson != null) {
+        if (onExportBackupJson != null || onImportBackupJson != null || autoBackupSupported) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -337,6 +343,46 @@ fun SharedSettingsContent(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Import JSON") }
+                            }
+                        }
+                        if (autoBackupSupported) {
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = onPickAutoBackupFolder != null) { onPickAutoBackupFolder?.invoke() }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text("Auto-Backup Folder", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (autoBackupFolderLabel != null) "Stored at $autoBackupFolderLabel/fitness-trainer-backup.json (updates after each workout)"
+                                        else "Tap to choose a local folder (Chrome / Edge) to store fitness-trainer-backup.json",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    autoBackupFolderLabel ?: "Choose",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (onToggleAutoBackup != null) {
+                                SettingSwitchRow(
+                                    title = "Auto-Backup After Workouts",
+                                    subtitle = "Automatically update backup file when a workout finishes",
+                                    checked = autoBackupEnabled,
+                                    onCheckedChange = onToggleAutoBackup
+                                )
+                            }
+                            if (autoBackupFolderLabel != null && onRunAutoBackupNow != null) {
+                                OutlinedButton(
+                                    onClick = onRunAutoBackupNow,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Backup Now to Folder") }
                             }
                         }
                         if (!backupStatus.isNullOrBlank()) {
