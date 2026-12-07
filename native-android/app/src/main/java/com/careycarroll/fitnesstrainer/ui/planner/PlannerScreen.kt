@@ -1219,127 +1219,17 @@ fun ProgramsLibraryScreen(
 ) {
     val defs by vm.defs.collectAsStateWithLifecycle()
     val currentProgram by vm.program.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var activeCategory by remember { mutableStateOf("All") }
-
-    val loadedDefs = defs
-    if (loadedDefs == null) {
-        Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-            Text("Loading programs…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-
-    val builtinClassics = remember {
-        listOf(
-            Triple("5x5_linear", "5×5 Linear Strength", "Classic · 3d/wk · 4 wks · Squat/Bench/Row & Deadlift"),
-            Triple("upper_lower", "Upper / Lower Classic", "Classic · 4d/wk · 4 wks · Strength + Hypertrophy"),
-            Triple("ppl_6d", "Push / Pull / Legs (6d)", "Classic · 6d/wk · 4 wks · 2× Frequency Rotation"),
-            Triple("531_bbb", "5/3/1 + BBB", "Classic · 4d/wk · 4 wks · Main Lift + 5×10 Supplemental")
-        )
-    }
-    val q = query.trim().lowercase()
-
-    val filteredBuiltins = remember(builtinClassics, q, activeCategory) {
-        if (activeCategory !in listOf("All", "Classic")) emptyList()
-        else builtinClassics.filter { (_, name, desc) ->
-            q.isEmpty() || name.lowercase().contains(q) || desc.lowercase().contains(q)
-        }
-    }
-
-    val filteredAssets = remember(loadedDefs.staticPrograms, q, activeCategory) {
-        loadedDefs.staticPrograms.filter { prog ->
-            val catOk = activeCategory == "All" || prog.category.equals(activeCategory, ignoreCase = true)
-            val qOk = q.isEmpty() ||
-                prog.name.lowercase().contains(q) ||
-                prog.summary.lowercase().contains(q) ||
-                prog.category.lowercase().contains(q)
-            catOk && qOk
-        }
-    }
-
-    LazyColumn(
+    ProgramsLibraryContent(
+        defs = defs,
+        currentProgram = currentProgram,
+        onOpenStaticProgram = { id ->
+            vm.loadStaticProgram(id)
+            onOpenedProgram()
+        },
+        onOpenAssetProgram = { prog ->
+            vm.loadAssetStaticProgram(prog)
+            onOpenedProgram()
+        },
         modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item(key = "programs_search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search programs (Stoppani, GZCLP, PHUL…)") },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            )
-        }
-        item(key = "programs_cats") {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf("All", "Classic", "Jim Stoppani").forEach { cat ->
-                    FilterChip(
-                        selected = activeCategory == cat,
-                        onClick = { activeCategory = cat },
-                        label = { Text(cat) }
-                    )
-                }
-            }
-        }
-        items(filteredBuiltins, key = { "builtin_${it.first}" }) { (id, name, desc) ->
-            val isActive = currentProgram?.styleName?.contains(name.substringBefore(" (")) == true
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Button(onClick = {
-                        vm.loadStaticProgram(id)
-                        onOpenedProgram()
-                    }) {
-                        Text(if (isActive) "Active" else "Open")
-                    }
-                }
-            }
-        }
-        items(filteredAssets, key = { it.id }) { prog ->
-            val isActive = currentProgram?.styleId == prog.id
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(prog.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${prog.category} · ${prog.summary}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(onClick = {
-                        vm.loadAssetStaticProgram(prog)
-                        onOpenedProgram()
-                    }) {
-                        Text(if (isActive) "Active" else "Open")
-                    }
-                }
-            }
-        }
-        item { Spacer(modifier = Modifier.height(76.dp)) }
-    }
+    )
 }
