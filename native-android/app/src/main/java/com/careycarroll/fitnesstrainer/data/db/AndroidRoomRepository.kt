@@ -3,10 +3,13 @@ package com.careycarroll.fitnesstrainer.data.db
 import com.careycarroll.fitnesstrainer.data.DataRepository
 import com.careycarroll.fitnesstrainer.data.SharedBackupPayload
 import com.careycarroll.fitnesstrainer.data.SharedBlock
+import com.careycarroll.fitnesstrainer.data.SharedBodyMetric
 import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
+import com.careycarroll.fitnesstrainer.data.SharedMealLog
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
+import com.careycarroll.fitnesstrainer.data.SharedTemplate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -134,6 +137,33 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
             )
         }
         val settings = db.settingsDao().getAll().associate { it.key to it.valueJson }
+        val exIdRegex = Regex("\"exerciseId\"\\s*:\\s*\"([^\"]+)\"")
+        val templates = db.templateDao().getAll().map { t ->
+            val exIds = exIdRegex.findAll(t.templateJson).map { it.groupValues[1] }.distinct().toList()
+            SharedTemplate(
+                id = t.id,
+                name = t.name,
+                summary = "${exIds.size} exercises · ${t.category}",
+                exerciseIds = exIds,
+                rawTemplateJson = t.templateJson
+            )
+        }
+        val bodyMetrics = db.trendsDao().getAllBodyMetrics().mapNotNull { bm ->
+            val w = bm.weightKg ?: return@mapNotNull null
+            SharedBodyMetric(id = bm.id, date = bm.date, weightKg = w)
+        }
+        val meals = db.mealDao().getAllMeals().map { m ->
+            SharedMealLog(
+                id = m.id,
+                date = m.date,
+                name = m.name,
+                mealSlot = m.mealSlot,
+                calories = m.calories ?: 0,
+                proteinG = m.proteinG?.toInt() ?: 0,
+                carbsG = m.carbsG?.toInt() ?: 0,
+                fatG = m.fatG?.toInt() ?: 0
+            )
+        }
         return SharedBackupPayload(
             version = 2,
             exportedAt = java.time.Instant.now().toString(),
@@ -141,7 +171,10 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
             blocks = blocks,
             sets = sets,
             profiles = profiles,
-            settings = settings
+            settings = settings,
+            templates = templates,
+            bodyMetrics = bodyMetrics,
+            meals = meals
         )
     }
 
@@ -152,6 +185,42 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
         payload.profiles.forEach { upsertProfile(it) }
         payload.settings.forEach { (k, v) ->
             db.settingsDao().set(UserSettingEntity(k, v))
+        }
+        val now = java.time.Instant.now().toString()
+        payload.templates.forEach { t ->
+            val tJson = t.rawTemplateJson ?: json.encodeToString(t)
+            db.templateDao().upsert(
+                WorkoutTemplateEntity(
+                    id = t.id,
+                    name = t.name,
+                    category = "custom",
+                    source = "user",
+                    templateJson = tJson,
+                    lastUsedAt = null,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+        payload.bodyMetrics.forEach { bm ->
+            db.trendsDao().upsertBodyMetric(
+                BodyMetricEntity(id = bm.id, date = bm.date, weightKg = bm.weightKg, createdAt = now)
+            )
+        }
+        payload.meals.forEach { m ->
+            db.mealDao().upsertMeal(
+                MealLogEntity(
+                    id = m.id,
+                    date = m.date,
+                    mealSlot = m.mealSlot,
+                    name = m.name,
+                    calories = m.calories,
+                    proteinG = m.proteinG.toDouble(),
+                    carbsG = m.carbsG.toDouble(),
+                    fatG = m.fatG.toDouble(),
+                    createdAt = now
+                )
+            )
         }
     }
 

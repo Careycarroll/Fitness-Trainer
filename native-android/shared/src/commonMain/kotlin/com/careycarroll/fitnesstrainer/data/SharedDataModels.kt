@@ -103,7 +103,8 @@ data class SharedTemplate(
     val id: String,
     val name: String,
     val summary: String,
-    val exerciseIds: List<String> = emptyList()
+    val exerciseIds: List<String> = emptyList(),
+    val rawTemplateJson: String? = null
 )
 
 @Serializable
@@ -114,5 +115,8 @@ data class SharedBackupPayload(
     val blocks: List<SharedBlock> = emptyList(),
     val sets: List<SharedSet> = emptyList(),
     val profiles: List<SharedEquipmentProfile> = emptyList(),
-    val settings: Map<String, String> = emptyMap()
+    val settings: Map<String, String> = emptyMap(),
+    val templates: List<SharedTemplate> = emptyList(),
+    val bodyMetrics: List<SharedBodyMetric> = emptyList(),
+    val meals: List<SharedMealLog> = emptyList()
 )

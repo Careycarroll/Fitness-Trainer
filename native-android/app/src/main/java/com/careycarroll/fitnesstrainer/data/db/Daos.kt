@@ -87,6 +87,9 @@ interface TemplateDao {
     @Query("SELECT * FROM workout_templates ORDER BY last_used_at DESC, name ASC")
     fun observeAll(): Flow<List<WorkoutTemplateEntity>>
 
+    @Query("SELECT * FROM workout_templates ORDER BY last_used_at DESC, name ASC")
+    suspend fun getAll(): List<WorkoutTemplateEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(template: WorkoutTemplateEntity)
 }

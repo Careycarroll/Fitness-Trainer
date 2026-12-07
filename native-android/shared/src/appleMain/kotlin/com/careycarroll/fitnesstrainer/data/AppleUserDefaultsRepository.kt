@@ -158,15 +158,29 @@ class AppleUserDefaultsRepository : DataRepository {
         saveProfiles(profiles)
     }
 
-    override suspend fun exportSnapshot(): SharedBackupPayload = SharedBackupPayload(
-        version = 2,
-        exportedAt = "${nowEpochMillis()}",
-        sessions = sessionsFlow.value,
-        blocks = blocksFlow.value,
-        sets = setsFlow.value,
-        profiles = profilesFlow.value,
-        settings = settingsFlow.value
-    )
+    override suspend fun exportSnapshot(): SharedBackupPayload {
+        val tmpls = settingsFlow.value["shared_templates"]?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()
+        }.orEmpty()
+        val bms = settingsFlow.value["shared_body_metrics"]?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedBodyMetric>>(raw) }.getOrNull()
+        }.orEmpty()
+        val meals = settingsFlow.value["shared_meals"]?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedMealLog>>(raw) }.getOrNull()
+        }.orEmpty()
+        return SharedBackupPayload(
+            version = 2,
+            exportedAt = "${nowEpochMillis()}",
+            sessions = sessionsFlow.value,
+            blocks = blocksFlow.value,
+            sets = setsFlow.value,
+            profiles = profilesFlow.value,
+            settings = settingsFlow.value,
+            templates = tmpls,
+            bodyMetrics = bms,
+            meals = meals
+        )
+    }
 
     override suspend fun importSnapshot(payload: SharedBackupPayload) {
         if (payload.sessions.isNotEmpty()) upsertSessions(payload.sessions)
@@ -178,10 +192,32 @@ class AppleUserDefaultsRepository : DataRepository {
                 .sortedWith(compareByDescending<SharedEquipmentProfile> { it.isActive }.thenBy { it.name })
             saveProfiles(merged)
         }
-        if (payload.settings.isNotEmpty()) {
-            val next = settingsFlow.value + payload.settings
-            settingsFlow.value = next
-            defaults.setObject(json.encodeToString(next), KEY_SETTINGS)
+        val nextSettings = settingsFlow.value.toMutableMap()
+        if (payload.settings.isNotEmpty()) nextSettings.putAll(payload.settings)
+        if (payload.templates.isNotEmpty()) {
+            val existing = nextSettings["shared_templates"]?.let {
+                runCatching { json.decodeFromString<List<SharedTemplate>>(it) }.getOrNull()
+            }.orEmpty()
+            val ids = payload.templates.map { it.id }.toSet()
+            nextSettings["shared_templates"] = json.encodeToString(existing.filterNot { it.id in ids } + payload.templates)
+        }
+        if (payload.bodyMetrics.isNotEmpty()) {
+            val existing = nextSettings["shared_body_metrics"]?.let {
+                runCatching { json.decodeFromString<List<SharedBodyMetric>>(it) }.getOrNull()
+            }.orEmpty()
+            val ids = payload.bodyMetrics.map { it.id }.toSet()
+            nextSettings["shared_body_metrics"] = json.encodeToString(existing.filterNot { it.id in ids } + payload.bodyMetrics)
+        }
+        if (payload.meals.isNotEmpty()) {
+            val existing = nextSettings["shared_meals"]?.let {
+                runCatching { json.decodeFromString<List<SharedMealLog>>(it) }.getOrNull()
+            }.orEmpty()
+            val ids = payload.meals.map { it.id }.toSet()
+            nextSettings["shared_meals"] = json.encodeToString(existing.filterNot { it.id in ids } + payload.meals)
+        }
+        if (nextSettings != settingsFlow.value) {
+            settingsFlow.value = nextSettings
+            defaults.setObject(json.encodeToString(nextSettings), KEY_SETTINGS)
         }
     }
 
