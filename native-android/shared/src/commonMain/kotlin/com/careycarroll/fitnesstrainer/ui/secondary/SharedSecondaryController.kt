@@ -3,9 +3,11 @@ package com.careycarroll.fitnesstrainer.ui.secondary
 import com.careycarroll.fitnesstrainer.data.DataRepository
 import com.careycarroll.fitnesstrainer.data.SharedBodyMetric
 import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
+import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
 import com.careycarroll.fitnesstrainer.data.SharedMealLog
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedTemplate
+import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
 import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
 import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
@@ -58,6 +60,12 @@ class SharedSecondaryController(
 
     val recentSessions: StateFlow<List<SharedSession>> =
         repo.observeRecentSessions().stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val equipmentProfiles: StateFlow<List<SharedEquipmentProfile>> =
+        repo.observeProfiles().stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _equipmentTokens = MutableStateFlow<List<String>>(emptyList())
+    val equipmentTokens: StateFlow<List<String>> = _equipmentTokens.asStateFlow()
 
     init {
         scope.launch {
@@ -124,6 +132,49 @@ class SharedSecondaryController(
         val next = transform(_plannerDefaults.value)
         _plannerDefaults.value = next
         scope.launch { repo.setSetting("planner_defaults", json.encodeToString(next)) }
+    }
+
+    fun setEquipmentCatalog(profiles: List<EquipmentProfileDef>) {
+        _equipmentTokens.value = profiles.flatMap { it.available }.distinct().sorted()
+        if (profiles.isNotEmpty()) {
+            scope.launch {
+                repo.seedDefaultProfilesIfEmpty(
+                    profiles.mapIndexed { idx, p ->
+                        SharedEquipmentProfile(
+                            id = p.id,
+                            name = p.name,
+                            available = p.available,
+                            isCustom = false,
+                            isActive = idx == 0
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectActiveProfile(id: String) {
+        scope.launch { repo.setActiveProfile(id) }
+    }
+
+    fun saveProfileTokens(profileId: String, name: String, tokens: Set<String>) {
+        scope.launch {
+            repo.upsertProfile(
+                SharedEquipmentProfile(
+                    id = profileId,
+                    name = name.trim().ifEmpty { "Custom Gym" },
+                    available = tokens.sorted(),
+                    isCustom = true,
+                    isActive = true,
+                    updatedAt = "${nowEpochMillis()}"
+                )
+            )
+        }
+    }
+
+    fun createProfile(name: String) {
+        val id = "prof_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}"
+        saveProfileTokens(id, name, setOf("barbell", "rack", "bench", "dumbbell", "bodyweight"))
     }
 
     fun addMeal(name: String, calories: Int, proteinG: Int, carbsG: Int, fatG: Int, slot: String = "meal") {

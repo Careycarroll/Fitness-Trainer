@@ -144,6 +144,7 @@ fun main() {
             }.onSuccess { loaded ->
                 controller.initWithDefs(loaded)
                 loggerController.setExercisesCatalog(loaded.exercises)
+                secondaryController.setEquipmentCatalog(loaded.equipmentProfiles)
             }.onFailure { err ->
                 statusBanner = "Failed to load data: ${err.message}"
             }

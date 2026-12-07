@@ -25,4 +25,8 @@ interface DataRepository {
 
     suspend fun upsertBlocks(blocks: List<SharedBlock>)
     suspend fun upsertSets(sets: List<SharedSet>)
+
+    suspend fun upsertProfile(profile: SharedEquipmentProfile)
+    suspend fun setActiveProfile(profileId: String)
+    suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>)
 }

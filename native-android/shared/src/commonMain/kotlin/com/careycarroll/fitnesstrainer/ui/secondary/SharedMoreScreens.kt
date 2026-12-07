@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +59,44 @@ import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
 import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
 
+private val equipmentCategories: List<Pair<String, Set<String>>> = listOf(
+    "Small Weights & Bands" to setOf("dumbbell", "kettlebell", "bands", "med_ball", "sandbag"),
+    "Bars & Plates" to setOf("barbell", "ez_bar", "safety_bar", "trap_bar", "swiss_bar", "landmine", "plate"),
+    "Benches & Racks" to setOf("bench", "rack", "pullup_bar", "dip_bar", "back_extension_bench", "captains_chair", "platform", "slant_board", "nordic_bench", "ghd"),
+    "Machines & Cables" to setOf(
+        "cable", "lat_pulldown", "seated_row", "chest_supported_row", "chest_press_machine",
+        "incline_press_machine", "shoulder_press_machine", "pec_deck", "lateral_raise_machine",
+        "preacher_curl_machine", "triceps_extension_machine", "leg_press", "hack_squat",
+        "belt_squat", "smith_machine", "leg_extension_machine", "leg_curl_machine",
+        "hip_thrust_machine", "hip_abductor_machine", "calf_machine", "ab_crunch_machine",
+        "pendulum_squat", "reverse_hyper", "t_bar_row"
+    ),
+    "Cardio & Conditioning" to setOf(
+        "treadmill", "stationary_bike", "air_bike", "elliptical", "rower", "ski_erg",
+        "stair_climber", "jump_rope", "battle_ropes", "sled", "heavy_bag"
+    ),
+    "Bodyweight & Accessories" to setOf(
+        "bodyweight", "ab_wheel", "box", "dip_belt", "rings", "parallettes",
+        "stability_ball", "suspension_trainer", "weight_vest", "ankle_straps",
+        "wrist_roller", "foam_roller"
+    )
+)
+
+private fun groupEquipmentTokens(tokens: List<String>): List<Pair<String, List<String>>> {
+    val grouped = mutableListOf<Pair<String, List<String>>>()
+    val assigned = mutableSetOf<String>()
+    for ((title, set) in equipmentCategories) {
+        val matches = tokens.filter { it in set }
+        if (matches.isNotEmpty()) {
+            grouped.add(title to matches)
+            assigned.addAll(matches)
+        }
+    }
+    val remaining = tokens.filter { it !in assigned }
+    if (remaining.isNotEmpty()) grouped.add("Other" to remaining)
+    return grouped
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SharedSettingsContent(
@@ -68,7 +109,16 @@ fun SharedSettingsContent(
     val unit by controller.unit.collectAsState()
     val defaults by controller.trainingDefaults.collectAsState()
     val plannerDefaults by controller.plannerDefaults.collectAsState()
+    val profiles by controller.equipmentProfiles.collectAsState()
+    val allTokens by controller.equipmentTokens.collectAsState()
+    val activeProfile = profiles.firstOrNull { it.isActive } ?: profiles.firstOrNull()
+    val activeTokens = remember(activeProfile?.available) {
+        activeProfile?.available?.toSet() ?: emptySet()
+    }
     var showWorkoutDaysSheet by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var activeEquipCategory by remember { mutableStateOf<String?>(null) }
+    var newProfileName by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -201,7 +251,163 @@ fun SharedSettingsContent(
             }
         }
 
+        item {
+            val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Gym & Equipment", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { showProfileSheet = true }.padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Active Gym", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${activeTokens.size} of ${allTokens.size} equipment selected",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(activeProfile?.name ?: "None", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (activeProfile != null && groupedTokens.isNotEmpty()) {
+                        HorizontalDivider()
+                        groupedTokens.forEach { (category, tokens) ->
+                            val selectedCount = tokens.count { it in activeTokens }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { activeEquipCategory = category }.padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(category, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${tokens.size} items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text("$selectedCount / ${tokens.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showProfileSheet) {
+        ModalBottomSheet(onDismissRequest = { showProfileSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Equipment Profiles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                HorizontalDivider()
+                profiles.forEach { pf ->
+                    val selected = pf.id == activeProfile?.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                controller.selectActiveProfile(pf.id)
+                                showProfileSheet = false
+                            }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            pf.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (selected) {
+                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newProfileName,
+                        onValueChange = { newProfileName = it },
+                        placeholder = { Text("New profile name…") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newProfileName.isNotBlank()) {
+                                controller.createProfile(newProfileName)
+                                newProfileName = ""
+                                showProfileSheet = false
+                            }
+                        }
+                    ) { Text("Create") }
+                }
+            }
+        }
+    }
+
+    if (activeEquipCategory != null && activeProfile != null) {
+        val groupedTokens = remember(allTokens) { groupEquipmentTokens(allTokens) }
+        val catTokens = groupedTokens.firstOrNull { it.first == activeEquipCategory }?.second.orEmpty()
+        ModalBottomSheet(onDismissRequest = { activeEquipCategory = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(activeEquipCategory!!, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row {
+                        TextButton(onClick = {
+                            controller.saveProfileTokens(activeProfile.id, activeProfile.name, activeTokens + catTokens)
+                        }) { Text("All") }
+                        TextButton(onClick = {
+                            controller.saveProfileTokens(activeProfile.id, activeProfile.name, activeTokens - catTokens.toSet())
+                        }) { Text("Clear") }
+                        TextButton(onClick = { activeEquipCategory = null }) { Text("Done") }
+                    }
+                }
+                HorizontalDivider()
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    catTokens.forEach { tok ->
+                        val has = tok in activeTokens
+                        FilterChip(
+                            selected = has,
+                            onClick = {
+                                val next = if (has) activeTokens - tok else activeTokens + tok
+                                controller.saveProfileTokens(activeProfile.id, activeProfile.name, next)
+                            },
+                            label = { Text(tok.replace('_', ' ')) }
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showWorkoutDaysSheet) {

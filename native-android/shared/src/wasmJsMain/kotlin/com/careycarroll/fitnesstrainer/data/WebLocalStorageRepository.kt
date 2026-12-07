@@ -140,6 +140,32 @@ class WebLocalStorageRepository : DataRepository {
         saveSets(setsFlow.value.filterNot { it.id in ids } + sets)
     }
 
+    private fun saveProfiles(list: List<SharedEquipmentProfile>) {
+        profilesFlow.value = list
+        jsSetItem(KEY_PROFILES, json.encodeToString(list))
+    }
+
+    override suspend fun upsertProfile(profile: SharedEquipmentProfile) {
+        val updated = profilesFlow.value.filterNot { it.id == profile.id } + profile
+        val normalized = if (profile.isActive) {
+            updated.map { it.copy(isActive = it.id == profile.id) }
+        } else {
+            updated
+        }
+        saveProfiles(normalized.sortedWith(compareByDescending<SharedEquipmentProfile> { it.isActive }.thenBy { it.name }))
+    }
+
+    override suspend fun setActiveProfile(profileId: String) {
+        val next = profilesFlow.value.map { it.copy(isActive = it.id == profileId) }
+            .sortedWith(compareByDescending<SharedEquipmentProfile> { it.isActive }.thenBy { it.name })
+        saveProfiles(next)
+    }
+
+    override suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>) {
+        if (profilesFlow.value.isNotEmpty() || profiles.isEmpty()) return
+        saveProfiles(profiles)
+    }
+
     private companion object {
         const val KEY_SESSIONS = "ft_cmp_sessions"
         const val KEY_BLOCKS = "ft_cmp_blocks"

@@ -8,6 +8,7 @@ import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
@@ -90,6 +91,31 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
 
     override suspend fun upsertSets(sets: List<SharedSet>) =
         db.workoutLoggerDao().upsertSets(sets.map { it.toEntity() })
+
+    override suspend fun upsertProfile(profile: SharedEquipmentProfile) {
+        db.profileDao().upsert(
+            EquipmentProfileEntity(
+                id = profile.id,
+                name = profile.name,
+                tokensJson = json.encodeToString(profile.available.sorted()),
+                isCustom = if (profile.isCustom) 1 else 0,
+                isActive = if (profile.isActive) 1 else 0,
+                updatedAt = profile.updatedAt.ifEmpty { java.time.Instant.now().toString() }
+            )
+        )
+        if (profile.isActive) {
+            db.profileDao().setActive(profile.id)
+        }
+    }
+
+    override suspend fun setActiveProfile(profileId: String) {
+        db.profileDao().setActive(profileId)
+    }
+
+    override suspend fun seedDefaultProfilesIfEmpty(profiles: List<SharedEquipmentProfile>) {
+        if (db.profileDao().count() > 0 || profiles.isEmpty()) return
+        profiles.forEach { upsertProfile(it) }
+    }
 
     private fun WorkoutSessionEntity.toShared() = SharedSession(
         id = id, date = date, startedAt = startedAt, completedAt = completedAt,
