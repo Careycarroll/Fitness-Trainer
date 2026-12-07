@@ -2,6 +2,7 @@ package com.careycarroll.fitnesstrainer.data.db
 
 import com.careycarroll.fitnesstrainer.data.DataRepository
 import com.careycarroll.fitnesstrainer.data.SharedBlock
+import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
@@ -38,6 +39,20 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
                     isCustom = p.isCustom == 1,
                     isActive = p.isActive == 1,
                     updatedAt = p.updatedAt
+                )
+            }
+        }
+
+    override fun observeCompletedSets(): Flow<List<SharedCompletedSetSummary>> =
+        db.trendsDao().observeCompletedSets().map { list ->
+            list.map { s ->
+                SharedCompletedSetSummary(
+                    exerciseId = s.exerciseId,
+                    date = s.date,
+                    weightKg = s.weightKg,
+                    reps = s.reps,
+                    isPr = s.isPr,
+                    rir = s.rir
                 )
             }
         }

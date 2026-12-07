@@ -9,6 +9,7 @@ interface DataRepository {
     fun observeBlocks(sessionId: String): Flow<List<SharedBlock>>
     fun observeSets(sessionId: String): Flow<List<SharedSet>>
     fun observeProfiles(): Flow<List<SharedEquipmentProfile>>
+    fun observeCompletedSets(): Flow<List<SharedCompletedSetSummary>>
     fun observeSetting(key: String): Flow<String?>
 
     suspend fun getSetting(key: String): String?

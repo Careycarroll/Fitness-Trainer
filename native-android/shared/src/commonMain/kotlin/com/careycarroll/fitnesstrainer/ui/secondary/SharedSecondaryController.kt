@@ -1,0 +1,180 @@
+package com.careycarroll.fitnesstrainer.ui.secondary
+
+import com.careycarroll.fitnesstrainer.data.DataRepository
+import com.careycarroll.fitnesstrainer.data.SharedBodyMetric
+import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
+import com.careycarroll.fitnesstrainer.data.SharedMealLog
+import com.careycarroll.fitnesstrainer.data.SharedSession
+import com.careycarroll.fitnesstrainer.data.SharedTemplate
+import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
+import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
+import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
+import com.careycarroll.fitnesstrainer.domain.todayIsoDate
+import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
+import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.random.Random
+
+class SharedSecondaryController(
+    private val repo: DataRepository,
+    private val scope: CoroutineScope
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _themeColor = MutableStateFlow(AppColorTheme.SLATE_BLUE)
+    val themeColor: StateFlow<AppColorTheme> = _themeColor.asStateFlow()
+
+    private val _accentColor = MutableStateFlow(AppAccentColor.BLUE)
+    val accentColor: StateFlow<AppAccentColor> = _accentColor.asStateFlow()
+
+    private val _unit = MutableStateFlow("lb")
+    val unit: StateFlow<String> = _unit.asStateFlow()
+
+    private val _trainingDefaults = MutableStateFlow(TrainingDefaultsState())
+    val trainingDefaults: StateFlow<TrainingDefaultsState> = _trainingDefaults.asStateFlow()
+
+    private val _plannerDefaults = MutableStateFlow(PlannerDefaultsState())
+    val plannerDefaults: StateFlow<PlannerDefaultsState> = _plannerDefaults.asStateFlow()
+
+    private val _meals = MutableStateFlow<List<SharedMealLog>>(emptyList())
+    val meals: StateFlow<List<SharedMealLog>> = _meals.asStateFlow()
+
+    private val _bodyMetrics = MutableStateFlow<List<SharedBodyMetric>>(emptyList())
+    val bodyMetrics: StateFlow<List<SharedBodyMetric>> = _bodyMetrics.asStateFlow()
+
+    private val _templates = MutableStateFlow<List<SharedTemplate>>(emptyList())
+    val templates: StateFlow<List<SharedTemplate>> = _templates.asStateFlow()
+
+    val completedSets: StateFlow<List<SharedCompletedSetSummary>> =
+        repo.observeCompletedSets().stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val recentSessions: StateFlow<List<SharedSession>> =
+        repo.observeRecentSessions().stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        scope.launch {
+            repo.getSetting("theme_color")?.let { raw ->
+                _themeColor.value = AppColorTheme.fromKey(raw.trim('"'))
+            }
+            repo.getSetting("accent_color")?.let { raw ->
+                _accentColor.value = AppAccentColor.fromKey(raw.trim('"'))
+            }
+            repo.getSetting("weight_unit")?.let { raw ->
+                val clean = raw.trim('"')
+                if (clean == "lb" || clean == "kg") _unit.value = clean
+            }
+            repo.getSetting("training_defaults")?.let { raw ->
+                runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()?.let {
+                    _trainingDefaults.value = it
+                }
+            }
+            repo.getSetting("planner_defaults")?.let { raw ->
+                runCatching { json.decodeFromString<PlannerDefaultsState>(raw) }.getOrNull()?.let {
+                    _plannerDefaults.value = it
+                }
+            }
+            repo.getSetting("shared_meals")?.let { raw ->
+                runCatching { json.decodeFromString<List<SharedMealLog>>(raw) }.getOrNull()?.let {
+                    _meals.value = it
+                }
+            }
+            repo.getSetting("shared_body_metrics")?.let { raw ->
+                runCatching { json.decodeFromString<List<SharedBodyMetric>>(raw) }.getOrNull()?.let {
+                    _bodyMetrics.value = it
+                }
+            }
+            repo.getSetting("shared_templates")?.let { raw ->
+                runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
+                    _templates.value = it
+                }
+            }
+        }
+    }
+
+    fun setThemeColor(theme: AppColorTheme) {
+        _themeColor.value = theme
+        scope.launch { repo.setSetting("theme_color", theme.key) }
+    }
+
+    fun setAccentColor(accent: AppAccentColor) {
+        _accentColor.value = accent
+        scope.launch { repo.setSetting("accent_color", accent.key) }
+    }
+
+    fun setUnit(unit: String) {
+        _unit.value = unit
+        scope.launch { repo.setSetting("weight_unit", unit) }
+    }
+
+    fun updateTrainingDefaults(transform: (TrainingDefaultsState) -> TrainingDefaultsState) {
+        val next = transform(_trainingDefaults.value)
+        _trainingDefaults.value = next
+        scope.launch { repo.setSetting("training_defaults", json.encodeToString(next)) }
+    }
+
+    fun updatePlannerDefaults(transform: (PlannerDefaultsState) -> PlannerDefaultsState) {
+        val next = transform(_plannerDefaults.value)
+        _plannerDefaults.value = next
+        scope.launch { repo.setSetting("planner_defaults", json.encodeToString(next)) }
+    }
+
+    fun addMeal(name: String, calories: Int, proteinG: Int, carbsG: Int, fatG: Int, slot: String = "meal") {
+        val entry = SharedMealLog(
+            id = "meal_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}",
+            date = todayIsoDate(),
+            name = name.trim().ifBlank { "Meal" },
+            mealSlot = slot,
+            calories = calories.coerceAtLeast(0),
+            proteinG = proteinG.coerceAtLeast(0),
+            carbsG = carbsG.coerceAtLeast(0),
+            fatG = fatG.coerceAtLeast(0)
+        )
+        val next = listOf(entry) + _meals.value
+        _meals.value = next
+        scope.launch { repo.setSetting("shared_meals", json.encodeToString(next)) }
+    }
+
+    fun deleteMeal(id: String) {
+        val next = _meals.value.filterNot { it.id == id }
+        _meals.value = next
+        scope.launch { repo.setSetting("shared_meals", json.encodeToString(next)) }
+    }
+
+    fun logBodyWeight(weightDisplay: Double) {
+        val kg = if (_unit.value == "kg") weightDisplay else weightDisplay * 0.45359237
+        val entry = SharedBodyMetric(
+            id = "bm_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}",
+            date = todayIsoDate(),
+            weightKg = kg
+        )
+        val next = listOf(entry) + _bodyMetrics.value
+        _bodyMetrics.value = next
+        scope.launch { repo.setSetting("shared_body_metrics", json.encodeToString(next)) }
+    }
+
+    fun saveTemplate(name: String, exerciseIds: List<String>) {
+        val tmpl = SharedTemplate(
+            id = "tmpl_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}",
+            name = name.trim().ifBlank { "Custom Template" },
+            summary = "${exerciseIds.size} exercises",
+            exerciseIds = exerciseIds
+        )
+        val next = listOf(tmpl) + _templates.value
+        _templates.value = next
+        scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+
+    fun deleteTemplate(id: String) {
+        val next = _templates.value.filterNot { it.id == id }
+        _templates.value = next
+        scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+}

@@ -68,3 +68,40 @@ data class SharedEquipmentProfile(
     val isActive: Boolean = false,
     val updatedAt: String = ""
 )
+
+@Serializable
+data class SharedCompletedSetSummary(
+    val exerciseId: String,
+    val date: String,
+    val weightKg: Double?,
+    val reps: Int?,
+    val isPr: Int = 0,
+    val rir: Double? = null
+)
+
+@Serializable
+data class SharedMealLog(
+    val id: String,
+    val date: String,
+    val name: String,
+    val mealSlot: String = "meal",
+    val calories: Int = 0,
+    val proteinG: Int = 0,
+    val carbsG: Int = 0,
+    val fatG: Int = 0
+)
+
+@Serializable
+data class SharedBodyMetric(
+    val id: String,
+    val date: String,
+    val weightKg: Double
+)
+
+@Serializable
+data class SharedTemplate(
+    val id: String,
+    val name: String,
+    val summary: String,
+    val exerciseIds: List<String> = emptyList()
+)

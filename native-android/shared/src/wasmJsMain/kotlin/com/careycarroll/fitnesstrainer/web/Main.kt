@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,6 +57,9 @@ import androidx.compose.ui.window.ComposeViewport
 import com.careycarroll.fitnesstrainer.audio.WebAudioCuePlayer
 import com.careycarroll.fitnesstrainer.data.WebLocalStorageRepository
 import com.careycarroll.fitnesstrainer.engine.EngineDefs
+import com.careycarroll.fitnesstrainer.engine.GeneratedBlock
+import com.careycarroll.fitnesstrainer.engine.GeneratedSession
+import com.careycarroll.fitnesstrainer.engine.GeneratedSetSpec
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeContent
 import com.careycarroll.fitnesstrainer.ui.home.SharedHomeController
 import com.careycarroll.fitnesstrainer.ui.logger.SharedLoggerController
@@ -65,6 +67,12 @@ import com.careycarroll.fitnesstrainer.ui.logger.SharedWorkoutLoggerContent
 import com.careycarroll.fitnesstrainer.ui.planner.PlannerContent
 import com.careycarroll.fitnesstrainer.ui.planner.ProgramsLibraryContent
 import com.careycarroll.fitnesstrainer.ui.planner.SharedPlannerController
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedGuideContent
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedMealsContent
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedSecondaryController
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedSettingsContent
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedTemplatesContent
+import com.careycarroll.fitnesstrainer.ui.secondary.SharedTrendsContent
 import com.careycarroll.fitnesstrainer.ui.theme.FitnessTrainerTheme
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -90,7 +98,11 @@ private enum class WebDest(val title: String) {
     PLANNER("Program Planner"),
     WOD("Daily HIIT & WODs"),
     CATALOG("Exercise Catalog"),
-    TRENDS("Trends")
+    TRENDS("Trends"),
+    SETTINGS("Settings"),
+    TEMPLATES("Saved Templates"),
+    MEALS("Meals & Calories"),
+    GUIDE("Training Guide")
 }
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
@@ -99,41 +111,45 @@ fun main() {
     val audio = WebAudioCuePlayer()
 
     ComposeViewport(viewportContainerId = "ComposeTarget") {
-        FitnessTrainerTheme {
-            val scope = rememberCoroutineScope()
-            val controller = remember { SharedPlannerController(repo, scope) }
-            val homeController = remember { SharedHomeController(repo, scope) }
-            val loggerController = remember { SharedLoggerController(repo, audio, scope) }
-            val activeSessId by loggerController.sessionId.collectAsState()
-            val defs by controller.defs.collectAsState()
-            val program by controller.program.collectAsState()
-            val recentSessions by homeController.recentSessions.collectAsState()
+        val scope = rememberCoroutineScope()
+        val controller = remember { SharedPlannerController(repo, scope) }
+        val homeController = remember { SharedHomeController(repo, scope) }
+        val loggerController = remember { SharedLoggerController(repo, audio, scope) }
+        val secondaryController = remember { SharedSecondaryController(repo, scope) }
 
-            var currentDest by remember { mutableStateOf(WebDest.LOG_HOME) }
-            var planMenuExpanded by remember { mutableStateOf(false) }
-            var showMoreSheet by remember { mutableStateOf(false) }
-            var statusBanner by remember { mutableStateOf<String?>(null) }
+        val themeColor by secondaryController.themeColor.collectAsState()
+        val accentColor by secondaryController.accentColor.collectAsState()
+        val activeSessId by loggerController.sessionId.collectAsState()
+        val defs by controller.defs.collectAsState()
+        val program by controller.program.collectAsState()
+        val templates by secondaryController.templates.collectAsState()
 
-            LaunchedEffect(Unit) {
-                runCatching {
-                    EngineDefs.loadFromJson(
-                        exercisesJson = fetchAsset("data/exercises.seed.json"),
-                        stylesJson = fetchAsset("data/styles.json"),
-                        splitsJson = fetchAsset("data/splits.json"),
-                        equipmentJson = fetchAsset("data/equipment.json"),
-                        benchmarksJson = fetchAsset("data/benchmarks.json"),
-                        landmarksJson = fetchAsset("data/landmarks.json"),
-                        mobilityFlowsJson = fetchAsset("data/mobility-flows.json"),
-                        staticProgramsJson = runCatching { fetchAsset("data/static_programs.json") }.getOrNull()
-                    )
-                }.onSuccess { loaded ->
-                    controller.initWithDefs(loaded)
-                    loggerController.setExercisesCatalog(loaded.exercises)
-                }.onFailure { err ->
-                    statusBanner = "Failed to load data: ${err.message}"
-                }
+        var currentDest by remember { mutableStateOf(WebDest.LOG_HOME) }
+        var planMenuExpanded by remember { mutableStateOf(false) }
+        var showMoreSheet by remember { mutableStateOf(false) }
+        var statusBanner by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(Unit) {
+            runCatching {
+                EngineDefs.loadFromJson(
+                    exercisesJson = fetchAsset("data/exercises.seed.json"),
+                    stylesJson = fetchAsset("data/styles.json"),
+                    splitsJson = fetchAsset("data/splits.json"),
+                    equipmentJson = fetchAsset("data/equipment.json"),
+                    benchmarksJson = fetchAsset("data/benchmarks.json"),
+                    landmarksJson = fetchAsset("data/landmarks.json"),
+                    mobilityFlowsJson = fetchAsset("data/mobility-flows.json"),
+                    staticProgramsJson = runCatching { fetchAsset("data/static_programs.json") }.getOrNull()
+                )
+            }.onSuccess { loaded ->
+                controller.initWithDefs(loaded)
+                loggerController.setExercisesCatalog(loaded.exercises)
+            }.onFailure { err ->
+                statusBanner = "Failed to load data: ${err.message}"
             }
+        }
 
+        FitnessTrainerTheme(colorTheme = themeColor, accentColor = accentColor) {
             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -153,6 +169,10 @@ fun main() {
                             val isPlanDest = currentDest == WebDest.PLANNER ||
                                 currentDest == WebDest.PROGRAMS ||
                                 currentDest == WebDest.WOD
+                            val isMoreDest = currentDest == WebDest.SETTINGS ||
+                                currentDest == WebDest.TEMPLATES ||
+                                currentDest == WebDest.MEALS ||
+                                currentDest == WebDest.GUIDE
                             NavigationBar {
                                 NavigationBarItem(
                                     selected = currentDest == WebDest.TRENDS,
@@ -179,7 +199,7 @@ fun main() {
                                     label = { Text("Catalog") }
                                 )
                                 NavigationBarItem(
-                                    selected = false,
+                                    selected = isMoreDest,
                                     onClick = { planMenuExpanded = false; showMoreSheet = true },
                                     icon = { Icon(Icons.Default.Menu, contentDescription = "More") },
                                     label = { Text("More") }
@@ -216,9 +236,35 @@ fun main() {
                             } else when (currentDest) {
                                 WebDest.LOG_HOME -> LogHomeContent(
                                     controller = homeController,
-                                    templateItems = emptyList(),
+                                    templateItems = templates.map { it.id to it.name },
                                     onOpenSession = { sessId -> loggerController.openSession(sessId) },
-                                    onCreateFromTemplate = { _, _, _ -> },
+                                    onCreateFromTemplate = { tmplId, date, cb ->
+                                        val tmpl = templates.find { it.id == tmplId } ?: return@LogHomeContent
+                                        val exMap = defs?.exercises?.associateBy { it.id } ?: emptyMap()
+                                        val genBlocks = tmpl.exerciseIds.map { eId ->
+                                            val ex = exMap[eId]
+                                            GeneratedBlock(
+                                                blockType = "straight",
+                                                title = ex?.name ?: eId,
+                                                items = listOf(
+                                                    GeneratedSetSpec(
+                                                        exerciseId = eId,
+                                                        exerciseName = ex?.name ?: eId,
+                                                        trackingType = ex?.trackingType ?: "weight_reps",
+                                                        setCount = 3,
+                                                        reps = 10
+                                                    )
+                                                )
+                                            )
+                                        }
+                                        controller.launchGeneratedSession(
+                                            genSession = GeneratedSession(tmpl.name, genBlocks),
+                                            title = tmpl.name,
+                                            source = "template",
+                                            isoDate = date,
+                                            onOpened = cb
+                                        )
+                                    },
                                     onNavigatePlanner = { wod ->
                                         currentDest = if (wod) WebDest.WOD else WebDest.PLANNER
                                     }
@@ -282,26 +328,45 @@ fun main() {
                                         }
                                     }
                                 }
-                                WebDest.TRENDS -> LazyColumn(
-                                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    item {
-                                        Card(
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                                        ) {
-                                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Workout Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                                Text(
-                                                    "Total sessions: ${recentSessions.size} · Completed: ${recentSessions.count { it.status == "completed" }} · Planned: ${recentSessions.count { it.status == "planned" }}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                WebDest.TRENDS -> SharedTrendsContent(
+                                    controller = secondaryController,
+                                    defs = defs
+                                )
+                                WebDest.SETTINGS -> SharedSettingsContent(
+                                    controller = secondaryController,
+                                    audio = audio
+                                )
+                                WebDest.TEMPLATES -> SharedTemplatesContent(
+                                    controller = secondaryController,
+                                    exercises = defs?.exercises ?: emptyList(),
+                                    onStartTemplate = { name, exIds ->
+                                        val exMap = defs?.exercises?.associateBy { it.id } ?: emptyMap()
+                                        val genBlocks = exIds.map { eId ->
+                                            val ex = exMap[eId]
+                                            GeneratedBlock(
+                                                blockType = "straight",
+                                                title = ex?.name ?: eId,
+                                                items = listOf(
+                                                    GeneratedSetSpec(
+                                                        exerciseId = eId,
+                                                        exerciseName = ex?.name ?: eId,
+                                                        trackingType = ex?.trackingType ?: "weight_reps",
+                                                        setCount = 3,
+                                                        reps = 10
+                                                    )
                                                 )
-                                            }
+                                            )
                                         }
+                                        controller.launchGeneratedSession(
+                                            genSession = GeneratedSession(name, genBlocks),
+                                            title = name,
+                                            source = "template",
+                                            onOpened = { sessId -> loggerController.openSession(sessId) }
+                                        )
                                     }
-                                }
+                                )
+                                WebDest.MEALS -> SharedMealsContent(controller = secondaryController)
+                                WebDest.GUIDE -> SharedGuideContent()
                             }
                         }
                     }
@@ -359,14 +424,29 @@ fun main() {
             if (showMoreSheet) {
                 ModalBottomSheet(onDismissRequest = { showMoreSheet = false }) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("More", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        OutlinedButton(
-                            onClick = { audio.speakCue("Rest. Next: Back Squat", buzz = true) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Test Web Voice & Beep") }
+                        listOf(
+                            WebDest.SETTINGS to "Settings",
+                            WebDest.TEMPLATES to "Saved Templates",
+                            WebDest.MEALS to "Meals & Calories",
+                            WebDest.GUIDE to "Training Guide & Glossary"
+                        ).forEach { (dest, label) ->
+                            OutlinedButton(
+                                onClick = {
+                                    currentDest = dest
+                                    showMoreSheet = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (currentDest == dest) "✓ $label" else label,
+                                    fontWeight = if (currentDest == dest) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }

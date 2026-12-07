@@ -1,0 +1,427 @@
+package com.careycarroll.fitnesstrainer.ui.secondary
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.careycarroll.fitnesstrainer.audio.AudioCuePlayer
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
+import com.careycarroll.fitnesstrainer.domain.todayIsoDate
+import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
+import com.careycarroll.fitnesstrainer.ui.theme.AppAccentColor
+import com.careycarroll.fitnesstrainer.ui.theme.AppColorTheme
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun SharedSettingsContent(
+    controller: SharedSecondaryController,
+    audio: AudioCuePlayer,
+    modifier: Modifier = Modifier
+) {
+    val themeColor by controller.themeColor.collectAsState()
+    val accentColor by controller.accentColor.collectAsState()
+    val unit by controller.unit.collectAsState()
+    val defaults by controller.trainingDefaults.collectAsState()
+    val plannerDefaults by controller.plannerDefaults.collectAsState()
+    var showWorkoutDaysSheet by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Appearance & Units", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Text("Background Theme", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppColorTheme.entries.forEach { th ->
+                            FilterChip(
+                                selected = themeColor == th,
+                                onClick = { controller.setThemeColor(th) },
+                                label = { Text(th.label) }
+                            )
+                        }
+                    }
+                    Text("Accent Color", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AppAccentColor.entries.filter { it != AppAccentColor.CUSTOM }.forEach { ac ->
+                            FilterChip(
+                                selected = accentColor == ac,
+                                onClick = { controller.setAccentColor(ac) },
+                                leadingIcon = {
+                                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(ac.primary))
+                                },
+                                label = { Text(ac.label) }
+                            )
+                        }
+                    }
+                    Text("Weight Unit", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("lb", "kg").forEach { u ->
+                            FilterChip(
+                                selected = unit == u,
+                                onClick = { controller.setUnit(u) },
+                                label = { Text(u.uppercase()) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Training & Audio Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Text("WOD Prep Countdown: ${defaults.wodPrepSec}s", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 3, 5, 10).forEach { s ->
+                            FilterChip(
+                                selected = defaults.wodPrepSec == s,
+                                onClick = { controller.updateTrainingDefaults { it.copy(wodPrepSec = s) } },
+                                label = { Text(if (s == 0) "Off" else "${s}s") }
+                            )
+                        }
+                    }
+                    SettingSwitchRow(
+                        title = "Voice Cues (TTS)",
+                        subtitle = "Speak countdowns and rest-complete cues",
+                        checked = defaults.voiceCuesEnabled,
+                        onCheckedChange = { on -> controller.updateTrainingDefaults { it.copy(voiceCuesEnabled = on) } }
+                    )
+                    SettingSwitchRow(
+                        title = "Timer Buzzer",
+                        subtitle = "Play tone when rest or round completes",
+                        checked = defaults.buzzerEnabled,
+                        onCheckedChange = { on -> controller.updateTrainingDefaults { it.copy(buzzerEnabled = on) } }
+                    )
+                    SettingSwitchRow(
+                        title = "Force Audio Over DND",
+                        subtitle = "Use Alarm stream on supported devices",
+                        checked = defaults.overrideDndAudio,
+                        onCheckedChange = { on -> controller.updateTrainingDefaults { it.copy(overrideDndAudio = on) } }
+                    )
+                    OutlinedButton(
+                        onClick = { audio.speakCue("Rest. Next: Back Squat", buzz = true) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Test Voice & Beep") }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Planner Defaults", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    HorizontalDivider()
+                    Text("Sessions / Week: ${plannerDefaults.daysPerWeek}", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..7).forEach { d ->
+                            FilterChip(
+                                selected = plannerDefaults.daysPerWeek == d,
+                                onClick = { controller.updatePlannerDefaults { it.copy(daysPerWeek = d) } },
+                                label = { Text("${d}d") }
+                            )
+                        }
+                    }
+                    val daysSummary = if (plannerDefaults.availableDays.size >= 7) {
+                        "All 7 days"
+                    } else {
+                        plannerDefaults.availableDays.joinToString(", ") { it.replaceFirstChar { c -> c.uppercase() } }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { showWorkoutDaysSheet = true }.padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Workout Days", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Days of the week you train", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(daysSummary, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (showWorkoutDaysSheet) {
+        val orderedDays = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        ModalBottomSheet(onDismissRequest = { showWorkoutDaysSheet = false }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Workout Days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    orderedDays.forEach { d ->
+                        val active = d in plannerDefaults.availableDays
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                controller.updatePlannerDefaults { pd ->
+                                    val next = if (active && pd.availableDays.size > 1) pd.availableDays - d
+                                    else if (!active) orderedDays.filter { it == d || it in pd.availableDays }
+                                    else pd.availableDays
+                                    pd.copy(availableDays = next)
+                                }
+                            },
+                            label = { Text(d.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Button(onClick = { showWorkoutDaysSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+fun SharedTemplatesContent(
+    controller: SharedSecondaryController,
+    exercises: List<EngineExerciseDef>,
+    onStartTemplate: (name: String, exerciseIds: List<String>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val templates by controller.templates.collectAsState()
+    var newName by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Quick Template Builder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Template Name") },
+                        placeholder = { Text("e.g. Upper Strength") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val starter = listOf("barbell-bench-press", "barbell-row", "overhead-press", "lat-pulldown")
+                                .filter { id -> exercises.any { it.id == id } }
+                                .ifEmpty { exercises.take(4).map { it.id } }
+                            controller.saveTemplate(newName.ifBlank { "Upper Starter" }, starter)
+                            newName = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("+ Save Starter Template") }
+                }
+            }
+        }
+        if (templates.isEmpty()) {
+            item {
+                Text("No saved templates yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+            }
+        } else {
+            items(templates, key = { it.id }) { tmpl ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tmpl.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(tmpl.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = { onStartTemplate(tmpl.name, tmpl.exerciseIds) }) { Text("Start") }
+                            IconButton(onClick = { controller.deleteTemplate(tmpl.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SharedMealsContent(
+    controller: SharedSecondaryController,
+    modifier: Modifier = Modifier
+) {
+    val meals by controller.meals.collectAsState()
+    val today = remember { todayIsoDate() }
+    val todayMeals = remember(meals, today) { meals.filter { it.date == today } }
+    var name by remember { mutableStateOf("") }
+    var calText by remember { mutableStateOf("") }
+    var protText by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Today ($today)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${todayMeals.sumOf { it.calories }} kcal · ${todayMeals.sumOf { it.proteinG }}g protein",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Meal") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = calText,
+                            onValueChange = { calText = it.filter { c -> c.isDigit() } },
+                            label = { Text("Calories") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = protText,
+                            onValueChange = { protText = it.filter { c -> c.isDigit() } },
+                            label = { Text("Protein (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            controller.addMeal(name.ifBlank { "Meal" }, calText.toIntOrNull() ?: 0, protText.toIntOrNull() ?: 0, 0, 0)
+                            name = ""; calText = ""; protText = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("+ Log Meal") }
+                }
+            }
+        }
+        items(todayMeals, key = { it.id }) { m ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(m.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("${m.calories} kcal · ${m.proteinG}g P", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { controller.deleteMeal(m.id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete meal")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SharedGuideContent(modifier: Modifier = Modifier) {
+    val sections = remember {
+        listOf(
+            "Movement Patterns" to "Sessions balance Squat, Hinge, Horizontal Push/Pull, Vertical Push/Pull, Carry, Core, and Isolation movements so volume stays symmetrical.",
+            "RIR (Reps in Reserve)" to "0 RIR = muscular failure; 1–2 RIR = hard productive working sets; 3–4 RIR = technique or deload work.",
+            "Volume Landmarks (MEV / MAV / MRV)" to "MEV is minimum effective weekly sets, MAV is the productive growth zone, and MRV is maximum recoverable volume before fatigue accumulates.",
+            "Local-First Storage" to "All workouts, plans, settings, and meal logs stay locally on your device (Room SQLite on Android, localStorage on Web, UserDefaults on Apple)."
+        )
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(sections) { (title, body) ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

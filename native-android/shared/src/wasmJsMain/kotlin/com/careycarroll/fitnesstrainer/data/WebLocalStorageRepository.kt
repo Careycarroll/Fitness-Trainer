@@ -2,6 +2,7 @@ package com.careycarroll.fitnesstrainer.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -64,6 +65,15 @@ class WebLocalStorageRepository : DataRepository {
         setsFlow.map { list -> list.filter { it.sessionId == sessionId }.sortedBy { it.orderIndex } }
 
     override fun observeProfiles(): Flow<List<SharedEquipmentProfile>> = profilesFlow
+
+    override fun observeCompletedSets(): Flow<List<SharedCompletedSetSummary>> =
+        combine(setsFlow, sessionsFlow) { sets, sessions ->
+            val dateBySess = sessions.associate { it.id to it.date }
+            sets.filter { it.isComplete == 1 && it.setType != "warmup" }.mapNotNull { st ->
+                val d = dateBySess[st.sessionId] ?: return@mapNotNull null
+                SharedCompletedSetSummary(st.exerciseId, d, st.weightKg, st.reps, st.isPr, st.rir)
+            }.sortedByDescending { it.date }
+        }
 
     override fun observeSetting(key: String): Flow<String?> = settingsFlow.map { it[key] }
 
