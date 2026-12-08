@@ -75,6 +75,15 @@ class SharedSecondaryController(
         scope.launch {
             loadSettingsFromRepo()
         }
+        scope.launch {
+            repo.observeSetting("shared_templates").collect { raw ->
+                if (raw != null) {
+                    runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
+                        _templates.value = it
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun loadSettingsFromRepo() {

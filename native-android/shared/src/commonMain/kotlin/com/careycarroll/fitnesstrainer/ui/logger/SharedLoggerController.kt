@@ -3,12 +3,16 @@ package com.careycarroll.fitnesstrainer.ui.logger
 import com.careycarroll.fitnesstrainer.audio.AudioCuePlayer
 import com.careycarroll.fitnesstrainer.data.DataRepository
 import com.careycarroll.fitnesstrainer.data.SharedBlock
+import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
+import com.careycarroll.fitnesstrainer.data.SharedTemplate
 import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
+import com.careycarroll.fitnesstrainer.domain.todayIsoDate
 import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -94,6 +98,9 @@ class SharedLoggerController(
     val sets: StateFlow<List<SharedSet>> = _sessionId.flatMapLatest { sid ->
         if (sid == null) flowOf(emptyList()) else repo.observeSets(sid)
     }.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val completedHistory: StateFlow<List<SharedCompletedSetSummary>> =
+        repo.observeCompletedSets().stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         scope.launch {
@@ -545,7 +552,21 @@ class SharedLoggerController(
     fun toggleSetComplete(setId: String, checked: Boolean) {
         val sid = _sessionId.value ?: return
         val st = sets.value.find { it.id == setId } ?: return
-        val updated = st.copy(isComplete = if (checked) 1 else 0)
+        val isPrFlag = if (checked && st.setType != "warmup") {
+            val prior = completedHistory.value.filter { it.exerciseId == st.exerciseId }
+            val bestPriorWt = prior.maxOfOrNull { it.weightKg ?: 0.0 } ?: 0.0
+            val bestPrior1Rm = prior.maxOfOrNull { WorkoutLogic.estimate1RmKg(it.weightKg ?: 0.0, it.reps ?: 0) } ?: 0.0
+            val curWt = st.weightKg ?: 0.0
+            val cur1Rm = WorkoutLogic.estimate1RmKg(curWt, st.reps ?: 0)
+            if (curWt > 0 && (curWt > bestPriorWt || (bestPrior1Rm > 0 && cur1Rm > bestPrior1Rm))) 1 else 0
+        } else {
+            0
+        }
+        val updated = st.copy(
+            isComplete = if (checked) 1 else 0,
+            isPr = isPrFlag,
+            completedAt = if (checked) todayIsoDate() else null
+        )
         scope.launch {
             if (checked) {
                 session.value?.let { s ->
@@ -570,6 +591,68 @@ class SharedLoggerController(
                     }
                 }
             }
+        }
+    }
+
+    fun addWarmupSets(blockId: String, exerciseId: String) {
+        val sid = _sessionId.value ?: return
+        val exSets = sets.value.filter { it.blockId == blockId && it.exerciseId == exerciseId }.sortedBy { it.orderIndex }
+        val targetWt = exSets.firstOrNull { it.setType != "warmup" }?.weightKg ?: 60.0
+        val baseOrd = (exSets.minOfOrNull { it.orderIndex } ?: 0)
+        val warmups = listOf(
+            0.5 to 8,
+            0.7 to 5,
+            0.85 to 3
+        ).mapIndexed { idx, (pct, reps) ->
+            SharedSet(
+                id = "set_${nowEpochMillis()}_w_${Random.nextInt(10000, 99999)}_$idx",
+                sessionId = sid,
+                blockId = blockId,
+                exerciseId = exerciseId,
+                orderIndex = baseOrd + idx,
+                setType = "warmup",
+                weightKg = (targetWt * pct),
+                reps = reps,
+                restSec = 60
+            )
+        }
+        val shifted = exSets.mapIndexed { idx, s -> s.copy(orderIndex = baseOrd + warmups.size + idx) }
+        scope.launch {
+            repo.upsertSets(warmups + shifted)
+        }
+    }
+
+    fun saveWorkoutAsTemplate(name: String, category: String = "custom") {
+        val cleanName = name.trim().ifBlank { session.value?.title ?: "Custom Template" }
+        val cleanCat = category.trim().ifBlank { "custom" }
+        val exIds = sets.value.sortedBy { it.orderIndex }.map { it.exerciseId }.distinct()
+        if (exIds.isEmpty()) return
+        val tmpl = SharedTemplate(
+            id = "tmpl_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}",
+            name = cleanName,
+            summary = "${exIds.size} exercises · $cleanCat",
+            exerciseIds = exIds
+        )
+        scope.launch {
+            val existing = repo.getSetting("shared_templates")?.let { raw ->
+                runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()
+            }.orEmpty()
+            repo.setSetting("shared_templates", json.encodeToString(listOf(tmpl) + existing))
+        }
+    }
+
+    fun saveWodScore(blockId: String, roundsCompleted: Int?, extraReps: Int?, durationSec: Int?) {
+        val blk = blocks.value.find { it.id == blockId } ?: return
+        scope.launch {
+            repo.upsertBlocks(
+                listOf(
+                    blk.copy(
+                        roundsCompleted = roundsCompleted,
+                        extraReps = extraReps,
+                        durationSec = durationSec
+                    )
+                )
+            )
         }
     }
 

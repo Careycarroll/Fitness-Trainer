@@ -96,12 +96,16 @@ fun SharedWorkoutLoggerContent(
     val wodElapsed by controller.wodElapsedSec.collectAsState()
     val editOrder by controller.editOrder.collectAsState()
     val selectedBlockIds by controller.selectedBlockIds.collectAsState()
+    val completedHistory by controller.completedHistory.collectAsState()
 
     var showAddExercise by remember { mutableStateOf(false) }
     var editingSetId by remember { mutableStateOf<String?>(null) }
     var noteTargetSet by remember { mutableStateOf<SharedSet?>(null) }
     var exerciseSettingsKey by remember { mutableStateOf<Pair<String, String>?>(null) }
     var swapTargetKey by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var historyExerciseId by remember { mutableStateOf<String?>(null) }
+    var showSaveTemplateSheet by remember { mutableStateOf(false) }
+    var wodScoreBlock by remember { mutableStateOf<SharedBlock?>(null) }
     var showGroupTypeSheet by remember { mutableStateOf(false) }
     var editingGroupBlock by remember { mutableStateOf<SharedBlock?>(null) }
     var showFanfare by remember { mutableStateOf(false) }
@@ -193,6 +197,11 @@ fun SharedWorkoutLoggerContent(
                                     if (selectedBlockIds.isNotEmpty()) {
                                         TextButton(onClick = controller::clearBlockSelection) { Text("Clear") }
                                     }
+                                }
+                            }
+                            if (blocks.isNotEmpty()) {
+                                OutlinedButton(onClick = { showSaveTemplateSheet = true }) {
+                                    Text("Save Template")
                                 }
                             }
                         }
@@ -396,10 +405,25 @@ fun SharedWorkoutLoggerContent(
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(exObj?.name ?: curKey.exerciseId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text(exObj?.name ?: curKey.exerciseId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    if (activeSet.isPr == 1) {
+                                                        Surface(color = AppColors.Success.copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp)) {
+                                                            Text("PR!", color = AppColors.Success, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                        }
+                                                    }
+                                                }
                                                 Text("Set ${idx + 1} / ${primary.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                val priorForEx = completedHistory.filter { it.exerciseId == curKey.exerciseId }
+                                                val lastDate = priorForEx.firstOrNull()?.date
+                                                val lastBest = priorForEx.filter { it.date == lastDate }.maxByOrNull { it.weightKg ?: 0.0 }
+                                                if (lastBest != null) {
+                                                    val lw = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(lastBest.weightKg, unit)).ifEmpty { "0" }
+                                                    Text("Last: $lw $unit × ${lastBest.reps ?: 0} ($lastDate)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
                                             Row {
+                                                TextButton(onClick = { historyExerciseId = curKey.exerciseId }) { Text("History") }
                                                 IconButton(onClick = { exerciseSettingsKey = curKey.blockId to curKey.exerciseId }) {
                                                     Icon(Icons.Default.Settings, contentDescription = "Exercise settings")
                                                 }
@@ -563,9 +587,20 @@ fun SharedWorkoutLoggerContent(
                                         onClick = { activeBlk?.let { controller.toggleWodTimer(it.id) } },
                                         modifier = Modifier.weight(1.4f).heightIn(min = 50.dp)
                                     ) {
-                                        Text(if (wodTimer.running && wodTimer.blockId == activeBlk?.id) "⏸ Pause" else "▶ Start", fontWeight = FontWeight.Bold)
+                                        Text(if (wodTimer.running && wodTimer.blockId == activeBlk?.id) "Pause" else "Start", fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(onClick = controller::resetWodTimer, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) { Text("Reset") }
+                                }
+                                if (activeBlk != null) {
+                                    OutlinedButton(
+                                        onClick = { wodScoreBlock = activeBlk },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        val existingScore = activeBlk.roundsCompleted?.let { r ->
+                                            "Score: $r rds" + (activeBlk.extraReps?.let { " + $it" } ?: "")
+                                        }
+                                        Text(existingScore ?: "Log WOD Score")
+                                    }
                                 }
                             }
                         }
@@ -741,6 +776,20 @@ fun SharedWorkoutLoggerContent(
                 ) { Text("+ Add Set") }
                 OutlinedButton(
                     onClick = {
+                        controller.addWarmupSets(bId, eId)
+                        exerciseSettingsKey = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("+ Add Warm-up Sets") }
+                OutlinedButton(
+                    onClick = {
+                        historyExerciseId = eId
+                        exerciseSettingsKey = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Exercise History") }
+                OutlinedButton(
+                    onClick = {
                         swapTargetKey = bId to eId
                         exerciseSettingsKey = null
                     },
@@ -870,6 +919,136 @@ fun SharedWorkoutLoggerContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Group") }
+            }
+        }
+    }
+
+    if (showSaveTemplateSheet) {
+        var tmplName by remember(activeSess.id) { mutableStateOf(activeSess.title) }
+        var tmplCat by remember(activeSess.id) { mutableStateOf("custom") }
+        ModalBottomSheet(onDismissRequest = { showSaveTemplateSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Save Workout Template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = tmplName,
+                    onValueChange = { tmplName = it },
+                    label = { Text("Template Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("custom", "strength", "hypertrophy", "conditioning", "mobility").forEach { c ->
+                        FilterChip(
+                            selected = tmplCat == c,
+                            onClick = { tmplCat = c },
+                            label = { Text(c.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        controller.saveWorkoutAsTemplate(tmplName, tmplCat)
+                        showSaveTemplateSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Template") }
+            }
+        }
+    }
+
+    historyExerciseId?.let { histExId ->
+        val histExName = exercises[histExId]?.name ?: histExId
+        val byDate = completedHistory.filter { it.exerciseId == histExId }.groupBy { it.date }
+        ModalBottomSheet(onDismissRequest = { historyExerciseId = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("$histExName History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { historyExerciseId = null }) { Text("Done") }
+                }
+                HorizontalDivider()
+                if (byDate.isEmpty()) {
+                    Text("No completed sets logged for this exercise yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(byDate.entries.toList(), key = { it.key }) { (d, daySets) ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(d, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    daySets.forEachIndexed { idx, s ->
+                                        val w = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(s.weightKg, unit)).ifEmpty { "0" }
+                                        val e1rm = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(WorkoutLogic.estimate1RmKg(s.weightKg ?: 0.0, s.reps ?: 0), unit))
+                                        val prTag = if (s.isPr == 1) " · PR!" else ""
+                                        Text("${idx + 1}. $w $unit × ${s.reps ?: 0} (e1RM $e1rm $unit)$prTag", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    wodScoreBlock?.let { wBlk ->
+        var roundsStr by remember(wBlk.id) { mutableStateOf(wBlk.roundsCompleted?.toString().orEmpty()) }
+        var extraStr by remember(wBlk.id) { mutableStateOf(wBlk.extraReps?.toString().orEmpty()) }
+        var durStr by remember(wBlk.id) { mutableStateOf((wBlk.durationSec ?: wodElapsed).takeIf { it > 0 }?.toString().orEmpty()) }
+        ModalBottomSheet(onDismissRequest = { wodScoreBlock = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Log WOD Score", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = roundsStr,
+                        onValueChange = { roundsStr = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Rounds") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = extraStr,
+                        onValueChange = { extraStr = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Extra Reps") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = durStr,
+                        onValueChange = { durStr = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Sec") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Button(
+                    onClick = {
+                        controller.saveWodScore(
+                            blockId = wBlk.id,
+                            roundsCompleted = roundsStr.toIntOrNull(),
+                            extraReps = extraStr.toIntOrNull(),
+                            durationSec = durStr.toIntOrNull()
+                        )
+                        wodScoreBlock = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Score") }
             }
         }
     }
