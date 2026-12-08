@@ -32,6 +32,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -345,6 +347,10 @@ fun SharedSettingsContent(
             }
         }
 
+        item {
+            VolumeLandmarksEditorCard(controller = controller)
+        }
+
         if (onExportBackupJson != null || onImportBackupJson != null || autoBackupSupported) {
             item {
                 Card(
@@ -571,6 +577,108 @@ fun SharedSettingsContent(
                     }
                 }
                 Button(onClick = { showWorkoutDaysSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+fun VolumeLandmarksEditorCard(
+    controller: SharedSecondaryController,
+    modifier: Modifier = Modifier
+) {
+    val baseLandmarks by controller.baseLandmarks.collectAsState()
+    val overrides by controller.landmarkOverrides.collectAsState()
+    val muscles = remember(baseLandmarks, overrides) {
+        (baseLandmarks.keys + overrides.keys).distinct().sorted()
+    }
+    if (muscles.isEmpty()) return
+    var selectedMuscle by remember(muscles) { mutableStateOf(muscles.first()) }
+    var muscleMenuOpen by remember { mutableStateOf(false) }
+
+    val ov = overrides[selectedMuscle]
+    val defLm = baseLandmarks[selectedMuscle]
+    val curLm = ov ?: SharedMuscleLandmark(
+        mv = defLm?.mv ?: 4,
+        mev = defLm?.mev ?: 6,
+        mav = defLm?.mav ?: 14,
+        mrv = defLm?.mrv ?: 20
+    )
+    var mv by remember(selectedMuscle, curLm) { mutableStateOf(curLm.mv.toString()) }
+    var mev by remember(selectedMuscle, curLm) { mutableStateOf(curLm.mev.toString()) }
+    var mav by remember(selectedMuscle, curLm) { mutableStateOf(curLm.mav.toString()) }
+    var mrv by remember(selectedMuscle, curLm) { mutableStateOf(curLm.mrv.toString()) }
+
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Volume Landmarks (Weekly Sets)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { muscleMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Muscle: ${selectedMuscle.replace('_', ' ').replaceFirstChar { it.uppercase() }}")
+                }
+                DropdownMenu(expanded = muscleMenuOpen, onDismissRequest = { muscleMenuOpen = false }) {
+                    muscles.forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(m.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                            onClick = {
+                                selectedMuscle = m
+                                muscleMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = mv,
+                    onValueChange = { mv = it.filter { c -> c.isDigit() } },
+                    label = { Text("MV") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = mev,
+                    onValueChange = { mev = it.filter { c -> c.isDigit() } },
+                    label = { Text("MEV") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = mav,
+                    onValueChange = { mav = it.filter { c -> c.isDigit() } },
+                    label = { Text("MAV") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = mrv,
+                    onValueChange = { mrv = it.filter { c -> c.isDigit() } },
+                    label = { Text("MRV") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    controller.saveLandmarkOverride(
+                        selectedMuscle,
+                        SharedMuscleLandmark(
+                            mv = mv.toIntOrNull() ?: curLm.mv,
+                            mev = mev.toIntOrNull() ?: curLm.mev,
+                            mav = mav.toIntOrNull() ?: curLm.mav,
+                            mrv = mrv.toIntOrNull() ?: curLm.mrv
+                        )
+                    )
+                }) { Text("Save") }
+                OutlinedButton(onClick = { controller.resetLandmarkOverride(selectedMuscle) }) { Text("Reset") }
             }
         }
     }

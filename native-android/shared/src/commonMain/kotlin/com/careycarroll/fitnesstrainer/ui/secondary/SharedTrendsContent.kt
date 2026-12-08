@@ -239,7 +239,9 @@ fun SharedTrendsContent(
                                         muscleSets.take(8).forEach { (muscle, count) ->
                                             val ov = landmarkOverrides[muscle]
                                             val lm = baseLandmarks[muscle]
+                                            val mv = ov?.mv ?: lm?.mv ?: 4
                                             val mev = ov?.mev ?: lm?.mev ?: 6
+                                            val mav = ov?.mav ?: lm?.mav ?: 14
                                             val mrv = (ov?.mrv ?: lm?.mrv ?: 20).coerceAtLeast(1)
                                             val frac = (count / mrv.toDouble()).toFloat().coerceIn(0f, 1f)
                                             val barCol = when {
@@ -250,7 +252,7 @@ fun SharedTrendsContent(
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                     Text(muscle.replace('_', ' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                                    Text("${WorkoutLogic.formatNum(count)} / $mrv sets (MEV $mev)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text("${WorkoutLogic.formatNum(count)} / $mrv sets (MV $mv · MEV $mev · MAV $mav)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 LinearProgressIndicator(progress = { frac }, color = barCol, modifier = Modifier.fillMaxWidth().height(6.dp))
                                             }
@@ -510,38 +512,19 @@ fun SharedTrendsContent(
     }
 
     if (showLandmarksSheet) {
-        val muscles = (baseLandmarks.keys + landmarkOverrides.keys).distinct().sorted()
         ModalBottomSheet(onDismissRequest = { showLandmarksSheet = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Volume Landmarks (MEV / MRV)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = controller::resetLandmarkOverrides) { Text("Reset") }
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(muscles) { m ->
-                        val ov = landmarkOverrides[m]
-                        val defLm = baseLandmarks[m]
-                        val cur = ov ?: SharedMuscleLandmark(
-                            mv = defLm?.mv ?: 4,
-                            mev = defLm?.mev ?: 6,
-                            mav = defLm?.mav ?: 14,
-                            mrv = defLm?.mrv ?: 20
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(m.replace('_', ' ').replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold)
-                                Text("MEV ${cur.mev} · MRV ${cur.mrv}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(onClick = { controller.saveLandmarkOverride(m, cur.copy(mrv = (cur.mrv - 2).coerceAtLeast(cur.mev + 2))) }) { Text("-2 MRV") }
-                                OutlinedButton(onClick = { controller.saveLandmarkOverride(m, cur.copy(mrv = cur.mrv + 2)) }) { Text("+2 MRV") }
-                            }
-                        }
+                    Text("Volume Landmarks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row {
+                        TextButton(onClick = controller::resetLandmarkOverrides) { Text("Reset All") }
+                        TextButton(onClick = { showLandmarksSheet = false }) { Text("Done") }
                     }
                 }
+                VolumeLandmarksEditorCard(controller = controller)
             }
         }
     }

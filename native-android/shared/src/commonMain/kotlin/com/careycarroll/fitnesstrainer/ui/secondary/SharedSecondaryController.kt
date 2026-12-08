@@ -10,6 +10,7 @@ import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedTemplate
 import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
+import com.careycarroll.fitnesstrainer.engine.VolumeLandmarkDef
 import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
 import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
@@ -171,6 +172,9 @@ class SharedSecondaryController(
 
     private val _landmarkOverrides = MutableStateFlow<Map<String, SharedMuscleLandmark>>(emptyMap())
     val landmarkOverrides: StateFlow<Map<String, SharedMuscleLandmark>> = _landmarkOverrides.asStateFlow()
+
+    private val _baseLandmarks = MutableStateFlow<Map<String, VolumeLandmarkDef>>(emptyMap())
+    val baseLandmarks: StateFlow<Map<String, VolumeLandmarkDef>> = _baseLandmarks.asStateFlow()
 
     private val _knownMaxes = MutableStateFlow<List<SharedKnownMaxEntry>>(emptyList())
     val knownMaxes: StateFlow<List<SharedKnownMaxEntry>> = _knownMaxes.asStateFlow()
@@ -526,8 +530,18 @@ class SharedSecondaryController(
         scope.launch { repo.setSetting("custom_trend_presets", json.encodeToString(next)) }
     }
 
+    fun setLandmarksCatalog(map: Map<String, VolumeLandmarkDef>) {
+        _baseLandmarks.value = map
+    }
+
     fun saveLandmarkOverride(muscle: String, landmark: SharedMuscleLandmark) {
         val next = _landmarkOverrides.value + (muscle to landmark)
+        _landmarkOverrides.value = next
+        scope.launch { repo.setSetting("volume_landmarks", json.encodeToString(next)) }
+    }
+
+    fun resetLandmarkOverride(muscle: String) {
+        val next = _landmarkOverrides.value - muscle
         _landmarkOverrides.value = next
         scope.launch { repo.setSetting("volume_landmarks", json.encodeToString(next)) }
     }

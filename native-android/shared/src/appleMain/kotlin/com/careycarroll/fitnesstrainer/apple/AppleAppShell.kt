@@ -160,10 +160,12 @@ fun AppleAppRoot(initialDefs: EngineDefs? = null) {
                 controller.initWithDefs(loaded)
                 loggerController.setExercisesCatalog(loaded.exercises)
                 secondaryController.setEquipmentCatalog(loaded.equipmentProfiles)
+                secondaryController.setLandmarksCatalog(loaded.landmarks)
             }
         } else if (initialDefs != null) {
             loggerController.setExercisesCatalog(initialDefs.exercises)
             secondaryController.setEquipmentCatalog(initialDefs.equipmentProfiles)
+            secondaryController.setLandmarksCatalog(initialDefs.landmarks)
         }
         readBundleJson("instructions")?.let { raw ->
             runCatching {
