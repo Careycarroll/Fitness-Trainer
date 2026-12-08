@@ -65,6 +65,8 @@ fun SharedCatalogContent(
 ) {
     val customExercises by controller.customExercises.collectAsState()
     val profiles by controller.equipmentProfiles.collectAsState()
+    val completedSets by controller.completedSets.collectAsState()
+    val unit by controller.unit.collectAsState()
     val activeProfile = profiles.firstOrNull { it.isActive } ?: profiles.firstOrNull()
     val ownedEquipment = remember(activeProfile?.available) {
         activeProfile?.available?.toSet().orEmpty()
@@ -264,6 +266,19 @@ fun SharedCatalogContent(
     detailExercise?.let { ex ->
         val steps = instructionsById[ex.id].orEmpty()
         val uriHandler = LocalUriHandler.current
+        val substitutes = remember(allExercises, ex.id) {
+            allExercises.filter { cand ->
+                cand.id != ex.id &&
+                    cand.pattern == ex.pattern &&
+                    (ex.primaryMuscles.isEmpty() || cand.primaryMuscles.any { it in ex.primaryMuscles })
+            }.take(8)
+        }
+        val exHistory = remember(completedSets, ex.id) {
+            completedSets.filter { it.exerciseId == ex.id }
+        }
+        val best1RmKg = remember(exHistory) {
+            exHistory.maxOfOrNull { WorkoutLogic.estimate1RmKg(it.weightKg ?: 0.0, it.reps ?: 0) } ?: 0.0
+        }
         ModalBottomSheet(onDismissRequest = { detailExercise = null }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
@@ -284,6 +299,39 @@ fun SharedCatalogContent(
                     onClick = { uriHandler.openUri(WorkoutLogic.youtubeFormSearchUrl(ex.name)) },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Watch Form on YouTube") }
+                if (substitutes.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Substitutes (tap to inspect)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        substitutes.forEach { sub ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { detailExercise = sub },
+                                label = { Text(sub.name) }
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Text("History & PRs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (exHistory.isEmpty()) {
+                    Text("No completed sets logged for this exercise yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    if (best1RmKg > 0.0) {
+                        Text(
+                            "Best Est 1RM: ${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(best1RmKg, unit))} $unit",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    exHistory.groupBy { it.date }.entries.take(5).forEach { (d, daySets) ->
+                        val top = daySets.maxByOrNull { it.weightKg ?: 0.0 } ?: daySets.first()
+                        val w = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(top.weightKg, unit)).ifEmpty { "0" }
+                        val prTag = if (daySets.any { it.isPr == 1 }) " · PR!" else ""
+                        Text("$d: ${daySets.size} sets · top $w $unit × ${top.reps ?: 0}$prTag", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (steps.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Instructions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
