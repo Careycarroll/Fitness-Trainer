@@ -8,6 +8,7 @@ import com.careycarroll.fitnesstrainer.data.SharedEquipmentProfile
 import com.careycarroll.fitnesstrainer.data.SharedMealLog
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedTemplate
+import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.engine.EquipmentProfileDef
 import com.careycarroll.fitnesstrainer.domain.PlannerDefaultsState
 import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
@@ -71,6 +72,9 @@ class SharedSecondaryController(
     private val _backupStatus = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
+    private val _customExercises = MutableStateFlow<List<EngineExerciseDef>>(emptyList())
+    val customExercises: StateFlow<List<EngineExerciseDef>> = _customExercises.asStateFlow()
+
     init {
         scope.launch {
             loadSettingsFromRepo()
@@ -80,6 +84,15 @@ class SharedSecondaryController(
                 if (raw != null) {
                     runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
                         _templates.value = it
+                    }
+                }
+            }
+        }
+        scope.launch {
+            repo.observeSetting("custom_exercises").collect { raw ->
+                if (raw != null) {
+                    runCatching { json.decodeFromString<List<EngineExerciseDef>>(raw) }.getOrNull()?.let {
+                        _customExercises.value = it
                     }
                 }
             }
@@ -120,6 +133,11 @@ class SharedSecondaryController(
         repo.getSetting("shared_templates")?.let { raw ->
             runCatching { json.decodeFromString<List<SharedTemplate>>(raw) }.getOrNull()?.let {
                 _templates.value = it
+            }
+        }
+        repo.getSetting("custom_exercises")?.let { raw ->
+            runCatching { json.decodeFromString<List<EngineExerciseDef>>(raw) }.getOrNull()?.let {
+                _customExercises.value = it
             }
         }
     }
@@ -244,6 +262,35 @@ class SharedSecondaryController(
         val next = _templates.value.filterNot { it.id == id }
         _templates.value = next
         scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+
+    fun addCustomExercise(
+        name: String,
+        primaryMuscles: List<String>,
+        equipment: List<String>,
+        pattern: String,
+        trackingType: String
+    ) {
+        val cleanName = name.trim().ifBlank { return }
+        val slug = cleanName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        val id = "custom:${slug.ifEmpty { nowEpochMillis().toString() }}"
+        val ex = EngineExerciseDef(
+            id = id,
+            name = cleanName,
+            pattern = pattern,
+            equipment = equipment.ifEmpty { listOf("bodyweight") },
+            primaryMuscles = primaryMuscles.ifEmpty { listOf("full_body") },
+            trackingType = trackingType
+        )
+        val next = (_customExercises.value.filterNot { it.id == id } + ex).sortedBy { it.name.lowercase() }
+        _customExercises.value = next
+        scope.launch { repo.setSetting("custom_exercises", json.encodeToString(next)) }
+    }
+
+    fun deleteCustomExercise(id: String) {
+        val next = _customExercises.value.filterNot { it.id == id }
+        _customExercises.value = next
+        scope.launch { repo.setSetting("custom_exercises", json.encodeToString(next)) }
     }
 
     fun updateTemplate(id: String, name: String, category: String, exerciseIds: List<String>) {

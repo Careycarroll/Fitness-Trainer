@@ -144,7 +144,23 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
                 updatedAt = p.updatedAt
             )
         }
-        val settings = db.settingsDao().getAll().associate { it.key to it.valueJson }
+        val settings = db.settingsDao().getAll().associate { it.key to it.valueJson }.toMutableMap()
+        val roomCustom = db.exerciseDao().getCustomExercises().map { ex ->
+            com.careycarroll.fitnesstrainer.engine.EngineExerciseDef(
+                id = ex.id,
+                name = ex.name,
+                pattern = ex.pattern ?: "isolation",
+                equipment = runCatching { json.decodeFromString<List<String>>(ex.equipment) }.getOrDefault(emptyList()),
+                primaryMuscles = runCatching { json.decodeFromString<List<String>>(ex.primaryMuscles) }.getOrDefault(emptyList()),
+                secondaryMuscles = runCatching { json.decodeFromString<List<String>>(ex.secondaryMuscles) }.getOrDefault(emptyList()),
+                restSeconds = ex.defaultRestSec,
+                trackingType = ex.trackingType,
+                scoring = ex.scoring
+            )
+        }
+        if (roomCustom.isNotEmpty()) {
+            settings["custom_exercises"] = json.encodeToString(roomCustom)
+        }
         val exIdRegex = Regex("\"exerciseId\"\\s*:\\s*\"([^\"]+)\"")
         val templates = db.templateDao().getAll().map { t ->
             val exIds = exIdRegex.findAll(t.templateJson).map { it.groupValues[1] }.distinct().toList()
@@ -193,6 +209,29 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
         payload.profiles.forEach { upsertProfile(it) }
         payload.settings.forEach { (k, v) ->
             db.settingsDao().set(UserSettingEntity(k, v))
+        }
+        payload.settings["custom_exercises"]?.let { raw ->
+            val customDefs = runCatching {
+                json.decodeFromString<List<com.careycarroll.fitnesstrainer.engine.EngineExerciseDef>>(raw)
+            }.getOrDefault(emptyList())
+            if (customDefs.isNotEmpty()) {
+                db.exerciseDao().upsertAll(
+                    customDefs.map { d ->
+                        ExerciseEntity(
+                            id = d.id,
+                            name = d.name,
+                            isCustom = 1,
+                            trackingType = d.trackingType,
+                            scoring = d.scoring,
+                            pattern = d.pattern,
+                            primaryMuscles = json.encodeToString(d.primaryMuscles),
+                            secondaryMuscles = json.encodeToString(d.secondaryMuscles),
+                            equipment = json.encodeToString(d.equipment),
+                            defaultRestSec = d.restSeconds
+                        )
+                    }
+                )
+            }
         }
         val now = java.time.Instant.now().toString()
         payload.templates.forEach { t ->

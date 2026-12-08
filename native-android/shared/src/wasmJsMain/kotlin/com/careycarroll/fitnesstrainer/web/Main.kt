@@ -60,6 +60,7 @@ import com.careycarroll.fitnesstrainer.engine.EngineDefs
 import com.careycarroll.fitnesstrainer.engine.GeneratedBlock
 import com.careycarroll.fitnesstrainer.engine.GeneratedSession
 import com.careycarroll.fitnesstrainer.engine.GeneratedSetSpec
+import com.careycarroll.fitnesstrainer.ui.catalog.SharedCatalogContent
 import com.careycarroll.fitnesstrainer.ui.home.LogHomeContent
 import com.careycarroll.fitnesstrainer.ui.home.SharedHomeController
 import com.careycarroll.fitnesstrainer.ui.logger.SharedLoggerController
@@ -80,6 +81,10 @@ import kotlin.coroutines.suspendCoroutine
 import kotlin.js.JsString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @JsFun("""(url, onOk, onErr) => {
     fetch(url).then(r => r.text()).then(t => onOk(t)).catch(e => onErr(String(e)));
@@ -151,6 +156,17 @@ fun main() {
         val defs by controller.defs.collectAsState()
         val program by controller.program.collectAsState()
         val templates by secondaryController.templates.collectAsState()
+        val customExercises by secondaryController.customExercises.collectAsState()
+        val mergedExercises = remember(defs, customExercises) {
+            (customExercises + (defs?.exercises ?: emptyList())).distinctBy { it.id }
+        }
+        var instructionsById by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+
+        LaunchedEffect(mergedExercises) {
+            if (mergedExercises.isNotEmpty()) {
+                loggerController.setExercisesCatalog(mergedExercises)
+            }
+        }
 
         var currentDest by remember { mutableStateOf(WebDest.LOG_HOME) }
         var planMenuExpanded by remember { mutableStateOf(false) }
@@ -192,6 +208,14 @@ fun main() {
             }.onFailure { err ->
                 statusBanner = "Failed to load data: ${err.message}"
             }
+            runCatching {
+                val raw = fetchAsset("data/instructions.json")
+                val rootObj = Json.parseToJsonElement(raw).jsonObject
+                val entriesObj = rootObj["instructions"]?.jsonObject ?: rootObj
+                entriesObj.mapValues { (_, v) ->
+                    v.jsonObject["steps"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+                }
+            }.getOrNull()?.let { instructionsById = it }
         }
 
         LaunchedEffect(completedSignature, autoBackupEnabled, autoBackupFolderLabel) {
@@ -319,7 +343,7 @@ fun main() {
                                     onOpenSession = { sessId -> loggerController.openSession(sessId) },
                                     onCreateFromTemplate = { tmplId, date, cb ->
                                         val tmpl = templates.find { it.id == tmplId } ?: return@LogHomeContent
-                                        val exMap = defs?.exercises?.associateBy { it.id } ?: emptyMap()
+                                        val exMap = mergedExercises.associateBy { it.id }
                                         val genBlocks = tmpl.exerciseIds.map { eId ->
                                             val ex = exMap[eId]
                                             GeneratedBlock(
@@ -370,43 +394,11 @@ fun main() {
                                     showWodMode = true,
                                     onOpenSession = { sessId -> loggerController.openSession(sessId) }
                                 )
-                                WebDest.CATALOG -> {
-                                    var q by remember { mutableStateOf("") }
-                                    val list = remember(defs, q) {
-                                        val t = q.trim().lowercase()
-                                        (defs?.exercises ?: emptyList()).filter {
-                                            t.isEmpty() || it.name.lowercase().contains(t) ||
-                                                it.primaryMuscles.any { m -> m.lowercase().contains(t) }
-                                        }.take(80)
-                                    }
-                                    Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(
-                                            value = q,
-                                            onValueChange = { q = it },
-                                            placeholder = { Text("Search exercises or muscles…") },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(24.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(list, key = { it.id }) { ex ->
-                                                Card(
-                                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                                                ) {
-                                                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                                        Text(ex.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                                        Text(
-                                                            "${ex.primaryMuscles.joinToString(", ")} · ${ex.trackingType}",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                WebDest.CATALOG -> SharedCatalogContent(
+                                    controller = secondaryController,
+                                    baseExercises = defs?.exercises ?: emptyList(),
+                                    instructionsById = instructionsById
+                                )
                                 WebDest.TRENDS -> SharedTrendsContent(
                                     controller = secondaryController,
                                     defs = defs
@@ -473,9 +465,9 @@ fun main() {
                                 )
                                 WebDest.TEMPLATES -> SharedTemplatesContent(
                                     controller = secondaryController,
-                                    exercises = defs?.exercises ?: emptyList(),
+                                    exercises = mergedExercises,
                                     onStartTemplate = { name, exIds ->
-                                        val exMap = defs?.exercises?.associateBy { it.id } ?: emptyMap()
+                                        val exMap = mergedExercises.associateBy { it.id }
                                         val genBlocks = exIds.map { eId ->
                                             val ex = exMap[eId]
                                             GeneratedBlock(

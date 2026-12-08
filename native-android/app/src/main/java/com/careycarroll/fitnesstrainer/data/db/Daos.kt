@@ -21,6 +21,12 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIgnore(items: List<ExerciseEntity>)
 
+    @Query("SELECT * FROM exercises WHERE is_custom = 1 AND archived = 0")
+    suspend fun getCustomExercises(): List<ExerciseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<ExerciseEntity>)
+
     @Query(
         """
         UPDATE exercises SET
