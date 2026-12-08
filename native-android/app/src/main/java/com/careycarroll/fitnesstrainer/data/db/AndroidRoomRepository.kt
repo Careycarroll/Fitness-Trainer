@@ -161,6 +161,20 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
         if (roomCustom.isNotEmpty()) {
             settings["custom_exercises"] = json.encodeToString(roomCustom)
         }
+        val roomPresets = db.mealDao().getAllPresets().map { p ->
+            com.careycarroll.fitnesstrainer.ui.secondary.SharedMealPreset(
+                id = p.id,
+                name = p.name,
+                mealSlot = p.mealSlot,
+                calories = p.calories ?: 0,
+                proteinG = p.proteinG?.toInt() ?: 0,
+                carbsG = p.carbsG?.toInt() ?: 0,
+                fatG = p.fatG?.toInt() ?: 0
+            )
+        }
+        if (roomPresets.isNotEmpty()) {
+            settings["shared_meal_presets"] = json.encodeToString(roomPresets)
+        }
         val exIdRegex = Regex("\"exerciseId\"\\s*:\\s*\"([^\"]+)\"")
         val templates = db.templateDao().getAll().map { t ->
             val exIds = exIdRegex.findAll(t.templateJson).map { it.groupValues[1] }.distinct().toList()
@@ -230,6 +244,26 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
                             defaultRestSec = d.restSeconds
                         )
                     }
+                )
+            }
+        }
+        val nowTs = java.time.Instant.now().toString()
+        payload.settings["shared_meal_presets"]?.let { raw ->
+            val presets = runCatching {
+                json.decodeFromString<List<com.careycarroll.fitnesstrainer.ui.secondary.SharedMealPreset>>(raw)
+            }.getOrDefault(emptyList())
+            presets.forEach { p ->
+                db.mealDao().upsertPreset(
+                    MealPresetEntity(
+                        id = p.id,
+                        name = p.name,
+                        mealSlot = p.mealSlot,
+                        calories = p.calories,
+                        proteinG = p.proteinG.toDouble(),
+                        carbsG = p.carbsG.toDouble(),
+                        fatG = p.fatG.toDouble(),
+                        createdAt = nowTs
+                    )
                 )
             }
         }

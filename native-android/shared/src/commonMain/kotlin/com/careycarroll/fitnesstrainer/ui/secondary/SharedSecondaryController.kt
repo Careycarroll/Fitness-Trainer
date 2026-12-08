@@ -206,7 +206,7 @@ class SharedSecondaryController(
         repo.getSetting("accent_color")?.let { raw ->
             _accentColor.value = AppAccentColor.fromKey(raw.trim('"'))
         }
-        repo.getSetting("weight_unit")?.let { raw ->
+        (repo.getSetting("display_unit") ?: repo.getSetting("weight_unit"))?.let { raw ->
             val clean = raw.trim('"')
             if (clean == "lb" || clean == "kg") _unit.value = clean
         }
@@ -291,7 +291,7 @@ class SharedSecondaryController(
 
     fun setUnit(unit: String) {
         _unit.value = unit
-        scope.launch { repo.setSetting("weight_unit", unit) }
+        scope.launch { repo.setSetting("display_unit", unit) }
     }
 
     fun setDistanceUnit(unit: String) {

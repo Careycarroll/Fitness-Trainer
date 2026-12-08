@@ -59,6 +59,9 @@ interface MealDao {
     @Query("SELECT * FROM meal_presets ORDER BY name ASC")
     fun observePresets(): Flow<List<MealPresetEntity>>
 
+    @Query("SELECT * FROM meal_presets ORDER BY name ASC")
+    suspend fun getAllPresets(): List<MealPresetEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPreset(preset: MealPresetEntity)
 
