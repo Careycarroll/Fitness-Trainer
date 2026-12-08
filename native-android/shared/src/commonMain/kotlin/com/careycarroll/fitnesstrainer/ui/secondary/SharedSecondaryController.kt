@@ -49,7 +49,8 @@ data class SharedTrendCardConfig(
     val exerciseId: String = "barbell-back-squat",
     val muscle: String = "all",
     val metric: String = "e1rm",
-    val chartStyle: String = "auto"
+    val chartStyle: String = "auto",
+    val overlayMetric: String? = null
 )
 
 @Serializable
@@ -176,6 +177,9 @@ class SharedSecondaryController(
     private val _baseLandmarks = MutableStateFlow<Map<String, VolumeLandmarkDef>>(emptyMap())
     val baseLandmarks: StateFlow<Map<String, VolumeLandmarkDef>> = _baseLandmarks.asStateFlow()
 
+    private val _trendAddByChart = MutableStateFlow(false)
+    val trendAddByChart: StateFlow<Boolean> = _trendAddByChart.asStateFlow()
+
     private val _knownMaxes = MutableStateFlow<List<SharedKnownMaxEntry>>(emptyList())
     val knownMaxes: StateFlow<List<SharedKnownMaxEntry>> = _knownMaxes.asStateFlow()
 
@@ -265,6 +269,9 @@ class SharedSecondaryController(
             runCatching { json.decodeFromString<List<SharedTrendCardConfig>>(raw) }.getOrNull()?.let {
                 if (it.isNotEmpty()) _trendCards.value = it
             }
+        }
+        repo.getSetting("trend_add_mode")?.let { raw ->
+            _trendAddByChart.value = raw.trim('"') == "chart"
         }
         repo.getSetting("custom_trend_presets")?.let { raw ->
             runCatching { json.decodeFromString<List<SharedCustomTrendPreset>>(raw) }.getOrNull()?.let {
@@ -497,6 +504,17 @@ class SharedSecondaryController(
 
     fun removeTrendCard(id: String) {
         val next = _trendCards.value.filterNot { it.id == id }
+        _trendCards.value = next
+        scope.launch { repo.setSetting("trend_cards", json.encodeToString(next)) }
+    }
+
+    fun setTrendAddByChart(byChart: Boolean) {
+        _trendAddByChart.value = byChart
+        scope.launch { repo.setSetting("trend_add_mode", if (byChart) "chart" else "data") }
+    }
+
+    fun updateTrendCard(id: String, transform: (SharedTrendCardConfig) -> SharedTrendCardConfig) {
+        val next = _trendCards.value.map { if (it.id == id) transform(it) else it }
         _trendCards.value = next
         scope.launch { repo.setSetting("trend_cards", json.encodeToString(next)) }
     }
