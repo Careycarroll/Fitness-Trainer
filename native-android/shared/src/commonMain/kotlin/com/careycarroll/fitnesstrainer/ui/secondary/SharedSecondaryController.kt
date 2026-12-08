@@ -23,9 +23,63 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
+
+@Serializable
+enum class SharedTrendTimeframe(val label: String, val days: Int?) {
+    W1("1W", 7),
+    M1("1M", 30),
+    M3("3M", 90),
+    M6("6M", 180),
+    Y1("1Y", 365),
+    ALL("All", null)
+}
+
+@Serializable
+enum class SharedTrendCardType { TRAINING, MUSCLE, MEASUREMENT, EXERCISE }
+
+@Serializable
+data class SharedTrendCardConfig(
+    val id: String,
+    val type: SharedTrendCardType,
+    val exerciseId: String = "barbell-back-squat",
+    val muscle: String = "all",
+    val metric: String = "e1rm",
+    val chartStyle: String = "auto"
+)
+
+@Serializable
+data class SharedCustomTrendPreset(
+    val id: String,
+    val name: String,
+    val cards: List<SharedTrendCardConfig>
+)
+
+@Serializable
+data class SharedKnownMaxEntry(
+    val exerciseId: String,
+    val exerciseName: String,
+    val valueLb: Double,
+    val updatedAt: String = ""
+)
+
+@Serializable
+data class SharedMuscleLandmark(
+    val mv: Int = 4,
+    val mev: Int = 6,
+    val mav: Int = 14,
+    val mrv: Int = 20
+)
+
+private fun defaultSharedTrendCards(): List<SharedTrendCardConfig> = listOf(
+    SharedTrendCardConfig(id = "tc_training", type = SharedTrendCardType.TRAINING, metric = "workouts"),
+    SharedTrendCardConfig(id = "tc_muscle", type = SharedTrendCardType.MUSCLE, muscle = "all", metric = "sets"),
+    SharedTrendCardConfig(id = "tc_bw", type = SharedTrendCardType.MEASUREMENT, metric = "weight"),
+    SharedTrendCardConfig(id = "tc_ex_squat", type = SharedTrendCardType.EXERCISE, exerciseId = "barbell-back-squat", metric = "e1rm")
+)
 
 class SharedSecondaryController(
     private val repo: DataRepository,
@@ -74,6 +128,21 @@ class SharedSecondaryController(
 
     private val _customExercises = MutableStateFlow<List<EngineExerciseDef>>(emptyList())
     val customExercises: StateFlow<List<EngineExerciseDef>> = _customExercises.asStateFlow()
+
+    private val _trendTimeframe = MutableStateFlow(SharedTrendTimeframe.M3)
+    val trendTimeframe: StateFlow<SharedTrendTimeframe> = _trendTimeframe.asStateFlow()
+
+    private val _trendCards = MutableStateFlow(defaultSharedTrendCards())
+    val trendCards: StateFlow<List<SharedTrendCardConfig>> = _trendCards.asStateFlow()
+
+    private val _customTrendPresets = MutableStateFlow<List<SharedCustomTrendPreset>>(emptyList())
+    val customTrendPresets: StateFlow<List<SharedCustomTrendPreset>> = _customTrendPresets.asStateFlow()
+
+    private val _landmarkOverrides = MutableStateFlow<Map<String, SharedMuscleLandmark>>(emptyMap())
+    val landmarkOverrides: StateFlow<Map<String, SharedMuscleLandmark>> = _landmarkOverrides.asStateFlow()
+
+    private val _knownMaxes = MutableStateFlow<List<SharedKnownMaxEntry>>(emptyList())
+    val knownMaxes: StateFlow<List<SharedKnownMaxEntry>> = _knownMaxes.asStateFlow()
 
     init {
         scope.launch {
@@ -138,6 +207,26 @@ class SharedSecondaryController(
         repo.getSetting("custom_exercises")?.let { raw ->
             runCatching { json.decodeFromString<List<EngineExerciseDef>>(raw) }.getOrNull()?.let {
                 _customExercises.value = it
+            }
+        }
+        repo.getSetting("trend_cards")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedTrendCardConfig>>(raw) }.getOrNull()?.let {
+                if (it.isNotEmpty()) _trendCards.value = it
+            }
+        }
+        repo.getSetting("custom_trend_presets")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedCustomTrendPreset>>(raw) }.getOrNull()?.let {
+                _customTrendPresets.value = it
+            }
+        }
+        repo.getSetting("volume_landmarks")?.let { raw ->
+            runCatching { json.decodeFromString<Map<String, SharedMuscleLandmark>>(raw) }.getOrNull()?.let {
+                _landmarkOverrides.value = it
+            }
+        }
+        repo.getSetting("exercise_maxes")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedKnownMaxEntry>>(raw) }.getOrNull()?.let {
+                _knownMaxes.value = it
             }
         }
     }
@@ -291,6 +380,91 @@ class SharedSecondaryController(
         val next = _customExercises.value.filterNot { it.id == id }
         _customExercises.value = next
         scope.launch { repo.setSetting("custom_exercises", json.encodeToString(next)) }
+    }
+
+    fun setTrendTimeframe(tf: SharedTrendTimeframe) {
+        _trendTimeframe.value = tf
+    }
+
+    fun addTrendCard(
+        type: SharedTrendCardType,
+        exerciseId: String = "barbell-back-squat",
+        muscle: String = "all",
+        metric: String = "e1rm",
+        chartStyle: String = "auto"
+    ) {
+        val card = SharedTrendCardConfig(
+            id = "tc_${nowEpochMillis()}_${Random.nextInt(100, 999)}",
+            type = type,
+            exerciseId = exerciseId,
+            muscle = muscle,
+            metric = metric,
+            chartStyle = chartStyle
+        )
+        val next = _trendCards.value + card
+        _trendCards.value = next
+        scope.launch { repo.setSetting("trend_cards", json.encodeToString(next)) }
+    }
+
+    fun removeTrendCard(id: String) {
+        val next = _trendCards.value.filterNot { it.id == id }
+        _trendCards.value = next
+        scope.launch { repo.setSetting("trend_cards", json.encodeToString(next)) }
+    }
+
+    fun updateTrendCardStyle(id: String, chartStyle: String) {
+        val next = _trendCards.value.map { if (it.id == id) it.copy(chartStyle = chartStyle) else it }
+        _trendCards.value = next
+        scope.launch { repo.setSetting("trend_cards", json.encodeToString(next)) }
+    }
+
+    fun applyTrendPreset(cards: List<SharedTrendCardConfig>) {
+        _trendCards.value = cards
+        scope.launch { repo.setSetting("trend_cards", json.encodeToString(cards)) }
+    }
+
+    fun saveCustomTrendPreset(name: String) {
+        val clean = name.trim().ifBlank { "Custom Layout" }
+        val preset = SharedCustomTrendPreset(
+            id = "tp_${nowEpochMillis()}",
+            name = clean,
+            cards = _trendCards.value
+        )
+        val next = _customTrendPresets.value + preset
+        _customTrendPresets.value = next
+        scope.launch { repo.setSetting("custom_trend_presets", json.encodeToString(next)) }
+    }
+
+    fun deleteCustomTrendPreset(id: String) {
+        val next = _customTrendPresets.value.filterNot { it.id == id }
+        _customTrendPresets.value = next
+        scope.launch { repo.setSetting("custom_trend_presets", json.encodeToString(next)) }
+    }
+
+    fun saveLandmarkOverride(muscle: String, landmark: SharedMuscleLandmark) {
+        val next = _landmarkOverrides.value + (muscle to landmark)
+        _landmarkOverrides.value = next
+        scope.launch { repo.setSetting("volume_landmarks", json.encodeToString(next)) }
+    }
+
+    fun resetLandmarkOverrides() {
+        _landmarkOverrides.value = emptyMap()
+        scope.launch { repo.setSetting("volume_landmarks", "{}") }
+    }
+
+    fun saveKnownMax(exerciseId: String, exerciseName: String, valueLb: Double) {
+        if (valueLb <= 0.0) return
+        val next = (_knownMaxes.value.filterNot { it.exerciseId == exerciseId } +
+            SharedKnownMaxEntry(exerciseId, exerciseName, valueLb, todayIsoDate()))
+            .sortedBy { it.exerciseName }
+        _knownMaxes.value = next
+        scope.launch { repo.setSetting("exercise_maxes", json.encodeToString(next)) }
+    }
+
+    fun deleteKnownMax(exerciseId: String) {
+        val next = _knownMaxes.value.filterNot { it.exerciseId == exerciseId }
+        _knownMaxes.value = next
+        scope.launch { repo.setSetting("exercise_maxes", json.encodeToString(next)) }
     }
 
     fun updateTemplate(id: String, name: String, category: String, exerciseIds: List<String>) {
