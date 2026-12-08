@@ -379,9 +379,22 @@ fun SharedTrendsContent(
     }
 
     if (showAddCardSheet) {
+        val setCountByEx = remember(completedSets) { completedSets.groupingBy { it.exerciseId }.eachCount() }
+        val sessionCountByEx = remember(completedSets) {
+            completedSets.groupBy { it.exerciseId }.mapValues { (_, list) -> list.map { it.date }.distinct().size }
+        }
+        val sortedCandidates = remember(allExercises, setCountByEx) {
+            val knownIds = allExercises.map { it.id }.toSet()
+            val extra = setCountByEx.keys.filter { it !in knownIds }.map { id -> id to id }
+            val pairs = allExercises.map { it.id to it.name } + extra
+            pairs.sortedWith(
+                compareByDescending<Pair<String, String>> { setCountByEx[it.first] ?: 0 }
+                    .thenBy { it.second.lowercase() }
+            )
+        }
         var cardType by remember { mutableStateOf(SharedTrendCardType.EXERCISE) }
         var exQuery by remember { mutableStateOf("") }
-        var selectedExId by remember { mutableStateOf(allExercises.firstOrNull()?.id ?: "barbell-back-squat") }
+        var selectedExId by remember { mutableStateOf(sortedCandidates.firstOrNull()?.first ?: "barbell-back-squat") }
         var metric by remember { mutableStateOf("e1rm") }
         ModalBottomSheet(onDismissRequest = { showAddCardSheet = false }) {
             Column(
@@ -412,15 +425,18 @@ fun SharedTrendsContent(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    val matches = remember(allExercises, exQuery) {
+                    val matches = remember(sortedCandidates, exQuery) {
                         val q = exQuery.trim().lowercase()
-                        allExercises.filter { q.isEmpty() || it.name.lowercase().contains(q) }.take(15)
+                        sortedCandidates.filter { q.isEmpty() || it.second.lowercase().contains(q) }.take(20)
                     }
-                    matches.forEach { ex ->
+                    matches.forEach { (id, name) ->
+                        val sc = setCountByEx[id] ?: 0
+                        val dc = sessionCountByEx[id] ?: 0
+                        val label = if (sc > 0) "$name ($dc d · $sc sets)" else "$name (0)"
                         FilterChip(
-                            selected = selectedExId == ex.id,
-                            onClick = { selectedExId = ex.id },
-                            label = { Text(ex.name) }
+                            selected = selectedExId == id,
+                            onClick = { selectedExId = id },
+                            label = { Text(label) }
                         )
                     }
                 }
