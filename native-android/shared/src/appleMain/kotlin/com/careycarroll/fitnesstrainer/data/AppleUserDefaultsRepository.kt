@@ -132,6 +132,15 @@ class AppleUserDefaultsRepository : DataRepository {
         saveSets(setsFlow.value.filterNot { it.id in ids } + sets)
     }
 
+    override suspend fun deleteSet(setId: String) {
+        saveSets(setsFlow.value.filterNot { it.id == setId || it.parentSetId == setId })
+    }
+
+    override suspend fun deleteBlock(blockId: String) {
+        saveBlocks(blocksFlow.value.filterNot { it.id == blockId })
+        saveSets(setsFlow.value.filterNot { it.blockId == blockId })
+    }
+
     private fun saveProfiles(list: List<SharedEquipmentProfile>) {
         profilesFlow.value = list
         defaults.setObject(json.encodeToString(list), KEY_PROFILES)

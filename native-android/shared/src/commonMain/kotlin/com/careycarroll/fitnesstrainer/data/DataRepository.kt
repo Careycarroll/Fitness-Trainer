@@ -25,6 +25,8 @@ interface DataRepository {
 
     suspend fun upsertBlocks(blocks: List<SharedBlock>)
     suspend fun upsertSets(sets: List<SharedSet>)
+    suspend fun deleteSet(setId: String)
+    suspend fun deleteBlock(blockId: String)
 
     suspend fun upsertProfile(profile: SharedEquipmentProfile)
     suspend fun setActiveProfile(profileId: String)

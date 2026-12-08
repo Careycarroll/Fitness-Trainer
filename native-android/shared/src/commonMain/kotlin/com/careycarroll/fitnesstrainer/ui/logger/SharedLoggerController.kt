@@ -307,6 +307,104 @@ class SharedLoggerController(
         scope.launch { repo.upsertSets(listOf(st.copy(rir = if (st.rir == 0.0) 2.0 else 0.0))) }
     }
 
+    fun updateSetNotes(setId: String, notes: String) {
+        val st = sets.value.find { it.id == setId } ?: return
+        scope.launch { repo.upsertSets(listOf(st.copy(notes = notes.trim().ifEmpty { null }))) }
+    }
+
+    fun addDropSet(parentSetId: String) {
+        val sid = _sessionId.value ?: return
+        val parent = sets.value.find { it.id == parentSetId } ?: return
+        val existingDrops = sets.value.filter { it.parentSetId == parentSetId && it.setType == "drop" }
+        val nextIdx = (existingDrops.maxOfOrNull { it.dropIndex ?: 0 } ?: 0) + 1
+        val maxOrd = sets.value.maxOfOrNull { it.orderIndex } ?: 0
+        val dropWeight = parent.weightKg?.let { (it * 0.8) }
+        val dropSet = SharedSet(
+            id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}",
+            sessionId = sid,
+            blockId = parent.blockId,
+            exerciseId = parent.exerciseId,
+            orderIndex = maxOrd + 1,
+            setType = "drop",
+            weightKg = dropWeight,
+            reps = parent.reps ?: 8,
+            rir = 0.0,
+            restSec = parent.restSec ?: 90,
+            parentSetId = parentSetId,
+            dropIndex = nextIdx
+        )
+        scope.launch { repo.upsertSets(listOf(dropSet)) }
+    }
+
+    fun addMyoRepSet(parentSetId: String) {
+        val sid = _sessionId.value ?: return
+        val parent = sets.value.find { it.id == parentSetId } ?: return
+        val existing = sets.value.filter { it.parentSetId == parentSetId && it.setType == "myorep" }
+        val nextIdx = (existing.maxOfOrNull { it.dropIndex ?: 0 } ?: 0) + 1
+        val maxOrd = sets.value.maxOfOrNull { it.orderIndex } ?: 0
+        val myoSet = SharedSet(
+            id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}",
+            sessionId = sid,
+            blockId = parent.blockId,
+            exerciseId = parent.exerciseId,
+            orderIndex = maxOrd + 1,
+            setType = "myorep",
+            weightKg = parent.weightKg,
+            reps = 4,
+            rir = 1.0,
+            restSec = 15,
+            parentSetId = parentSetId,
+            dropIndex = nextIdx
+        )
+        scope.launch { repo.upsertSets(listOf(myoSet)) }
+    }
+
+    fun deleteSet(setId: String) {
+        scope.launch { repo.deleteSet(setId) }
+    }
+
+    fun swapExercise(blockId: String, oldExerciseId: String, newExercise: EngineExerciseDef) {
+        val targetSets = sets.value.filter { it.blockId == blockId && it.exerciseId == oldExerciseId }
+        if (targetSets.isEmpty()) return
+        val updatedSets = targetSets.map { st ->
+            st.copy(exerciseId = newExercise.id)
+        }
+        scope.launch {
+            repo.upsertSets(updatedSets)
+            val cur = _activeExercise.value
+            if (cur != null && cur.blockId == blockId && cur.exerciseId == oldExerciseId) {
+                _activeExercise.value = SharedActiveKey(blockId, newExercise.id)
+            }
+        }
+    }
+
+    fun removeExercise(blockId: String, exerciseId: String) {
+        val blockSets = sets.value.filter { it.blockId == blockId }
+        val remainingEx = blockSets.map { it.exerciseId }.distinct().filter { it != exerciseId }
+        scope.launch {
+            if (remainingEx.isEmpty()) {
+                repo.deleteBlock(blockId)
+            } else {
+                blockSets.filter { it.exerciseId == exerciseId }.forEach { st ->
+                    repo.deleteSet(st.id)
+                }
+            }
+            val cur = _activeExercise.value
+            if (cur != null && cur.blockId == blockId && cur.exerciseId == exerciseId) {
+                _activeExercise.value = null
+            }
+        }
+    }
+
+    fun updateExerciseRestSec(blockId: String, exerciseId: String, restSec: Int) {
+        val clamped = restSec.coerceIn(0, 600)
+        val targetSets = sets.value.filter { it.blockId == blockId && it.exerciseId == exerciseId }
+        if (targetSets.isEmpty()) return
+        scope.launch {
+            repo.upsertSets(targetSets.map { it.copy(restSec = clamped) })
+        }
+    }
+
     fun toggleSetComplete(setId: String, checked: Boolean) {
         val sid = _sessionId.value ?: return
         val st = sets.value.find { it.id == setId } ?: return

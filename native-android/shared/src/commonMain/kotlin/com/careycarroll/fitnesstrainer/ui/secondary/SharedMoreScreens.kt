@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -554,6 +557,7 @@ private fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SharedTemplatesContent(
     controller: SharedSecondaryController,
@@ -562,12 +566,27 @@ fun SharedTemplatesContent(
     modifier: Modifier = Modifier
 ) {
     val templates by controller.templates.collectAsState()
+    val exById = remember(exercises) { exercises.associateBy { it.id } }
     var newName by remember { mutableStateOf("") }
+    var editingTemplateId by remember { mutableStateOf<String?>(null) }
+    var showPrescribedSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${templates.size} saved templates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { showPrescribedSheet = true }) {
+                    Text("Prescribed Packs")
+                }
+            }
+        }
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -598,7 +617,7 @@ fun SharedTemplatesContent(
         }
         if (templates.isEmpty()) {
             item {
-                Text("No saved templates yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                Text("No saved templates yet. Load a prescribed pack or create one above.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             }
         } else {
             items(templates, key = { it.id }) { tmpl ->
@@ -611,15 +630,207 @@ fun SharedTemplatesContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(tmpl.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(tmpl.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Button(onClick = { onStartTemplate(tmpl.name, tmpl.exerciseIds) }) { Text("Start") }
+                            IconButton(onClick = { editingTemplateId = tmpl.id }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit template")
+                            }
                             IconButton(onClick = { controller.deleteTemplate(tmpl.id) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete")
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val editingTemplate = templates.firstOrNull { it.id == editingTemplateId }
+    if (editingTemplate != null) {
+        var nameText by remember(editingTemplate.id) { mutableStateOf(editingTemplate.name) }
+        val initialCat = remember(editingTemplate.id) {
+            editingTemplate.summary.substringAfter("· ", "custom").trim().ifEmpty { "custom" }
+        }
+        var catText by remember(editingTemplate.id) { mutableStateOf(initialCat) }
+        var editExIds by remember(editingTemplate.id) { mutableStateOf(editingTemplate.exerciseIds) }
+        var showAddEx by remember(editingTemplate.id) { mutableStateOf(false) }
+        var exQuery by remember(editingTemplate.id) { mutableStateOf("") }
+
+        ModalBottomSheet(onDismissRequest = { editingTemplateId = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Edit Template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { editingTemplateId = null }) { Text("Cancel") }
+                }
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    label = { Text("Template Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = catText,
+                    onValueChange = { catText = it },
+                    label = { Text("Category") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("custom", "strength", "hypertrophy", "conditioning", "mobility").forEach { cat ->
+                        FilterChip(
+                            selected = catText.equals(cat, ignoreCase = true),
+                            onClick = { catText = cat },
+                            label = { Text(cat.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Exercises (${editExIds.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showAddEx = !showAddEx }) {
+                        Text(if (showAddEx) "Hide Picker" else "+ Add Exercise")
+                    }
+                }
+                if (showAddEx) {
+                    OutlinedTextField(
+                        value = exQuery,
+                        onValueChange = { exQuery = it },
+                        placeholder = { Text("Search exercises…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val filtered = remember(exercises, exQuery) {
+                        val q = exQuery.trim().lowercase()
+                        exercises.filter { q.isEmpty() || it.name.lowercase().contains(q) }.take(20)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        filtered.forEach { ex ->
+                            OutlinedButton(
+                                onClick = {
+                                    editExIds = editExIds + ex.id
+                                    showAddEx = false
+                                    exQuery = ""
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(ex.name) }
+                        }
+                    }
+                }
+                editExIds.forEachIndexed { idx, exId ->
+                    val exName = exById[exId]?.name ?: exId
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${idx + 1}. $exName",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row {
+                            TextButton(
+                                onClick = {
+                                    if (idx > 0) {
+                                        val m = editExIds.toMutableList()
+                                        val tmp = m[idx - 1]
+                                        m[idx - 1] = m[idx]
+                                        m[idx] = tmp
+                                        editExIds = m
+                                    }
+                                },
+                                enabled = idx > 0
+                            ) { Text("↑") }
+                            TextButton(
+                                onClick = {
+                                    if (idx < editExIds.lastIndex) {
+                                        val m = editExIds.toMutableList()
+                                        val tmp = m[idx + 1]
+                                        m[idx + 1] = m[idx]
+                                        m[idx] = tmp
+                                        editExIds = m
+                                    }
+                                },
+                                enabled = idx < editExIds.lastIndex
+                            ) { Text("↓") }
+                            IconButton(
+                                onClick = {
+                                    editExIds = editExIds.filterIndexed { i, _ -> i != idx }
+                                }
+                            ) { Icon(Icons.Default.Delete, contentDescription = "Remove") }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        controller.updateTemplate(editingTemplate.id, nameText, catText, editExIds)
+                        editingTemplateId = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Template") }
+            }
+        }
+    }
+
+    if (showPrescribedSheet) {
+        ModalBottomSheet(onDismissRequest = { showPrescribedSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Prescribed Workout Packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showPrescribedSheet = false }) { Text("Close") }
+                }
+                listOf(
+                    Triple("all", "Load All Starter Packs (10)", "Push/Pull/Legs, Upper/Lower, Full Body & Core"),
+                    Triple("ppl", "Push / Pull / Legs (3)", "Classic 3-day hypertrophy & strength rotation"),
+                    Triple("upper_lower", "Upper / Lower (4)", "Strength (A) + Hypertrophy (B) 4-day split"),
+                    Triple("full_body", "Full Body Classic + Core (3)", "Squat/Bench/Row, Deadlift/OHP/Pull-Up & Core")
+                ).forEach { (packId, title, desc) ->
+                    OutlinedButton(
+                        onClick = {
+                            controller.loadPrescribedTemplatePack(packId, exercises)
+                            showPrescribedSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(title, fontWeight = FontWeight.SemiBold)
+                            Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

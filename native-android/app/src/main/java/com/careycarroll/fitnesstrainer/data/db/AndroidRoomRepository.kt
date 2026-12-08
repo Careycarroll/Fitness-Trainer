@@ -96,6 +96,14 @@ class AndroidRoomRepository(private val db: AppDatabase) : DataRepository {
     override suspend fun upsertSets(sets: List<SharedSet>) =
         db.workoutLoggerDao().upsertSets(sets.map { it.toEntity() })
 
+    override suspend fun deleteSet(setId: String) {
+        db.workoutLoggerDao().deleteSet(setId)
+    }
+
+    override suspend fun deleteBlock(blockId: String) {
+        db.workoutLoggerDao().deleteBlock(blockId)
+    }
+
     override suspend fun upsertProfile(profile: SharedEquipmentProfile) {
         db.profileDao().upsert(
             EquipmentProfileEntity(

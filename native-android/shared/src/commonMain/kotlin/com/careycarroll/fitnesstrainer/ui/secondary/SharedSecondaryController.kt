@@ -237,6 +237,65 @@ class SharedSecondaryController(
         scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
     }
 
+    fun updateTemplate(id: String, name: String, category: String, exerciseIds: List<String>) {
+        val cleanName = name.trim().ifBlank { "Custom Template" }
+        val cleanCat = category.trim().ifBlank { "custom" }
+        val next = _templates.value.map { t ->
+            if (t.id == id) {
+                t.copy(
+                    name = cleanName,
+                    summary = "${exerciseIds.size} exercises · $cleanCat",
+                    exerciseIds = exerciseIds
+                )
+            } else {
+                t
+            }
+        }
+        _templates.value = next
+        scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+
+    fun loadPrescribedTemplatePack(packId: String, catalog: List<com.careycarroll.fitnesstrainer.engine.EngineExerciseDef>) {
+        val validIds = catalog.map { it.id }.toSet()
+        fun pick(vararg candidates: String): List<String> =
+            candidates.filter { it in validIds }.ifEmpty { catalog.take(4).map { it.id } }
+
+        val ppl = listOf(
+            Triple("presc_push", "Push Day (PPL)", "hypertrophy") to pick("barbell_bench_press", "barbell-bench-press", "overhead_press", "overhead-press", "incline_dumbbell_press", "lateral_raise", "tricep_pushdown"),
+            Triple("presc_pull", "Pull Day (PPL)", "hypertrophy") to pick("barbell_row", "barbell-row", "lat_pulldown", "lat-pulldown", "face_pull", "barbell_curl"),
+            Triple("presc_legs", "Leg Day (PPL)", "hypertrophy") to pick("barbell_back_squat", "barbell-back-squat", "romanian_deadlift", "leg_press", "leg_curl", "standing_calf_raise")
+        )
+        val upperLower = listOf(
+            Triple("presc_upper_a", "Upper A (Strength)", "strength") to pick("barbell_bench_press", "barbell-bench-press", "barbell_row", "barbell-row", "overhead_press", "overhead-press", "pull_up"),
+            Triple("presc_lower_a", "Lower A (Strength)", "strength") to pick("barbell_back_squat", "barbell-back-squat", "romanian_deadlift", "leg_press", "hanging_leg_raise"),
+            Triple("presc_upper_b", "Upper B (Hypertrophy)", "hypertrophy") to pick("incline_dumbbell_press", "lat_pulldown", "lat-pulldown", "lateral_raise", "dumbbell_curl", "tricep_pushdown"),
+            Triple("presc_lower_b", "Lower B (Hypertrophy)", "hypertrophy") to pick("conventional_deadlift", "bulgarian_split_squat", "leg_extension", "leg_curl", "standing_calf_raise")
+        )
+        val fullBody = listOf(
+            Triple("presc_fb_a", "Full Body A", "strength") to pick("barbell_back_squat", "barbell-back-squat", "barbell_bench_press", "barbell-bench-press", "barbell_row", "barbell-row"),
+            Triple("presc_fb_b", "Full Body B", "strength") to pick("conventional_deadlift", "overhead_press", "overhead-press", "pull_up", "plank"),
+            Triple("presc_core", "Core & Conditioning", "conditioning") to pick("hanging_leg_raise", "cable_crunch", "plank", "kettlebell_swing")
+        )
+        val selected = when (packId) {
+            "ppl" -> ppl
+            "upper_lower" -> upperLower
+            "full_body" -> fullBody
+            else -> ppl + upperLower + fullBody
+        }
+        val mapped = selected.map { (meta, exIds) ->
+            SharedTemplate(
+                id = meta.first,
+                name = meta.second,
+                summary = "${exIds.size} exercises · ${meta.third}",
+                exerciseIds = exIds
+            )
+        }
+        val newIds = mapped.map { it.id }.toSet()
+        val next = _templates.value.filterNot { it.id in newIds } + mapped
+        _templates.value = next
+        scope.launch { repo.setSetting("shared_templates", json.encodeToString(next)) }
+    }
+
     fun setBackupStatus(msg: String?) {
         _backupStatus.value = msg
     }
