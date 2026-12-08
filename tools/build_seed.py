@@ -227,6 +227,10 @@ def build_record(row: dict, source: str) -> dict:
     else:
         sys.exit(f"{slug}: unmapped tracking_type {tracking!r}")
 
+    video_url = (row.get("video_url") or "").strip() or None
+    if video_url is not None and not video_url.startswith("https://"):
+        sys.exit(f"{slug}: video_url must start with https:// (got {video_url!r})")
+
     return {
         "id": slug,
         "name": row["name"].strip(),
@@ -342,7 +346,7 @@ def build_record(row: dict, source: str) -> dict:
         # Blank on every row today. A URL rather than embedded media: nothing is
         # redistributed, the licence question does not arise, and it costs no
         # bytes in the bundle.
-        "videoUrl": (row.get("video_url") or "").strip() or None,
+        "videoUrl": video_url,
         "sourceFile": source,
     }
 

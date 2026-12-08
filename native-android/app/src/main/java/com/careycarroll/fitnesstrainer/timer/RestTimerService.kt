@@ -51,7 +51,7 @@ class RestTimerService : Service(), TextToSpeech.OnInitListener {
     private var lastSpokenSec: Int = -1
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private val pendingQueue = mutableListOf<String>()
+    private val pendingQueue = mutableListOf<Pair<String, Boolean>>()
     private val activeUtterances = mutableMapOf<String, Pair<AudioManager?, AudioFocusRequest?>>()
     private var stopWhenDone = false
     private var audioPrefs = TrainingDefaultsState()
@@ -89,7 +89,9 @@ class RestTimerService : Service(), TextToSpeech.OnInitListener {
             if (pendingQueue.isNotEmpty()) {
                 val queued = pendingQueue.toList()
                 pendingQueue.clear()
-                queued.forEach { speakText(it) }
+                queued.forEachIndexed { idx, (text, flush) ->
+                    speakText(text, flush = if (idx == 0) flush else false)
+                }
             }
         }
     }
@@ -132,7 +134,7 @@ class RestTimerService : Service(), TextToSpeech.OnInitListener {
     private fun speakText(text: String, flush: Boolean = true) {
         if (!audioPrefs.voiceCuesEnabled || text.isBlank()) return
         if (!ttsReady) {
-            pendingQueue.add(text)
+            pendingQueue.add(text to flush)
             return
         }
         val am = getSystemService(AudioManager::class.java)
@@ -192,13 +194,13 @@ class RestTimerService : Service(), TextToSpeech.OnInitListener {
                 val buzz = intent.getBooleanExtra(EXTRA_BUZZ, false)
                 val flush = intent.getBooleanExtra(EXTRA_FLUSH, true)
                 scope.launch {
-                    if (!prefsLoaded) refreshAudioPrefs()
+                    refreshAudioPrefs()
                     if (buzz) playBuzzer(high = text.isNotBlank(), durationMs = if (text.isBlank()) 90 else 180)
                     if (text.isNotBlank()) speakText(text, flush = flush)
                     if (!_state.value.active) {
                         stopWhenDone = true
                         if (activeUtterances.isEmpty() && pendingQueue.isEmpty()) {
-                            delay(400L)
+                            delay(1200L)
                             if (!_state.value.active && activeUtterances.isEmpty() && pendingQueue.isEmpty()) {
                                 stopSelf()
                             }
