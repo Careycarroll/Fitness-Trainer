@@ -763,7 +763,7 @@ fun SharedTemplatesContent(
                                     }
                                 },
                                 enabled = idx > 0
-                            ) { Text("↑") }
+                            ) { Text("Up") }
                             TextButton(
                                 onClick = {
                                     if (idx < editExIds.lastIndex) {
@@ -775,7 +775,7 @@ fun SharedTemplatesContent(
                                     }
                                 },
                                 enabled = idx < editExIds.lastIndex
-                            ) { Text("↓") }
+                            ) { Text("Dn") }
                             IconButton(
                                 onClick = {
                                     editExIds = editExIds.filterIndexed { i, _ -> i != idx }
