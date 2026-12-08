@@ -33,7 +33,8 @@ data class PlannerDefaultsState(
     val daysPerWeek: Int = 4,
     val availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"),
     val blockWeeks: Int = 4,
-    val skillLevel: Int = 2
+    val skillLevel: Int = 2,
+    val liftVariance: Int = 50
 )
 
 data class ScheduledSessionSpec(

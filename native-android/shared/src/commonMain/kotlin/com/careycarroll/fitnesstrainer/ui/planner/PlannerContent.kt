@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -76,6 +77,7 @@ fun PlannerContent(
     val wodReq by controller.wodRequest.collectAsState()
     val wodSess by controller.wodSession.collectAsState()
     val wodDesc by controller.wodDescription.collectAsState()
+    val substitutionNotices by controller.substitutionNotices.collectAsState()
 
     var activePlannerSheet by remember { mutableStateOf<String?>(null) }
     var activeWodSheet by remember { mutableStateOf<String?>(null) }
@@ -637,10 +639,26 @@ fun PlannerContent(
                         )
                         PlannerSummaryRow(
                             title = "Block & Level",
-                            subtitle = "Mesocycle weeks & experience",
+                            subtitle = "Mesocycle weeks, level & lift variance (${request.liftVariance}%)",
                             valueLabel = "${request.blockWeeks}w · Lv ${request.skillLevel}",
                             onClick = { activePlannerSheet = "block_level" }
                         )
+                    }
+                }
+            }
+        }
+
+        if (substitutionNotices.isNotEmpty()) {
+            item(key = "sub_notices") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Equipment Substitutions", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        substitutionNotices.forEach { n ->
+                            Text("• $n", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -1103,6 +1121,16 @@ fun PlannerContent(
                                 )
                             }
                         }
+                        Text(
+                            "Lift Variance: ${request.liftVariance}% (${when { request.liftVariance <= 20 -> "Normal Lifts"; request.liftVariance >= 80 -> "High Variety"; else -> "Balanced" }})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = request.liftVariance.toFloat(),
+                            onValueChange = { v -> controller.updateRequest { it.copy(liftVariance = v.toInt()) } },
+                            valueRange = 0f..100f
+                        )
                     }
                 }
             }

@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -286,6 +287,15 @@ fun SharedSettingsContent(
                         }
                         Text(daysSummary, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
+                    Text(
+                        "Lift Variance: ${plannerDefaults.liftVariance}%",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Slider(
+                        value = plannerDefaults.liftVariance.toFloat(),
+                        onValueChange = { v -> controller.updatePlannerDefaults { it.copy(liftVariance = v.toInt()) } },
+                        valueRange = 0f..100f
+                    )
                 }
             }
         }

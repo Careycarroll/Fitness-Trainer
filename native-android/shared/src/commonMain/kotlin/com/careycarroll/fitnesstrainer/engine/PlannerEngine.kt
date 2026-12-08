@@ -229,7 +229,16 @@ data class PlanRequest(
     val skillLevel: Int = 2,
     val avoidJoints: Set<String> = emptySet(),
     val availableDays: List<String> = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"),
+    val liftVariance: Int = 50,
     val seed: Long = 1337L
+)
+
+@Serializable
+data class SetPrescriptionDef(
+    val reps: Int? = null,
+    val intensityPct: Int? = null,
+    val isAmrap: Boolean = false,
+    val rir: Int? = null
 )
 
 @Serializable
@@ -242,7 +251,9 @@ data class GeneratedSetSpec(
     val durationSec: Int? = null,
     val restSec: Int = 90,
     val rir: Int = 2,
-    val intensityPct: Int? = null
+    val intensityPct: Int? = null,
+    val isAmrap: Boolean = false,
+    val setRamps: List<SetPrescriptionDef> = emptyList()
 )
 
 @Serializable
@@ -336,7 +347,7 @@ object PlannerEngine {
                 when (style.domain) {
                     "time" -> buildTimeSession(labeledDay, style, domainCatalog, usedInWeek, rng)
                     "mobility" -> buildMobilitySession(labeledDay, style, domainCatalog, defs.mobilityFlows, request.seed, dIdx)
-                    else -> buildLoadSession(labeledDay, style, domainCatalog, usedInWeek, weeklyMuscleSets, defs.landmarks, wIdx, isDeload, rng)
+                    else -> buildLoadSession(labeledDay, style, domainCatalog, usedInWeek, weeklyMuscleSets, defs.landmarks, wIdx, isDeload, request.liftVariance, rng)
                 }
             }
             val volume = if (style.domain == "load") computeWeeklyVolume(sessions, exMap, defs.landmarks) else emptyMap()
@@ -362,6 +373,7 @@ object PlannerEngine {
         landmarks: Map<String, VolumeLandmarkDef>,
         weekIdx: Int,
         isDeload: Boolean,
+        liftVariance: Int,
         rng: SeededRng
     ): GeneratedSession {
         var fatigueUsed = 0
@@ -386,7 +398,12 @@ object PlannerEngine {
                         }) 5 else 0
                     compoundBonus - repeatPenalty - mrvPenalty
                 }
-            val topPool = candidates.take(4)
+            val poolSize = when {
+                liftVariance <= 15 -> 1
+                liftVariance >= 85 -> 12
+                else -> ((liftVariance / 100.0) * 8.0).roundToInt().coerceIn(2, 10)
+            }
+            val topPool = candidates.take(poolSize)
             val chosen = rng.pick(topPool) ?: continue
             val isMain = pIdx < 2 && chosen.isCompound
             val rawSets = if (isMain) baseSets else max(2, (baseSets * (1.0 - style.accessoryRatio * 0.4)).roundToInt())

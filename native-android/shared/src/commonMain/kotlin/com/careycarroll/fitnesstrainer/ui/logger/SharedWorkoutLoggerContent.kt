@@ -97,6 +97,7 @@ fun SharedWorkoutLoggerContent(
     val editOrder by controller.editOrder.collectAsState()
     val selectedBlockIds by controller.selectedBlockIds.collectAsState()
     val completedHistory by controller.completedHistory.collectAsState()
+    val progressionBanner by controller.progressionBanner.collectAsState()
 
     var showAddExercise by remember { mutableStateOf(false) }
     var editingSetId by remember { mutableStateOf<String?>(null) }
@@ -158,6 +159,20 @@ fun SharedWorkoutLoggerContent(
             }
         }
         HorizontalDivider()
+        progressionBanner?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
 
         val curKey = activeKey
         if (curKey == null) {
@@ -437,7 +452,8 @@ fun SharedWorkoutLoggerContent(
                                         }
                                         if (!isTime) {
                                             SharedBigStepper("Load ($unit)", WorkoutLogic.formatNum(wtDisp).ifEmpty { "0" }, { controller.stepSet(activeSet.id, "weightKg", -step) }, { controller.stepSet(activeSet.id, "weightKg", step) })
-                                            SharedBigStepper("Reps", "${activeSet.reps ?: 0}", { controller.stepSet(activeSet.id, "reps", -1.0) }, { controller.stepSet(activeSet.id, "reps", 1.0) })
+                                            val repsLabel = if (activeSet.setType == "amrap") "${activeSet.reps ?: 0}+ (AMRAP)" else "${activeSet.reps ?: 0}"
+                                            SharedBigStepper("Reps", repsLabel, { controller.stepSet(activeSet.id, "reps", -1.0) }, { controller.stepSet(activeSet.id, "reps", 1.0) })
                                         } else {
                                             SharedBigStepper("Duration (sec)", "${activeSet.durationSec ?: 60}s", { controller.stepSet(activeSet.id, "durationSec", -5.0) }, { controller.stepSet(activeSet.id, "durationSec", 5.0) })
                                         }
@@ -512,7 +528,8 @@ fun SharedWorkoutLoggerContent(
                                             Text(badge, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp))
                                             if (!isTime) {
                                                 OutlinedButton(onClick = { controller.stepSet(st.id, "weightKg", -step) }, modifier = Modifier.weight(1f)) { Text("− ${WorkoutLogic.formatNum(wtDisp)} +") }
-                                                OutlinedButton(onClick = { controller.stepSet(st.id, "reps", 1.0) }, modifier = Modifier.weight(0.8f)) { Text("${st.reps ?: 0}r") }
+                                                val rTxt = if (st.setType == "amrap") "${st.reps ?: 0}+" else "${st.reps ?: 0}r"
+                                                OutlinedButton(onClick = { controller.stepSet(st.id, "reps", 1.0) }, modifier = Modifier.weight(0.8f)) { Text(rTxt) }
                                             } else {
                                                 OutlinedButton(onClick = { controller.stepSet(st.id, "durationSec", 5.0) }, modifier = Modifier.weight(1.8f)) { Text("${st.durationSec ?: 60}s") }
                                             }
@@ -657,6 +674,20 @@ fun SharedWorkoutLoggerContent(
                     TextButton(onClick = { editingSetId = null }) { Text("Done") }
                 }
                 HorizontalDivider()
+        progressionBanner?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
                 if (!isTimeEdit) {
                     Text("Weight ($unit)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -762,6 +793,20 @@ fun SharedWorkoutLoggerContent(
                     )
                 }
                 HorizontalDivider()
+        progressionBanner?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
                 Text("Rest Timer: ${curRest}s", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { controller.updateExerciseRestSec(bId, eId, curRest - 15) }, modifier = Modifier.weight(1f)) { Text("−15s") }
@@ -975,6 +1020,20 @@ fun SharedWorkoutLoggerContent(
                     TextButton(onClick = { historyExerciseId = null }) { Text("Done") }
                 }
                 HorizontalDivider()
+        progressionBanner?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
                 if (byDate.isEmpty()) {
                     Text("No completed sets logged for this exercise yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

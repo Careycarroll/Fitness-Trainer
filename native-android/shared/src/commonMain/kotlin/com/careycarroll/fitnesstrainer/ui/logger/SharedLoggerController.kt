@@ -7,6 +7,8 @@ import com.careycarroll.fitnesstrainer.data.SharedCompletedSetSummary
 import com.careycarroll.fitnesstrainer.data.SharedSession
 import com.careycarroll.fitnesstrainer.data.SharedSet
 import com.careycarroll.fitnesstrainer.data.SharedTemplate
+import com.careycarroll.fitnesstrainer.domain.DateHelper
+import com.careycarroll.fitnesstrainer.domain.KnownMaxEntry
 import com.careycarroll.fitnesstrainer.domain.TrainingDefaultsState
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.domain.nowEpochMillis
@@ -79,6 +81,9 @@ class SharedLoggerController(
 
     private val _exercises = MutableStateFlow<Map<String, EngineExerciseDef>>(emptyMap())
     val exercises: StateFlow<Map<String, EngineExerciseDef>> = _exercises.asStateFlow()
+
+    private val _progressionBanner = MutableStateFlow<String?>(null)
+    val progressionBanner: StateFlow<String?> = _progressionBanner.asStateFlow()
 
     private val _editOrder = MutableStateFlow(false)
     val editOrder: StateFlow<Boolean> = _editOrder.asStateFlow()
@@ -701,10 +706,69 @@ class SharedLoggerController(
         }
     }
 
+    fun dismissProgressionBanner() {
+        _progressionBanner.value = null
+    }
+
     fun toggleSessionStatus() {
         val s = session.value ?: return
         val next = if (s.status == "planned") "in_progress" else "completed"
-        scope.launch { repo.upsertSession(s.copy(status = next)) }
+        val today = todayIsoDate()
+        scope.launch {
+            repo.upsertSession(
+                s.copy(
+                    status = next,
+                    completedAt = if (next == "completed") today else s.completedAt
+                )
+            )
+            if (next == "completed") {
+                val curSets = sets.value.filter { it.isComplete == 1 && it.setType != "warmup" }
+                if (curSets.isEmpty()) return@launch
+                val existingMaxes = repo.getSetting("exercise_maxes")?.let { raw ->
+                    runCatching { json.decodeFromString<List<KnownMaxEntry>>(raw) }.getOrNull()
+                }.orEmpty().associateBy { it.exerciseId }.toMutableMap()
+
+                var bumpedCount = 0
+                val resetNotes = mutableListOf<String>()
+                val byEx = curSets.groupBy { it.exerciseId }
+                byEx.forEach { (exId, exSets) ->
+                    val exName = _exercises.value[exId]?.name ?: exId
+                    val priorDate = completedHistory.value.firstOrNull { it.exerciseId == exId && it.date < today }?.date
+                    val daysOff = priorDate?.let { (DateHelper.parseEpochDays(today) - DateHelper.parseEpochDays(it)).toInt() } ?: 0
+                    val resetFactor = when {
+                        daysOff >= 56 -> 0.70
+                        daysOff >= 28 -> 0.80
+                        daysOff >= 14 -> 0.90
+                        else -> 1.0
+                    }
+                    val bestSessionE1rmKg = exSets.maxOfOrNull { st ->
+                        WorkoutLogic.estimate1RmKg(st.weightKg ?: 0.0, st.reps ?: 0)
+                    } ?: 0.0
+                    val bestSessionLb = WorkoutLogic.kgToDisplay(bestSessionE1rmKg, "lb")
+                    val prevEntry = existingMaxes[exId]
+                    val prevLb = prevEntry?.e1rmLb ?: 0.0
+                    if (resetFactor < 1.0 && prevLb > 0.0) {
+                        val resetLb = (prevLb * resetFactor).coerceAtLeast(bestSessionLb)
+                        existingMaxes[exId] = KnownMaxEntry(exId, exName, resetLb, today)
+                        val pctOff = ((1.0 - resetFactor) * 100).toInt()
+                        resetNotes += "$exName -${pctOff}% (${daysOff}d break)"
+                    } else if (bestSessionLb > prevLb) {
+                        val hasAmrapBump = exSets.any { it.setType == "amrap" }
+                        val finalLb = if (hasAmrapBump) bestSessionLb + 5.0 else bestSessionLb
+                        existingMaxes[exId] = KnownMaxEntry(exId, exName, finalLb, today)
+                        bumpedCount++
+                    }
+                }
+                if (bumpedCount > 0 || resetNotes.isNotEmpty()) {
+                    repo.setSetting("exercise_maxes", json.encodeToString(existingMaxes.values.sortedBy { it.exerciseName }))
+                    val parts = buildList {
+                        if (bumpedCount > 0) add("Progressed $bumpedCount lift(s)")
+                        if (resetNotes.isNotEmpty()) add("Soft reset: ${resetNotes.joinToString(", ")}")
+                    }
+                    _progressionBanner.value = parts.joinToString(" · ")
+                }
+            }
+        }
     }
 
     fun toggleWodTimer(blockId: String) {

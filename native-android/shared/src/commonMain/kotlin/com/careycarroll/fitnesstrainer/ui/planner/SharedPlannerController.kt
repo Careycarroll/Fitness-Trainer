@@ -22,6 +22,7 @@ import com.careycarroll.fitnesstrainer.engine.GeneratedSetSpec
 import com.careycarroll.fitnesstrainer.engine.GeneratedWeek
 import com.careycarroll.fitnesstrainer.engine.PlanRequest
 import com.careycarroll.fitnesstrainer.engine.PlannerEngine
+import com.careycarroll.fitnesstrainer.engine.SetPrescriptionDef
 import com.careycarroll.fitnesstrainer.engine.StaticProgramDef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,9 @@ class SharedPlannerController(
     private val _wodDescription = MutableStateFlow("")
     val wodDescription: StateFlow<String> = _wodDescription.asStateFlow()
 
+    private val _substitutionNotices = MutableStateFlow<List<String>>(emptyList())
+    val substitutionNotices: StateFlow<List<String>> = _substitutionNotices.asStateFlow()
+
     private fun newId(prefix: String): String =
         "${prefix}_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}"
 
@@ -102,8 +106,9 @@ class SharedPlannerController(
                     val pd = raw?.let { runCatching { json.decodeFromString<PlannerDefaultsState>(it) }.getOrNull() }
                         ?: return@collect
                     val days = pd.availableDays.takeIf { it.isNotEmpty() } ?: _request.value.availableDays
-                    if (days != _request.value.availableDays) {
-                        _request.value = _request.value.copy(availableDays = days)
+                    if (days != _request.value.availableDays || pd.liftVariance != _request.value.liftVariance) {
+                        _request.value = _request.value.copy(availableDays = days, liftVariance = pd.liftVariance)
+                        _defs.value?.let { _program.value = PlannerEngine.generate(_request.value, it) }
                     }
                 }
             }
@@ -295,13 +300,65 @@ class SharedPlannerController(
             )
         }
         @Suppress("UNCHECKED_CAST")
-        val sessions = baseSessions as List<GeneratedSession>
+        val rawSessions = baseSessions as List<GeneratedSession>
+        val curDefs = _defs.value
+        val activeEquip = curDefs?.equipmentProfiles
+            ?.find { it.id == _request.value.equipmentProfileId }
+            ?.available?.toSet()
+        val notices = mutableListOf<String>()
+        val sessions = if (curDefs != null && activeEquip != null) {
+            rawSessions.map { s ->
+                s.copy(blocks = s.blocks.map { b ->
+                    b.copy(items = b.items.map { item ->
+                        val ex = defsMap[item.exerciseId]
+                        val missing = ex != null && ex.equipment.any { it != "bodyweight" && it !in activeEquip }
+                        if (!missing) {
+                            item
+                        } else {
+                            val sub = curDefs.exercises.firstOrNull { cand ->
+                                cand.id != ex!!.id &&
+                                    cand.pattern == ex.pattern &&
+                                    cand.equipment.all { it == "bodyweight" || it in activeEquip }
+                            }
+                            if (sub != null) {
+                                notices += "Swapped ${ex!!.name} -> ${sub.name} (missing equipment)"
+                                item.copy(exerciseId = sub.id, exerciseName = sub.name, trackingType = sub.trackingType)
+                            } else {
+                                item
+                            }
+                        }
+                    })
+                })
+            }
+        } else rawSessions
+        _substitutionNotices.value = notices.distinct()
+
         val weeks = (1..4).map { wk ->
             val isDeload = wk == 4
-            val adjusted = if (!isDeload) sessions else sessions.map { s ->
-                s.copy(blocks = s.blocks.map { b ->
-                    b.copy(items = b.items.map { it.copy(setCount = (it.setCount / 2).coerceAtLeast(1), rir = 4) })
-                })
+            val adjusted = if (styleId == "static_531") {
+                val wave = when (wk) {
+                    1 -> listOf(SetPrescriptionDef(5, 65, false, 2), SetPrescriptionDef(5, 75, false, 2), SetPrescriptionDef(5, 85, true, 1))
+                    2 -> listOf(SetPrescriptionDef(3, 70, false, 2), SetPrescriptionDef(3, 80, false, 2), SetPrescriptionDef(3, 90, true, 1))
+                    3 -> listOf(SetPrescriptionDef(5, 75, false, 2), SetPrescriptionDef(3, 85, false, 1), SetPrescriptionDef(1, 95, true, 1))
+                    else -> listOf(SetPrescriptionDef(5, 40, false, 4), SetPrescriptionDef(5, 50, false, 4), SetPrescriptionDef(5, 60, false, 4))
+                }
+                sessions.map { s ->
+                    s.copy(blocks = s.blocks.mapIndexed { bIdx, b ->
+                        b.copy(items = b.items.map { it ->
+                            if (bIdx == 0) it.copy(setCount = wave.size, setRamps = wave, isAmrap = !isDeload)
+                            else if (isDeload) it.copy(setCount = (it.setCount / 2).coerceAtLeast(1), rir = 4)
+                            else it
+                        })
+                    })
+                }
+            } else if (!isDeload) {
+                sessions
+            } else {
+                sessions.map { s ->
+                    s.copy(blocks = s.blocks.map { b ->
+                        b.copy(items = b.items.map { it.copy(setCount = (it.setCount / 2).coerceAtLeast(1), rir = 4) })
+                    })
+                }
             }
             GeneratedWeek(week = wk, isDeload = isDeload, sessions = adjusted)
         }
@@ -523,7 +580,12 @@ class SharedPlannerController(
             for (r in 0 until maxSets) {
                 for (item in blk.items) {
                     if (r < item.setCount) {
-                        val prescribedWeightKg = item.intensityPct?.let { pct ->
+                        val ramp = item.setRamps.getOrNull(r)
+                        val effPct = ramp?.intensityPct ?: item.intensityPct
+                        val effReps = ramp?.reps ?: item.reps
+                        val effRir = ramp?.rir ?: item.rir
+                        val isAmrap = ramp?.isAmrap ?: (item.isAmrap && r == item.setCount - 1)
+                        val prescribedWeightKg = effPct?.let { pct ->
                             maxesByExId[item.exerciseId]?.takeIf { it > 0.0 }?.let { e1rmLb ->
                                 val targetLb = round((e1rmLb * (pct / 100.0)) / plateIncrement) * plateIncrement
                                 WorkoutLogic.displayToKg(targetLb, "lb")
@@ -536,11 +598,11 @@ class SharedPlannerController(
                                 blockId = blkId,
                                 exerciseId = item.exerciseId,
                                 orderIndex = setOrder++,
-                                setType = "working",
+                                setType = if (isAmrap) "amrap" else "working",
                                 weightKg = prescribedWeightKg,
-                                reps = item.reps,
+                                reps = effReps,
                                 durationSec = item.durationSec,
-                                rir = item.rir.toDouble(),
+                                rir = effRir.toDouble(),
                                 restSec = item.restSec
                             )
                         )
