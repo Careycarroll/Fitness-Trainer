@@ -31,11 +31,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -121,6 +123,8 @@ fun SharedSettingsContent(
     val themeColor by controller.themeColor.collectAsState()
     val accentColor by controller.accentColor.collectAsState()
     val unit by controller.unit.collectAsState()
+    val distanceUnit by controller.distanceUnit.collectAsState()
+    val uiScale by controller.uiScale.collectAsState()
     val defaults by controller.trainingDefaults.collectAsState()
     val plannerDefaults by controller.plannerDefaults.collectAsState()
     val profiles by controller.equipmentProfiles.collectAsState()
@@ -177,6 +181,26 @@ fun SharedSettingsContent(
                                 selected = unit == u,
                                 onClick = { controller.setUnit(u) },
                                 label = { Text(u.uppercase()) }
+                            )
+                        }
+                    }
+                    Text("Distance Unit", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("mi", "km").forEach { du ->
+                            FilterChip(
+                                selected = distanceUnit == du,
+                                onClick = { controller.setDistanceUnit(du) },
+                                label = { Text(du.uppercase()) }
+                            )
+                        }
+                    }
+                    Text("UI Scale ($uiScale%)", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(85, 100, 115, 125).forEach { s ->
+                            FilterChip(
+                                selected = uiScale == s,
+                                onClick = { controller.setUiScale(s) },
+                                label = { Text("$s%") }
                             )
                         }
                     }
@@ -839,17 +863,30 @@ fun SharedTemplatesContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SharedMealsContent(
     controller: SharedSecondaryController,
     modifier: Modifier = Modifier
 ) {
     val meals by controller.meals.collectAsState()
+    val presets by controller.mealPresets.collectAsState()
+    val targets by controller.macroTargets.collectAsState()
     val today = remember { todayIsoDate() }
     val todayMeals = remember(meals, today) { meals.filter { it.date == today } }
     var name by remember { mutableStateOf("") }
+    var slot by remember { mutableStateOf("meal") }
     var calText by remember { mutableStateOf("") }
     var protText by remember { mutableStateOf("") }
+    var carbText by remember { mutableStateOf("") }
+    var fatText by remember { mutableStateOf("") }
+    var saveAsPreset by remember { mutableStateOf(false) }
+    var showTargetsSheet by remember { mutableStateOf(false) }
+
+    val totalCal = todayMeals.sumOf { it.calories }
+    val totalP = todayMeals.sumOf { it.proteinG }
+    val totalC = todayMeals.sumOf { it.carbsG }
+    val totalF = todayMeals.sumOf { it.fatG }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(12.dp),
@@ -861,19 +898,37 @@ fun SharedMealsContent(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Today ($today)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Today ($today)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showTargetsSheet = true }) { Text("Edit Targets") }
+                    }
                     Text(
-                        "${todayMeals.sumOf { it.calories }} kcal · ${todayMeals.sumOf { it.proteinG }}g protein",
+                        "$totalCal / ${targets.calories} kcal",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
+                    LinearProgressIndicator(
+                        progress = { (totalCal.toFloat() / targets.calories.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                    )
+                    Text(
+                        "P ${totalP}/${targets.proteinG}g · C ${totalC}/${targets.carbsG}g · F ${totalF}/${targets.fatG}g",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("breakfast", "lunch", "dinner", "snack").forEach { s ->
+                            FilterChip(selected = slot == s, onClick = { slot = s }, label = { Text(s.replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Meal") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = calText,
                             onValueChange = { calText = it.filter { c -> c.isDigit() } },
-                            label = { Text("Calories") },
+                            label = { Text("kcal") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -881,19 +936,69 @@ fun SharedMealsContent(
                         OutlinedTextField(
                             value = protText,
                             onValueChange = { protText = it.filter { c -> c.isDigit() } },
-                            label = { Text("Protein (g)") },
+                            label = { Text("P (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = carbText,
+                            onValueChange = { carbText = it.filter { c -> c.isDigit() } },
+                            label = { Text("C (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = fatText,
+                            onValueChange = { fatText = it.filter { c -> c.isDigit() } },
+                            label = { Text("F (g)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { saveAsPreset = !saveAsPreset }) {
+                        Checkbox(checked = saveAsPreset, onCheckedChange = { saveAsPreset = it })
+                        Text("Save as Preset", style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         onClick = {
-                            controller.addMeal(name.ifBlank { "Meal" }, calText.toIntOrNull() ?: 0, protText.toIntOrNull() ?: 0, 0, 0)
-                            name = ""; calText = ""; protText = ""
+                            val cal = calText.toIntOrNull() ?: 0
+                            val p = protText.toIntOrNull() ?: 0
+                            val c = carbText.toIntOrNull() ?: 0
+                            val f = fatText.toIntOrNull() ?: 0
+                            val cleanName = name.ifBlank { "Meal" }
+                            controller.addMeal(cleanName, cal, p, c, f, slot)
+                            if (saveAsPreset) controller.addMealPreset(cleanName, cal, p, c, f, slot)
+                            name = ""; calText = ""; protText = ""; carbText = ""; fatText = ""; saveAsPreset = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("+ Log Meal") }
+                }
+            }
+        }
+        if (presets.isNotEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Saved Meal Presets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        presets.forEach { pr ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pr.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${pr.calories} kcal · P ${pr.proteinG}g · C ${pr.carbsG}g · F ${pr.fatG}g", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { controller.addMeal(pr.name, pr.calories, pr.proteinG, pr.carbsG, pr.fatG, pr.mealSlot) }) { Text("+ Log") }
+                                    IconButton(onClick = { controller.deleteMealPreset(pr.id) }) { Icon(Icons.Default.Delete, contentDescription = "Delete preset") }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -904,13 +1009,47 @@ fun SharedMealsContent(
             ) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
-                        Text(m.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text("${m.calories} kcal · ${m.proteinG}g P", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${m.name} (${m.mealSlot})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("${m.calories} kcal · P ${m.proteinG}g · C ${m.carbsG}g · F ${m.fatG}g", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { controller.deleteMeal(m.id) }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete meal")
                     }
                 }
+            }
+        }
+    }
+
+    if (showTargetsSheet) {
+        var cStr by remember { mutableStateOf(targets.calories.toString()) }
+        var pStr by remember { mutableStateOf(targets.proteinG.toString()) }
+        var carbStr by remember { mutableStateOf(targets.carbsG.toString()) }
+        var fStr by remember { mutableStateOf(targets.fatG.toString()) }
+        ModalBottomSheet(onDismissRequest = { showTargetsSheet = false }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Daily Macro Targets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = cStr, onValueChange = { cStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Calories") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = pStr, onValueChange = { pStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Protein (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = carbStr, onValueChange = { carbStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Carbs (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fStr, onValueChange = { fStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Fat (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Button(
+                    onClick = {
+                        controller.updateMacroTargets(
+                            SharedMacroTargets(
+                                calories = cStr.toIntOrNull()?.coerceAtLeast(500) ?: targets.calories,
+                                proteinG = pStr.toIntOrNull()?.coerceAtLeast(20) ?: targets.proteinG,
+                                carbsG = carbStr.toIntOrNull()?.coerceAtLeast(0) ?: targets.carbsG,
+                                fatG = fStr.toIntOrNull()?.coerceAtLeast(0) ?: targets.fatG
+                            )
+                        )
+                        showTargetsSheet = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Targets") }
             }
         }
     }

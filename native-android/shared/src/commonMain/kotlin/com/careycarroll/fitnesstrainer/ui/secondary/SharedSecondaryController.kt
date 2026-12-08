@@ -74,6 +74,25 @@ data class SharedMuscleLandmark(
     val mrv: Int = 20
 )
 
+@Serializable
+data class SharedMealPreset(
+    val id: String,
+    val name: String,
+    val mealSlot: String = "meal",
+    val calories: Int = 0,
+    val proteinG: Int = 0,
+    val carbsG: Int = 0,
+    val fatG: Int = 0
+)
+
+@Serializable
+data class SharedMacroTargets(
+    val calories: Int = 2400,
+    val proteinG: Int = 180,
+    val carbsG: Int = 240,
+    val fatG: Int = 75
+)
+
 private fun defaultSharedTrendCards(): List<SharedTrendCardConfig> = listOf(
     SharedTrendCardConfig(id = "tc_training", type = SharedTrendCardType.TRAINING, metric = "workouts"),
     SharedTrendCardConfig(id = "tc_muscle", type = SharedTrendCardType.MUSCLE, muscle = "all", metric = "sets"),
@@ -95,6 +114,18 @@ class SharedSecondaryController(
 
     private val _unit = MutableStateFlow("lb")
     val unit: StateFlow<String> = _unit.asStateFlow()
+
+    private val _distanceUnit = MutableStateFlow("mi")
+    val distanceUnit: StateFlow<String> = _distanceUnit.asStateFlow()
+
+    private val _uiScale = MutableStateFlow(100)
+    val uiScale: StateFlow<Int> = _uiScale.asStateFlow()
+
+    private val _mealPresets = MutableStateFlow<List<SharedMealPreset>>(emptyList())
+    val mealPresets: StateFlow<List<SharedMealPreset>> = _mealPresets.asStateFlow()
+
+    private val _macroTargets = MutableStateFlow(SharedMacroTargets())
+    val macroTargets: StateFlow<SharedMacroTargets> = _macroTargets.asStateFlow()
 
     private val _trainingDefaults = MutableStateFlow(TrainingDefaultsState())
     val trainingDefaults: StateFlow<TrainingDefaultsState> = _trainingDefaults.asStateFlow()
@@ -179,6 +210,23 @@ class SharedSecondaryController(
             val clean = raw.trim('"')
             if (clean == "lb" || clean == "kg") _unit.value = clean
         }
+        repo.getSetting("distance_unit")?.let { raw ->
+            val clean = raw.trim('"')
+            if (clean == "mi" || clean == "km") _distanceUnit.value = clean
+        }
+        repo.getSetting("ui_scale")?.trim('"')?.toIntOrNull()?.let { s ->
+            if (s in 75..150) _uiScale.value = s
+        }
+        repo.getSetting("shared_meal_presets")?.let { raw ->
+            runCatching { json.decodeFromString<List<SharedMealPreset>>(raw) }.getOrNull()?.let {
+                _mealPresets.value = it
+            }
+        }
+        repo.getSetting("shared_macro_targets")?.let { raw ->
+            runCatching { json.decodeFromString<SharedMacroTargets>(raw) }.getOrNull()?.let {
+                _macroTargets.value = it
+            }
+        }
         repo.getSetting("training_defaults")?.let { raw ->
             runCatching { json.decodeFromString<TrainingDefaultsState>(raw) }.getOrNull()?.let {
                 _trainingDefaults.value = it
@@ -244,6 +292,43 @@ class SharedSecondaryController(
     fun setUnit(unit: String) {
         _unit.value = unit
         scope.launch { repo.setSetting("weight_unit", unit) }
+    }
+
+    fun setDistanceUnit(unit: String) {
+        _distanceUnit.value = unit
+        scope.launch { repo.setSetting("distance_unit", unit) }
+    }
+
+    fun setUiScale(scale: Int) {
+        val clamped = scale.coerceIn(75, 150)
+        _uiScale.value = clamped
+        scope.launch { repo.setSetting("ui_scale", clamped.toString()) }
+    }
+
+    fun addMealPreset(name: String, calories: Int, proteinG: Int, carbsG: Int, fatG: Int, slot: String = "meal") {
+        val preset = SharedMealPreset(
+            id = "mp_${nowEpochMillis()}_${Random.nextInt(1000, 9999)}",
+            name = name.trim().ifBlank { "Preset" },
+            mealSlot = slot,
+            calories = calories.coerceAtLeast(0),
+            proteinG = proteinG.coerceAtLeast(0),
+            carbsG = carbsG.coerceAtLeast(0),
+            fatG = fatG.coerceAtLeast(0)
+        )
+        val next = listOf(preset) + _mealPresets.value
+        _mealPresets.value = next
+        scope.launch { repo.setSetting("shared_meal_presets", json.encodeToString(next)) }
+    }
+
+    fun deleteMealPreset(id: String) {
+        val next = _mealPresets.value.filterNot { it.id == id }
+        _mealPresets.value = next
+        scope.launch { repo.setSetting("shared_meal_presets", json.encodeToString(next)) }
+    }
+
+    fun updateMacroTargets(targets: SharedMacroTargets) {
+        _macroTargets.value = targets
+        scope.launch { repo.setSetting("shared_macro_targets", json.encodeToString(targets)) }
     }
 
     fun updateTrainingDefaults(transform: (TrainingDefaultsState) -> TrainingDefaultsState) {

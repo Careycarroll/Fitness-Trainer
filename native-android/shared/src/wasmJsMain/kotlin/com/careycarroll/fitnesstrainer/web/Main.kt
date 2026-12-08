@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import com.careycarroll.fitnesstrainer.audio.WebAudioCuePlayer
@@ -152,6 +155,7 @@ fun main() {
 
         val themeColor by secondaryController.themeColor.collectAsState()
         val accentColor by secondaryController.accentColor.collectAsState()
+        val uiScale by secondaryController.uiScale.collectAsState()
         val activeSessId by loggerController.sessionId.collectAsState()
         val defs by controller.defs.collectAsState()
         val program by controller.program.collectAsState()
@@ -248,6 +252,13 @@ fun main() {
             }
         }
 
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(
+                density = baseDensity.density * (uiScale / 100f),
+                fontScale = baseDensity.fontScale
+            )
+        ) {
         FitnessTrainerTheme(colorTheme = themeColor, accentColor = accentColor) {
             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Scaffold(
@@ -577,6 +588,7 @@ fun main() {
                     }
                 }
             }
+        }
         }
     }
 }
