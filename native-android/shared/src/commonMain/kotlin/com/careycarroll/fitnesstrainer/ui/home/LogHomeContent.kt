@@ -6,10 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -94,7 +96,168 @@ fun LogHomeContent(
     }
     val selectedDaySessions = sessionsByDate[selectedDate].orEmpty()
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideCalendar = maxWidth >= 800.dp && viewMode == SharedLogViewMode.CALENDAR
+        if (isWideCalendar) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (inProgress != null) {
+                        val active = inProgress!!
+                        item(key = "in_progress_banner") {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "In Progress · ${active.title}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = active.date,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Button(onClick = { onOpenSession(active.id) }) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text(" Resume")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item(key = "toolbar") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showDatePicker = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DateRange,
+                                        contentDescription = "Pick date",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "${DateHelper.monthName(currentYm.second)} ${currentYm.first}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            AssistChip(onClick = { controller.goToday() }, label = { Text("Today") })
+                            FilterChip(
+                                selected = false,
+                                onClick = { controller.setViewMode(SharedLogViewMode.LIST) },
+                                label = { Text("List") }
+                            )
+                        }
+                    }
+                    item(key = "calendar_grid") {
+                        SharedCalendarMonthCard(
+                            year = currentYm.first,
+                            month = currentYm.second,
+                            selectedDate = selectedDate,
+                            sessionsByDate = sessionsByDate,
+                            onPrevMonth = controller::prevMonth,
+                            onNextMonth = controller::nextMonth,
+                            onSelectDate = controller::selectDate
+                        )
+                    }
+                    item { Spacer(modifier = Modifier.height(24.dp)) }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "day_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedDate,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (hasPlannedWorkouts) {
+                                    TextButton(onClick = { showClearPlannedConfirm = true }) {
+                                        Text("Clear Planned", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                                TextButton(onClick = { showAddSheet = true }) {
+                                    Text("+ Add for Day")
+                                }
+                            }
+                        }
+                    }
+                    if (selectedDaySessions.isEmpty()) {
+                        item(key = "empty_day") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Text(
+                                    text = "No workouts logged for $selectedDate.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(selectedDaySessions, key = { it.id }) { sess ->
+                            SharedSessionCard(
+                                session = sess,
+                                onOpen = { onOpenSession(sess.id) },
+                                onReschedule = { rescheduleTarget = sess },
+                                onDelete = { controller.deleteSession(sess.id) }
+                            )
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(76.dp)) }
+                }
+            }
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -291,6 +454,7 @@ fun LogHomeContent(
             }
 
             item { Spacer(modifier = Modifier.height(76.dp)) }
+        }
         }
 
         FloatingActionButton(

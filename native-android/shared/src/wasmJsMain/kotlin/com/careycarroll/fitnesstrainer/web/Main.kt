@@ -287,7 +287,11 @@ fun main() {
                         modifier = Modifier.fillMaxSize().padding(innerPadding),
                         contentAlignment = Alignment.TopCenter
                     ) {
-                        Column(modifier = Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = if (currentDest == WebDest.LOG_HOME && activeSessId == null) 1120.dp else 680.dp)
+                                .fillMaxSize()
+                        ) {
                             statusBanner?.let { msg ->
                                 Surface(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
