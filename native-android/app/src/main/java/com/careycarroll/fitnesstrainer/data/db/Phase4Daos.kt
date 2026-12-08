@@ -32,6 +32,9 @@ interface TrendsDao {
     @Query("SELECT * FROM body_metrics ORDER BY date DESC, created_at DESC LIMIT 50")
     fun observeBodyMetrics(): Flow<List<BodyMetricEntity>>
 
+    @Query("SELECT * FROM body_metrics ORDER BY date DESC, created_at DESC")
+    suspend fun getAllBodyMetrics(): List<BodyMetricEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBodyMetric(metric: BodyMetricEntity)
 
@@ -43,6 +46,9 @@ interface TrendsDao {
 interface MealDao {
     @Query("SELECT * FROM meal_logs WHERE date = :date ORDER BY created_at ASC")
     fun observeByDate(date: String): Flow<List<MealLogEntity>>
+
+    @Query("SELECT * FROM meal_logs ORDER BY date DESC, created_at DESC")
+    suspend fun getAllMeals(): List<MealLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeal(meal: MealLogEntity)
