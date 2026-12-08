@@ -76,6 +76,12 @@ class SharedLoggerController(
     private val _exercises = MutableStateFlow<Map<String, EngineExerciseDef>>(emptyMap())
     val exercises: StateFlow<Map<String, EngineExerciseDef>> = _exercises.asStateFlow()
 
+    private val _editOrder = MutableStateFlow(false)
+    val editOrder: StateFlow<Boolean> = _editOrder.asStateFlow()
+
+    private val _selectedBlockIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedBlockIds: StateFlow<Set<String>> = _selectedBlockIds.asStateFlow()
+
     val session: StateFlow<SharedSession?> = _sessionId.flatMapLatest { sid ->
         if (sid == null) flowOf(null)
         else repo.observeRecentSessions().map { list -> list.find { it.id == sid } }
@@ -402,6 +408,137 @@ class SharedLoggerController(
         if (targetSets.isEmpty()) return
         scope.launch {
             repo.upsertSets(targetSets.map { it.copy(restSec = clamped) })
+        }
+    }
+
+    fun toggleEditOrder() {
+        val next = !_editOrder.value
+        _editOrder.value = next
+        if (!next) _selectedBlockIds.value = emptySet()
+    }
+
+    fun toggleBlockSelection(blockId: String) {
+        val cur = _selectedBlockIds.value
+        _selectedBlockIds.value = if (blockId in cur) cur - blockId else cur + blockId
+    }
+
+    fun clearBlockSelection() {
+        _selectedBlockIds.value = emptySet()
+    }
+
+    fun groupSelectedBlocks(blockType: String) {
+        val sid = _sessionId.value ?: return
+        val selected = _selectedBlockIds.value
+        if (selected.size < 2) return
+        val ordered = blocks.value.filter { it.id in selected }
+        if (ordered.size < 2) return
+        val target = ordered.first()
+        val allSets = sets.value
+        var nextOrd = allSets.count { it.blockId == target.id }
+        val movedSets = mutableListOf<SharedSet>()
+        val deletedIds = mutableListOf<String>()
+        for (i in 1 until ordered.size) {
+            val src = ordered[i]
+            val srcSets = allSets.filter { it.blockId == src.id }.sortedBy { it.orderIndex }
+            movedSets += srcSets.map { it.copy(blockId = target.id, orderIndex = nextOrd++) }
+            deletedIds += src.id
+        }
+        val defaultRounds = if (blockType in setOf("circuit", "tabata", "emom")) (target.roundsTarget ?: 3) else target.roundsTarget
+        val defaultCap = if (blockType in setOf("amrap", "emom", "for_time")) (target.timeCapSec ?: 600) else target.timeCapSec
+        val updatedTarget = target.copy(
+            blockType = blockType,
+            roundsTarget = defaultRounds,
+            timeCapSec = defaultCap
+        )
+        val remaining = blocks.value.filterNot { it.id in deletedIds }.map {
+            if (it.id == updatedTarget.id) updatedTarget else it
+        }.mapIndexed { idx, b -> b.copy(orderIndex = idx) }
+        scope.launch {
+            if (movedSets.isNotEmpty()) repo.upsertSets(movedSets)
+            deletedIds.forEach { repo.deleteBlock(it) }
+            repo.upsertBlocks(remaining)
+            _selectedBlockIds.value = emptySet()
+        }
+    }
+
+    fun unlinkExercise(blockId: String, exerciseId: String) {
+        val sid = _sessionId.value ?: return
+        val blk = blocks.value.find { it.id == blockId } ?: return
+        val blockSets = sets.value.filter { it.blockId == blockId }
+        val moved = blockSets.filter { it.exerciseId == exerciseId }
+        if (moved.isEmpty()) return
+        val remainingEx = blockSets.map { it.exerciseId }.distinct().filter { it != exerciseId }
+        if (remainingEx.isEmpty()) return
+        val newBlockId = "blk_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}"
+        val newBlock = SharedBlock(
+            id = newBlockId,
+            sessionId = sid,
+            orderIndex = blk.orderIndex + 1,
+            blockType = "straight"
+        )
+        val allReindexed = blocks.value.toMutableList().apply {
+            val idx = indexOfFirst { it.id == blockId }
+            add(if (idx >= 0) idx + 1 else size, newBlock)
+        }.mapIndexed { i, b -> b.copy(orderIndex = i) }
+        scope.launch {
+            repo.upsertBlocks(allReindexed)
+            repo.upsertSets(moved.map { it.copy(blockId = newBlockId) })
+            if (remainingEx.size == 1 && blk.blockType != "straight") {
+                repo.upsertBlocks(listOf(blk.copy(blockType = "straight", title = null)))
+            }
+        }
+    }
+
+    fun moveBlock(blockId: String, dir: Int) {
+        val list = blocks.value.toMutableList()
+        val idx = list.indexOfFirst { it.id == blockId }
+        val next = idx + dir
+        if (idx < 0 || next !in list.indices) return
+        val item = list.removeAt(idx)
+        list.add(next, item)
+        scope.launch {
+            repo.upsertBlocks(list.mapIndexed { i, b -> b.copy(orderIndex = i) })
+        }
+    }
+
+    fun moveExerciseInBlock(blockId: String, exerciseId: String, dir: Int) {
+        val blkSets = sets.value.filter { it.blockId == blockId }
+        val grouped = blkSets.groupBy { it.exerciseId }.entries.toMutableList()
+        val idx = grouped.indexOfFirst { it.key == exerciseId }
+        val target = idx + dir
+        if (idx < 0 || target !in grouped.indices) return
+        val tmp = grouped[idx]
+        grouped[idx] = grouped[target]
+        grouped[target] = tmp
+        var order = 0
+        val reordered = mutableListOf<SharedSet>()
+        for ((_, exSets) in grouped) {
+            for (st in exSets) {
+                reordered += st.copy(orderIndex = order++)
+            }
+        }
+        scope.launch { repo.upsertSets(reordered) }
+    }
+
+    fun updateGroupSettings(
+        blockId: String,
+        title: String,
+        blockType: String,
+        roundsTarget: Int?,
+        timeCapSec: Int?
+    ) {
+        val blk = blocks.value.find { it.id == blockId } ?: return
+        scope.launch {
+            repo.upsertBlocks(
+                listOf(
+                    blk.copy(
+                        title = title.trim().ifEmpty { null },
+                        blockType = blockType,
+                        roundsTarget = roundsTarget,
+                        timeCapSec = timeCapSec
+                    )
+                )
+            )
         }
     }
 

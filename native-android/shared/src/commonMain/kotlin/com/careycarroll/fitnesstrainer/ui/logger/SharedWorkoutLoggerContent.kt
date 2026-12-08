@@ -22,19 +22,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -60,10 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.careycarroll.fitnesstrainer.data.SharedBlock
 import com.careycarroll.fitnesstrainer.data.SharedSet
 import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.ui.theme.AppColors
@@ -88,12 +94,16 @@ fun SharedWorkoutLoggerContent(
     val exercises by controller.exercises.collectAsState()
     val wodTimer by controller.wodTimer.collectAsState()
     val wodElapsed by controller.wodElapsedSec.collectAsState()
+    val editOrder by controller.editOrder.collectAsState()
+    val selectedBlockIds by controller.selectedBlockIds.collectAsState()
 
     var showAddExercise by remember { mutableStateOf(false) }
     var editingSetId by remember { mutableStateOf<String?>(null) }
     var noteTargetSet by remember { mutableStateOf<SharedSet?>(null) }
     var exerciseSettingsKey by remember { mutableStateOf<Pair<String, String>?>(null) }
     var swapTargetKey by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showGroupTypeSheet by remember { mutableStateOf(false) }
+    var editingGroupBlock by remember { mutableStateOf<SharedBlock?>(null) }
     var showFanfare by remember { mutableStateOf(false) }
     LaunchedEffect(showFanfare) {
         if (showFanfare) {
@@ -147,46 +157,188 @@ fun SharedWorkoutLoggerContent(
 
         val curKey = activeKey
         if (curKey == null) {
+            val groupColorByBlockId = remember(blocks, sets) {
+                buildMap {
+                    var idx = 0
+                    for (b in blocks) {
+                        val count = sets.filter { it.blockId == b.id }.map { it.exerciseId }.distinct().size
+                        if (WorkoutLogic.isGroupedBlockType(b.blockType) && count > 1) {
+                            put(b.id, AppColors.GroupPaletteDark[idx++ % AppColors.GroupPaletteDark.size])
+                        }
+                    }
+                }
+            }
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item(key = "overview_toolbar") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = editOrder,
+                                    onClick = controller::toggleEditOrder,
+                                    label = { Text(if (editOrder) "Done Editing" else "Edit / Group") }
+                                )
+                                if (editOrder) {
+                                    Button(
+                                        onClick = { showGroupTypeSheet = true },
+                                        enabled = selectedBlockIds.size >= 2
+                                    ) { Text("Group (${selectedBlockIds.size})") }
+                                    if (selectedBlockIds.isNotEmpty()) {
+                                        TextButton(onClick = controller::clearBlockSelection) { Text("Clear") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (blocks.isEmpty()) {
                         item {
                             Text("No exercises yet. Tap + to add one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(blocks, key = { it.id }) { blk ->
+                    itemsIndexed(blocks, key = { _, b -> b.id }) { bIdx, blk ->
                         val blkSets = sets.filter { it.blockId == blk.id }
                         val exIds = blkSets.map { it.exerciseId }.distinct()
-                        exIds.forEach { eId ->
-                            val exSets = blkSets.filter { it.exerciseId == eId && it.parentSetId == null }
-                            val done = exSets.count { it.isComplete == 1 }
+                        if (exIds.isEmpty()) return@itemsIndexed
+                        val isGrouped = WorkoutLogic.isGroupedBlockType(blk.blockType) && exIds.size > 1
+                        val groupColor = if (isGrouped) groupColorByBlockId[blk.id] else null
+
+                        if (isGrouped && groupColor != null) {
+                            val grpTitle = blk.title ?: if (blk.blockType == "superset") {
+                                "${if (exIds.size >= 3) "Giant Set" else "Superset"} (${exIds.size})"
+                            } else {
+                                "${WorkoutLogic.blockLabel(blk.blockType)} (${exIds.size})"
+                            }
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier.fillMaxWidth().clickable { controller.selectExercise(blk.id, eId) }
+                                colors = CardDefaults.cardColors(containerColor = groupColor.copy(alpha = 0.08f)),
+                                border = BorderStroke(1.dp, groupColor.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(exercises[eId]?.name ?: eId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text("$done / ${exSets.size} sets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Surface(color = groupColor.copy(alpha = 0.22f), shape = RoundedCornerShape(6.dp)) {
+                                                Text(
+                                                    text = grpTitle,
+                                                    color = groupColor,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                            IconButton(onClick = { editingGroupBlock = blk }, modifier = Modifier.size(28.dp)) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Group settings", tint = groupColor, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        if (editOrder) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(
+                                                    checked = blk.id in selectedBlockIds,
+                                                    onCheckedChange = { controller.toggleBlockSelection(blk.id) }
+                                                )
+                                                TextButton(onClick = { controller.moveBlock(blk.id, -1) }, enabled = bIdx > 0) { Text("Up") }
+                                                TextButton(onClick = { controller.moveBlock(blk.id, 1) }, enabled = bIdx < blocks.lastIndex) { Text("Dn") }
+                                            }
+                                        }
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Open ›", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                        IconButton(onClick = { exerciseSettingsKey = blk.id to eId }) {
-                                            Icon(Icons.Default.MoreVert, contentDescription = "Exercise settings")
+                                    exIds.forEachIndexed { eIdx, eId ->
+                                        val exSets = blkSets.filter { it.exerciseId == eId && it.parentSetId == null }
+                                        val done = exSets.count { it.isComplete == 1 }
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                            modifier = Modifier.fillMaxWidth().clickable { controller.selectExercise(blk.id, eId) }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(exercises[eId]?.name ?: eId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text("$done / ${exSets.size} sets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                if (editOrder) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        TextButton(onClick = { controller.moveExerciseInBlock(blk.id, eId, -1) }, enabled = eIdx > 0) { Text("Up") }
+                                                        TextButton(onClick = { controller.moveExerciseInBlock(blk.id, eId, 1) }, enabled = eIdx < exIds.lastIndex) { Text("Dn") }
+                                                        TextButton(onClick = { controller.unlinkExercise(blk.id, eId) }) { Text("Unlink") }
+                                                    }
+                                                } else {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("Open ›", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                        IconButton(onClick = { exerciseSettingsKey = blk.id to eId }) {
+                                                            Icon(Icons.Default.MoreVert, contentDescription = "Exercise settings")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            exIds.forEach { eId ->
+                                val exSets = blkSets.filter { it.exerciseId == eId && it.parentSetId == null }
+                                val done = exSets.count { it.isComplete == 1 }
+                                val isSelected = blk.id in selectedBlockIds
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface
+                                    ),
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        if (editOrder) controller.toggleBlockSelection(blk.id)
+                                        else controller.selectExercise(blk.id, eId)
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (editOrder) {
+                                            Checkbox(
+                                                checked = isSelected,
+                                                onCheckedChange = { controller.toggleBlockSelection(blk.id) }
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(exercises[eId]?.name ?: eId, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text("$done / ${exSets.size} sets", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (editOrder) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                TextButton(onClick = { controller.moveBlock(blk.id, -1) }, enabled = bIdx > 0) { Text("Up") }
+                                                TextButton(onClick = { controller.moveBlock(blk.id, 1) }, enabled = bIdx < blocks.lastIndex) { Text("Dn") }
+                                            }
+                                        } else {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Open ›", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                IconButton(onClick = { exerciseSettingsKey = blk.id to eId }) {
+                                                    Icon(Icons.Default.MoreVert, contentDescription = "Exercise settings")
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    item { Spacer(Modifier.height(72.dp)) }
                 }
                 FloatingActionButton(
                     onClick = { showAddExercise = true },
@@ -628,6 +780,96 @@ fun SharedWorkoutLoggerContent(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showGroupTypeSheet) {
+        ModalBottomSheet(onDismissRequest = { showGroupTypeSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Group Selected Exercises As", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                listOf("superset", "circuit", "emom", "amrap", "for_time", "tabata").forEach { t ->
+                    OutlinedButton(
+                        onClick = {
+                            controller.groupSelectedBlocks(t)
+                            showGroupTypeSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(WorkoutLogic.blockLabel(t)) }
+                }
+            }
+        }
+    }
+
+    editingGroupBlock?.let { blk ->
+        var titleText by remember(blk.id) { mutableStateOf(blk.title ?: "") }
+        var blockType by remember(blk.id) { mutableStateOf(blk.blockType) }
+        var roundsText by remember(blk.id) { mutableStateOf(blk.roundsTarget?.toString() ?: "") }
+        var timeCapMinText by remember(blk.id) {
+            mutableStateOf(blk.timeCapSec?.let { (it / 60).coerceAtLeast(1).toString() } ?: "")
+        }
+        ModalBottomSheet(onDismissRequest = { editingGroupBlock = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Group Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = { titleText = it },
+                    label = { Text("Group Name") },
+                    placeholder = { Text(WorkoutLogic.blockLabel(blockType)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Format", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("superset", "circuit", "emom", "amrap", "for_time", "tabata").forEach { t ->
+                        FilterChip(
+                            selected = blockType == t,
+                            onClick = { blockType = t },
+                            label = { Text(WorkoutLogic.blockLabel(t)) }
+                        )
+                    }
+                }
+                if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = roundsText,
+                            onValueChange = { roundsText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Rounds") },
+                            placeholder = { Text("e.g. 4") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = timeCapMinText,
+                            onValueChange = { timeCapMinText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Time Cap (min)") },
+                            placeholder = { Text("e.g. 12") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        val rounds = if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                            roundsText.toIntOrNull()?.takeIf { it > 0 }
+                        } else null
+                        val capSec = if (blockType in WorkoutLogic.COND_BLOCK_TYPES) {
+                            timeCapMinText.toIntOrNull()?.takeIf { it > 0 }?.times(60)
+                        } else null
+                        controller.updateGroupSettings(blk.id, titleText, blockType, rounds, capSec)
+                        editingGroupBlock = null
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Group") }
             }
         }
     }
