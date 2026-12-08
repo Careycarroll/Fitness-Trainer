@@ -45,8 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.careycarroll.fitnesstrainer.domain.WorkoutLogic
 import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import com.careycarroll.fitnesstrainer.ui.secondary.SharedSecondaryController
 
@@ -261,6 +263,7 @@ fun SharedCatalogContent(
 
     detailExercise?.let { ex ->
         val steps = instructionsById[ex.id].orEmpty()
+        val uriHandler = LocalUriHandler.current
         ModalBottomSheet(onDismissRequest = { detailExercise = null }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
@@ -277,6 +280,10 @@ fun SharedCatalogContent(
                 }
                 Text("Equipment: ${ex.equipment.joinToString(", ") { formatCatalogToken(it) }.ifEmpty { "Bodyweight" }}", style = MaterialTheme.typography.bodySmall)
                 Text("Pattern: ${formatCatalogToken(ex.pattern)} · Tracking: ${formatCatalogToken(ex.trackingType)}", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(WorkoutLogic.youtubeFormSearchUrl(ex.name)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Watch Form on YouTube") }
                 if (steps.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Instructions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

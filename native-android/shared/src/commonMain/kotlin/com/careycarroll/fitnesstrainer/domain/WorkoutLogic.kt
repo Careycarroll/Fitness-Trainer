@@ -263,4 +263,24 @@ object WorkoutLogic {
             phaseRemaining = if (cap > 0) max(0, cap - elapsed) else null
         )
     }
+
+    fun youtubeFormSearchUrl(exerciseName: String): String {
+        val raw = "$exerciseName exercise form".trim()
+        val encoded = buildString {
+            for (ch in raw) {
+                when {
+                    ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '_' || ch == '.' -> append(ch)
+                    ch == ' ' -> append('+')
+                    else -> {
+                        val code = ch.code
+                        if (code in 0..255) {
+                            append('%')
+                            append(code.toString(16).uppercase().padStart(2, '0'))
+                        }
+                    }
+                }
+            }
+        }
+        return "https://www.youtube.com/results?search_query=$encoded"
+    }
 }

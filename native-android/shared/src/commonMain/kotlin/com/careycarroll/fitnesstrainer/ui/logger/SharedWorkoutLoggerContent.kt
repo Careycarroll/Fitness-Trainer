@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -776,6 +777,7 @@ fun SharedWorkoutLoggerContent(
         val exObjSettings = exercises[eId]
         val targetSets = sets.filter { it.blockId == bId && it.exerciseId == eId }
         val curRest = targetSets.firstOrNull()?.restSec ?: 90
+        val uriHandler = LocalUriHandler.current
         ModalBottomSheet(onDismissRequest = { exerciseSettingsKey = null }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp),
@@ -833,6 +835,12 @@ fun SharedWorkoutLoggerContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Exercise History") }
+                OutlinedButton(
+                    onClick = {
+                        uriHandler.openUri(WorkoutLogic.youtubeFormSearchUrl(exObjSettings?.name ?: eId))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Watch Form on YouTube") }
                 OutlinedButton(
                     onClick = {
                         swapTargetKey = bId to eId
