@@ -235,7 +235,7 @@ fun main() {
                     val raw = secondaryController.buildBackupJson()
                     WebAutoBackup.writeBackup(raw, requestPermissionIfNeeded = false)
                 }.onSuccess { folder ->
-                    val msg = "Auto-backed up to $folder/${WebAutoBackup.DEFAULT_FILENAME}"
+                    val msg = "Auto-backed up to $folder/${WebAutoBackup.DEFAULT_FILENAME} (manage in Settings -> Data & Backup)"
                     secondaryController.setBackupStatus(msg)
                     statusBanner = msg
                 }.onFailure { err ->

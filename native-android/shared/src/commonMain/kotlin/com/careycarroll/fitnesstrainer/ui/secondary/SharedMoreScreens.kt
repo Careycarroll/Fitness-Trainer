@@ -361,9 +361,22 @@ fun SharedSettingsContent(
                         Text("Data & Backup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         HorizontalDivider()
                         Text(
-                            "Export or import a JSON snapshot of workouts, sets, equipment profiles, templates, meals, and settings.",
+                            "Browser Storage: All data is saved automatically in this browser's localStorage (stays on this browser/device).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            when {
+                                !autoBackupSupported -> "Folder Auto-Backup: Unavailable in this browser (use Export JSON for file backups)."
+                                autoBackupEnabled && autoBackupFolderLabel != null ->
+                                    "Folder Auto-Backup: ON — writing $autoBackupFolderLabel/fitness-trainer-backup.json after each completed workout (toggle off below)."
+                                autoBackupFolderLabel != null ->
+                                    "Folder Auto-Backup: OFF (folder '$autoBackupFolderLabel' selected — toggle on below)."
+                                else -> "Folder Auto-Backup: OFF — choose a local folder below to save fitness-trainer-backup.json automatically."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (autoBackupEnabled && autoBackupFolderLabel != null) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (autoBackupEnabled && autoBackupFolderLabel != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             if (onExportBackupJson != null) {
