@@ -283,4 +283,24 @@ object WorkoutLogic {
         }
         return "https://www.youtube.com/results?search_query=$encoded"
     }
+
+    fun setTypeBadge(setType: String, dropIndex: Int?, workingIndex: Int): String = when (setType) {
+        "myorep" -> "M${dropIndex ?: ""}"
+        "drop" -> "D${dropIndex ?: ""}"
+        "rest_pause" -> "RP${dropIndex ?: ""}"
+        "cluster" -> "C${dropIndex ?: ""}"
+        "warmup" -> "W"
+        "backoff" -> "B"
+        "failure" -> "F"
+        "amrap" -> "${workingIndex}+"
+        else -> "S$workingIndex"
+    }
+
+    fun effectiveSetWeight(setType: String, rir: Double?, hasParent: Boolean = false): Double = when {
+        setType == "warmup" -> 0.0
+        hasParent && setType in setOf("drop", "myorep", "rest_pause", "cluster") -> 0.5
+        setType == "backoff" -> 0.5
+        rir != null && rir >= 4.0 -> 0.5
+        else -> 1.0
+    }
 }

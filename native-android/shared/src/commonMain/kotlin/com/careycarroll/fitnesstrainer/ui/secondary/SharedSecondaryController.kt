@@ -65,7 +65,8 @@ data class SharedKnownMaxEntry(
     val exerciseId: String,
     val exerciseName: String,
     val valueLb: Double,
-    val updatedAt: String = ""
+    val updatedAt: String = "",
+    val atReps: Int = 1
 )
 
 @Serializable
@@ -569,10 +570,10 @@ class SharedSecondaryController(
         scope.launch { repo.setSetting("volume_landmarks", "{}") }
     }
 
-    fun saveKnownMax(exerciseId: String, exerciseName: String, valueLb: Double) {
+    fun saveKnownMax(exerciseId: String, exerciseName: String, valueLb: Double, atReps: Int = 1) {
         if (valueLb <= 0.0) return
         val next = (_knownMaxes.value.filterNot { it.exerciseId == exerciseId } +
-            SharedKnownMaxEntry(exerciseId, exerciseName, valueLb, todayIsoDate()))
+            SharedKnownMaxEntry(exerciseId, exerciseName, valueLb, todayIsoDate(), atReps.coerceAtLeast(1)))
             .sortedBy { it.exerciseName }
         _knownMaxes.value = next
         scope.launch { repo.setSetting("exercise_maxes", json.encodeToString(next)) }

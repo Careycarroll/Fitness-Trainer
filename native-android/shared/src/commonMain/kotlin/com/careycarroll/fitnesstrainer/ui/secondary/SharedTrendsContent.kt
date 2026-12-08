@@ -139,8 +139,9 @@ fun SharedTrendsContent(
         val counts = mutableMapOf<String, Double>()
         completedSets.filter { it.date >= cutoff }.forEach { s ->
             val ex = exMap[s.exerciseId] ?: return@forEach
-            ex.primaryMuscles.forEach { m -> counts[m] = (counts[m] ?: 0.0) + 1.0 }
-            ex.secondaryMuscles.forEach { m -> counts[m] = (counts[m] ?: 0.0) + 0.5 }
+            val w = WorkoutLogic.effectiveSetWeight("working", s.rir, hasParent = false)
+            ex.primaryMuscles.forEach { m -> counts[m] = (counts[m] ?: 0.0) + w }
+            ex.secondaryMuscles.forEach { m -> counts[m] = (counts[m] ?: 0.0) + 0.5 * w }
         }
         counts.entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
@@ -812,16 +813,18 @@ fun SharedTrendsContent(
         var maxQuery by remember { mutableStateOf("") }
         var maxExId by remember { mutableStateOf(allExercises.firstOrNull()?.id ?: "") }
         var maxValStr by remember { mutableStateOf("") }
+        var maxRepsStr by remember { mutableStateOf("1") }
         ModalBottomSheet(onDismissRequest = { showMaxesSheet = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Known 1RM Maxes ($unit)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Known Rep Maxes ($unit)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 knownMaxes.forEach { km ->
                     val disp = WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(km.valueLb * 0.45359237, unit))
+                    val rmTag = "${km.atReps}RM"
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${km.exerciseName}: $disp $unit", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("${km.exerciseName}: $disp $unit ($rmTag)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         IconButton(onClick = { controller.deleteKnownMax(km.exerciseId) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete max")
                         }
@@ -839,12 +842,14 @@ fun SharedTrendsContent(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = maxValStr, onValueChange = { maxValStr = it }, placeholder = { Text("1RM ($unit)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = maxValStr, onValueChange = { maxValStr = it }, placeholder = { Text("Weight ($unit)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1.2f))
+                    OutlinedTextField(value = maxRepsStr, onValueChange = { maxRepsStr = it.filter { ch -> ch.isDigit() } }, placeholder = { Text("RM") }, label = { Text("Reps") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(0.7f))
                     Button(onClick = {
                         val v = maxValStr.toDoubleOrNull() ?: return@Button
                         val ex = exMap[maxExId] ?: return@Button
                         val lb = if (unit == "kg") v / 0.45359237 else v
-                        controller.saveKnownMax(ex.id, ex.name, lb)
+                        val atReps = maxRepsStr.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        controller.saveKnownMax(ex.id, ex.name, lb, atReps)
                         maxValStr = ""
                     }) { Text("Save") }
                 }

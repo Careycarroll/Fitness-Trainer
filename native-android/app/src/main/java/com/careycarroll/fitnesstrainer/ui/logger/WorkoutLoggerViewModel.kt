@@ -1148,6 +1148,40 @@ class WorkoutLoggerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun addRestPauseSet(parentSetId: String, restSec: Int = 20) {
+        viewModelScope.launch {
+            val parent = loggerDao.getSet(parentSetId) ?: return@launch
+            insertChildSet(
+                parentSetId = parentSetId,
+                setType = "rest_pause",
+                weightKg = parent.weightKg,
+                reps = (parent.reps ?: 6).coerceAtMost(5),
+                restSec = restSec
+            )
+        }
+    }
+
+    fun addClusterSet(parentSetId: String, restSec: Int = 15) {
+        viewModelScope.launch {
+            val parent = loggerDao.getSet(parentSetId) ?: return@launch
+            insertChildSet(
+                parentSetId = parentSetId,
+                setType = "cluster",
+                weightKg = parent.weightKg,
+                reps = 2,
+                restSec = restSec
+            )
+        }
+    }
+
+    fun toggleSetBackoff(setId: String) {
+        viewModelScope.launch {
+            val st = loggerDao.getSet(setId) ?: return@launch
+            val isBack = st.setType == "backoff"
+            loggerDao.upsertSet(st.copy(setType = if (isBack) "working" else "backoff", rir = if (isBack) 2.0 else 3.0))
+        }
+    }
+
     fun deleteSet(setId: String) {
         viewModelScope.launch {
             loggerDao.deleteSet(setId)

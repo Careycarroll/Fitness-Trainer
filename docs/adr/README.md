@@ -32,7 +32,7 @@ Nobody reads these front to back. You arrive with a question — start here.
 [009](ADR-009-dual-domain-schema.md) · [018](ADR-018-muscle-token-admission-test.md) · [019](ADR-019-isolation-and-explosive-patterns.md) · [020](ADR-020-joint-load-is-descriptive.md) · [021](ADR-021-retire-machine-equipment-token.md) · [022](ADR-022-equipment-substitution-map.md) · [024](ADR-024-odd-objects-excluded.md) · [025](ADR-025-single-joint-pattern-inconsistency.md) · [026](ADR-026-catalog-schema-reconciliation.md) · [029](ADR-029-defer-metabolic-cost.md) · [030](ADR-030-defer-distance-and-pace.md) · [038](ADR-038-mobility-third-domain.md)
 
 **Progression and history**
-[023](ADR-023-e1rm-from-logged-sets.md)
+[023](ADR-023-e1rm-from-logged-sets.md) · [040](ADR-040-set-types-rep-maxes-and-effective-volume.md)
 
 ---
 
@@ -79,6 +79,7 @@ Nobody reads these front to back. You arrive with a question — start here.
 | [037](ADR-037-movement-equivalence-classes.md) | Movement equivalence classes and implement variations | ACCEPTED | 002, 012, 023, 026 | Derived from `(exerciseFamily, pattern)`; e1RM stays per `exerciseId`. |
 | [038](ADR-038-mobility-third-domain.md) | Mobility as a third domain: yoga, pilates, and flexibility | ACCEPTED | 002, 009, 010, 012, 027 | `mobility` domain uses `flow` blocks, `holdSeconds`, and feasible `position` transitions. |
 | [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | ACCEPTED | 001, 033 | Single `:shared` KMP/CMP codebase for engine and UI across all targets. |
+| [040](ADR-040-set-types-rep-maxes-and-effective-volume.md) | Set types (`rest_pause`, `cluster`, `backoff`, `failure`), `atReps`, and RIR-weighted volume | ACCEPTED | 023, 035 | Extends set types, adds `atReps` rep-maxes, and weights weekly volume by stimulus. |
 
 ---
 

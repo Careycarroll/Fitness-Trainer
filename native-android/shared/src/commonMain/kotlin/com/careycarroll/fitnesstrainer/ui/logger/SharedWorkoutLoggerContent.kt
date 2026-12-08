@@ -515,12 +515,7 @@ fun SharedWorkoutLoggerContent(
                                     var prevWt: Double? = null
                                     cSets.forEachIndexed { idx, st ->
                                         val wtDisp = st.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
-                                        val badge = when {
-                                            st.setType == "myorep" -> "M${st.dropIndex ?: ""}"
-                                            st.setType == "drop" -> "D${st.dropIndex ?: ""}"
-                                            st.setType == "warmup" -> "W"
-                                            else -> "${idx + 1}"
-                                        }
+                                        val badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, idx + 1)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -635,12 +630,7 @@ fun SharedWorkoutLoggerContent(
         val step = if (unit == "kg") 2.5 else 5.0
         val exPrimarySets = sets.filter { it.blockId == editSet.blockId && it.exerciseId == editSet.exerciseId && it.parentSetId == null && it.setType != "warmup" }
         val eIdx = exPrimarySets.indexOfFirst { it.id == editSet.id }
-        val eBadge = when {
-            editSet.setType == "myorep" -> "M${editSet.dropIndex ?: ""}"
-            editSet.setType == "drop" -> "D${editSet.dropIndex ?: ""}"
-            editSet.setType == "warmup" -> "W"
-            else -> "S${if (eIdx >= 0) eIdx + 1 else 1}"
-        }
+        val eBadge = WorkoutLogic.setTypeBadge(editSet.setType, editSet.dropIndex, if (eIdx >= 0) eIdx + 1 else 1)
         val summary = if (isTimeEdit) {
             "${editSet.durationSec ?: 0}s"
         } else {
@@ -675,20 +665,6 @@ fun SharedWorkoutLoggerContent(
                     TextButton(onClick = { editingSetId = null }) { Text("Done") }
                 }
                 HorizontalDivider()
-        progressionBanner?.let { msg ->
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
-            ) {
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
-        }
                 if (!isTimeEdit) {
                     Text("Weight ($unit)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -727,8 +703,17 @@ fun SharedWorkoutLoggerContent(
                     if (!isTimeEdit && (editSet.setType == "working" || editSet.setType == "myorep")) {
                         OutlinedButton(onClick = { controller.addMyoRepSet(editSet.parentSetId ?: editSet.id); editingSetId = null }) { Text("+ Burst") }
                     }
+                    if (!isTimeEdit && (editSet.setType == "working" || editSet.setType == "rest_pause")) {
+                        OutlinedButton(onClick = { controller.addRestPauseSet(editSet.parentSetId ?: editSet.id); editingSetId = null }) { Text("+ Rest-Pause") }
+                    }
+                    if (!isTimeEdit && (editSet.setType == "working" || editSet.setType == "cluster")) {
+                        OutlinedButton(onClick = { controller.addClusterSet(editSet.parentSetId ?: editSet.id); editingSetId = null }) { Text("+ Cluster") }
+                    }
+                    OutlinedButton(onClick = { controller.toggleSetBackoff(editSet.id); editingSetId = null }) {
+                        Text(if (editSet.setType == "backoff") "Make Working" else "Back-off")
+                    }
                     OutlinedButton(onClick = { controller.markSetAsFailure(editSet.id); editingSetId = null }) {
-                        Text(if (editSet.rir == 0.0) "✓ Failure" else "Taken to Failure")
+                        Text(if (editSet.setType == "failure" || editSet.rir == 0.0) "✓ Failure" else "Taken to Failure")
                     }
                     OutlinedButton(onClick = { controller.markSetAsWarmup(editSet.id); editingSetId = null }) {
                         Text(if (editSet.setType == "warmup") "Make Working" else "Mark Warm-up")

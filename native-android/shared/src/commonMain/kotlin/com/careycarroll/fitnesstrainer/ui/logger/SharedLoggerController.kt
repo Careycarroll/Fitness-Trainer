@@ -322,7 +322,32 @@ class SharedLoggerController(
 
     fun markSetAsFailure(setId: String) {
         val st = sets.value.find { it.id == setId } ?: return
-        scope.launch { repo.upsertSets(listOf(st.copy(rir = if (st.rir == 0.0) 2.0 else 0.0))) }
+        val isFail = st.setType == "failure" || st.rir == 0.0
+        scope.launch {
+            repo.upsertSets(
+                listOf(
+                    st.copy(
+                        setType = if (isFail) "working" else "failure",
+                        rir = if (isFail) 2.0 else 0.0
+                    )
+                )
+            )
+        }
+    }
+
+    fun toggleSetBackoff(setId: String) {
+        val st = sets.value.find { it.id == setId } ?: return
+        val isBack = st.setType == "backoff"
+        scope.launch {
+            repo.upsertSets(
+                listOf(
+                    st.copy(
+                        setType = if (isBack) "working" else "backoff",
+                        rir = if (isBack) 2.0 else 3.0
+                    )
+                )
+            )
+        }
     }
 
     fun updateSetNotes(setId: String, notes: String) {
@@ -330,51 +355,54 @@ class SharedLoggerController(
         scope.launch { repo.upsertSets(listOf(st.copy(notes = notes.trim().ifEmpty { null }))) }
     }
 
-    fun addDropSet(parentSetId: String) {
+    private fun insertChildSet(
+        parentSetId: String,
+        childType: String,
+        weightKg: Double?,
+        reps: Int,
+        rir: Double,
+        restSec: Int
+    ) {
         val sid = _sessionId.value ?: return
         val parent = sets.value.find { it.id == parentSetId } ?: return
-        val existingDrops = sets.value.filter { it.parentSetId == parentSetId && it.setType == "drop" }
-        val nextIdx = (existingDrops.maxOfOrNull { it.dropIndex ?: 0 } ?: 0) + 1
+        val existing = sets.value.filter { it.parentSetId == parentSetId && it.setType == childType }
+        val nextIdx = (existing.maxOfOrNull { it.dropIndex ?: 0 } ?: 0) + 1
         val maxOrd = sets.value.maxOfOrNull { it.orderIndex } ?: 0
-        val dropWeight = parent.weightKg?.let { (it * 0.8) }
-        val dropSet = SharedSet(
+        val child = SharedSet(
             id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}",
             sessionId = sid,
             blockId = parent.blockId,
             exerciseId = parent.exerciseId,
             orderIndex = maxOrd + 1,
-            setType = "drop",
-            weightKg = dropWeight,
-            reps = parent.reps ?: 8,
-            rir = 0.0,
-            restSec = parent.restSec ?: 90,
+            setType = childType,
+            weightKg = weightKg,
+            reps = reps,
+            rir = rir,
+            restSec = restSec,
             parentSetId = parentSetId,
             dropIndex = nextIdx
         )
-        scope.launch { repo.upsertSets(listOf(dropSet)) }
+        scope.launch { repo.upsertSets(listOf(child)) }
+    }
+
+    fun addDropSet(parentSetId: String) {
+        val parent = sets.value.find { it.id == parentSetId } ?: return
+        insertChildSet(parentSetId, "drop", parent.weightKg?.let { it * 0.8 }, parent.reps ?: 8, 0.0, parent.restSec ?: 90)
     }
 
     fun addMyoRepSet(parentSetId: String) {
-        val sid = _sessionId.value ?: return
         val parent = sets.value.find { it.id == parentSetId } ?: return
-        val existing = sets.value.filter { it.parentSetId == parentSetId && it.setType == "myorep" }
-        val nextIdx = (existing.maxOfOrNull { it.dropIndex ?: 0 } ?: 0) + 1
-        val maxOrd = sets.value.maxOfOrNull { it.orderIndex } ?: 0
-        val myoSet = SharedSet(
-            id = "set_${nowEpochMillis()}_${Random.nextInt(100000, 999999)}",
-            sessionId = sid,
-            blockId = parent.blockId,
-            exerciseId = parent.exerciseId,
-            orderIndex = maxOrd + 1,
-            setType = "myorep",
-            weightKg = parent.weightKg,
-            reps = 4,
-            rir = 1.0,
-            restSec = 15,
-            parentSetId = parentSetId,
-            dropIndex = nextIdx
-        )
-        scope.launch { repo.upsertSets(listOf(myoSet)) }
+        insertChildSet(parentSetId, "myorep", parent.weightKg, 4, 1.0, 15)
+    }
+
+    fun addRestPauseSet(parentSetId: String) {
+        val parent = sets.value.find { it.id == parentSetId } ?: return
+        insertChildSet(parentSetId, "rest_pause", parent.weightKg, (parent.reps ?: 6).coerceAtMost(5), 0.0, 20)
+    }
+
+    fun addClusterSet(parentSetId: String) {
+        val parent = sets.value.find { it.id == parentSetId } ?: return
+        insertChildSet(parentSetId, "cluster", parent.weightKg, 2, 2.0, 15)
     }
 
     fun deleteSet(setId: String) {

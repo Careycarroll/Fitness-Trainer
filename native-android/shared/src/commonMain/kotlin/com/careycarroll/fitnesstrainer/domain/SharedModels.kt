@@ -9,7 +9,8 @@ data class KnownMaxEntry(
     val exerciseId: String,
     val exerciseName: String,
     val e1rmLb: Double,
-    val effectiveDate: String
+    val effectiveDate: String,
+    val atReps: Int = 1
 )
 
 @Serializable

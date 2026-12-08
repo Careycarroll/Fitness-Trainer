@@ -421,12 +421,7 @@ fun ExerciseTrackScreen(
         val isTimeEdit = (exObj?.trackingType ?: if (exSets.firstOrNull()?.durationSec != null) "time" else "weight_reps") == "time"
         val step = if (unit == "kg") 2.5 else 5.0
         val eIdx = exSets.filter { it.parentSetId == null && it.setType != "warmup" }.indexOf(editingSet)
-        val eBadge = when {
-            editingSet.setType == "myorep" -> "M${editingSet.dropIndex ?: ""}"
-            editingSet.setType == "drop" -> "D${editingSet.dropIndex ?: ""}"
-            editingSet.setType == "warmup" -> "W"
-            else -> "S${if (eIdx >= 0) eIdx + 1 else 1}"
-        }
+        val eBadge = WorkoutLogic.setTypeBadge(editingSet.setType, editingSet.dropIndex, if (eIdx >= 0) eIdx + 1 else 1)
         val summary = if (isTimeEdit) {
             "${editingSet.durationSec ?: 0}s"
         } else {
@@ -541,6 +536,28 @@ fun ExerciseTrackScreen(
                             }
                         ) { Text("+ Burst") }
                     }
+                    if (!isTimeEdit && (editingSet.setType == "working" || editingSet.setType == "rest_pause")) {
+                        OutlinedButton(
+                            onClick = {
+                                vm.addRestPauseSet(editingSet.parentSetId ?: editingSet.id)
+                                editingSetId = null
+                            }
+                        ) { Text("+ Rest-Pause") }
+                    }
+                    if (!isTimeEdit && (editingSet.setType == "working" || editingSet.setType == "cluster")) {
+                        OutlinedButton(
+                            onClick = {
+                                vm.addClusterSet(editingSet.parentSetId ?: editingSet.id)
+                                editingSetId = null
+                            }
+                        ) { Text("+ Cluster") }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            vm.toggleSetBackoff(editingSet.id)
+                            editingSetId = null
+                        }
+                    ) { Text(if (editingSet.setType == "backoff") "Make Working" else "Back-off") }
                     OutlinedButton(
                         onClick = {
                             vm.markSetAsFailure(editingSet.id)
@@ -1714,6 +1731,7 @@ private fun TimerTrackView(
         val workSec = firstTimed?.durationSec
         val restSec = firstTimed?.restSec ?: 0
         val isActiveBlock = wodTimer.blockId == blk.id
+        val isPrep = isActiveBlock && wodTimer.prepRemainingSec > 0
         val elapsed = if (isActiveBlock) wodElapsedSec else (blk.durationSec ?: 0)
         val running = isActiveBlock && wodTimer.running
         val wst = WorkoutLogic.computeConditioningState(
@@ -1753,7 +1771,7 @@ private fun TimerTrackView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = wst.totalRounds?.let { "${blk.blockType.uppercase()} · Round ${wst.currentRound} / $it" }
+                            text = if (isPrep) "GET READY" else wst.totalRounds?.let { "${blk.blockType.uppercase()} · Round ${wst.currentRound} / $it" }
                                 ?: blk.blockType.uppercase(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
@@ -1773,10 +1791,10 @@ private fun TimerTrackView(
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = wst.displayClock,
+                            text = if (isPrep) "${wodTimer.prepRemainingSec}" else wst.displayClock,
                             fontSize = 68.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (wst.completed) AppColors.Success else MaterialTheme.colorScheme.primary
+                            color = if (isPrep) AppColors.Warn else if (wst.completed) AppColors.Success else MaterialTheme.colorScheme.primary
                         )
                         val cycleText = when {
                             workSec != null -> "Work ${workSec}s · Rest ${restSec}s"
