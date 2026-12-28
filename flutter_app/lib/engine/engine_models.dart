@@ -278,6 +278,7 @@ class MobilityFlowDef {
 class PlanRequest {
   final String styleId;
   final String equipmentProfileId;
+  final Set<String>? availableEquipment;
   final String? splitId;
   final int daysPerWeek;
   final int blockWeeks;
@@ -290,6 +291,7 @@ class PlanRequest {
   const PlanRequest({
     this.styleId = 'hypertrophy',
     this.equipmentProfileId = 'commercial-gym',
+    this.availableEquipment,
     this.splitId,
     this.daysPerWeek = 4,
     this.blockWeeks = 4,

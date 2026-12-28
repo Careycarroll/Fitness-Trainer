@@ -356,6 +356,70 @@ class BackupMeal {
       );
 }
 
+class BackupCustomExercise {
+  final String id;
+  final String name;
+  final String primaryMuscle;
+  final List<String> secondaryMuscles;
+  final String pattern;
+  final List<String> equipment;
+  final String trackingType;
+  final int? repLow;
+  final int? repHigh;
+  final int restSeconds;
+  final String? instructions;
+  final String createdAt;
+
+  const BackupCustomExercise({
+    required this.id,
+    required this.name,
+    required this.primaryMuscle,
+    this.secondaryMuscles = const [],
+    this.pattern = 'isolation',
+    this.equipment = const ['bodyweight'],
+    this.trackingType = 'weight_reps',
+    this.repLow,
+    this.repHigh,
+    this.restSeconds = 90,
+    this.instructions,
+    this.createdAt = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'primaryMuscle': primaryMuscle,
+        'secondaryMuscles': secondaryMuscles,
+        'pattern': pattern,
+        'equipment': equipment,
+        'trackingType': trackingType,
+        'repLow': repLow,
+        'repHigh': repHigh,
+        'restSeconds': restSeconds,
+        'instructions': instructions,
+        'createdAt': createdAt,
+      };
+
+  factory BackupCustomExercise.fromJson(Map<String, dynamic> j) => BackupCustomExercise(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        primaryMuscle: (j['primaryMuscle'] as String?) ?? 'chest',
+        secondaryMuscles: (j['secondaryMuscles'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        pattern: (j['pattern'] as String?) ?? 'isolation',
+        equipment: (j['equipment'] as List<dynamic>? ?? const ['bodyweight'])
+            .map((e) => e.toString())
+            .toList(),
+        trackingType: (j['trackingType'] as String?) ?? 'weight_reps',
+        repLow: (j['repLow'] as num?)?.toInt(),
+        repHigh: (j['repHigh'] as num?)?.toInt(),
+        restSeconds: (j['restSeconds'] as num?)?.toInt() ?? 90,
+        instructions: j['instructions'] as String?,
+        createdAt: (j['createdAt'] as String?) ?? '',
+      );
+}
+
 class BackupPayload {
   final int version;
   final String exportedAt;
@@ -367,6 +431,7 @@ class BackupPayload {
   final List<BackupTemplate> templates;
   final List<BackupBodyMetric> bodyMetrics;
   final List<BackupMeal> meals;
+  final List<BackupCustomExercise> customExercises;
 
   const BackupPayload({
     this.version = 2,
@@ -379,6 +444,7 @@ class BackupPayload {
     this.templates = const [],
     this.bodyMetrics = const [],
     this.meals = const [],
+    this.customExercises = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -392,6 +458,7 @@ class BackupPayload {
         'templates': templates.map((e) => e.toJson()).toList(),
         'bodyMetrics': bodyMetrics.map((e) => e.toJson()).toList(),
         'meals': meals.map((e) => e.toJson()).toList(),
+        'customExercises': customExercises.map((e) => e.toJson()).toList(),
       };
 
   String toPrettyJson() => const JsonEncoder.withIndent('  ').convert(toJson());
@@ -421,6 +488,9 @@ class BackupPayload {
             .toList(),
         meals: (j['meals'] as List<dynamic>? ?? [])
             .map((e) => BackupMeal.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        customExercises: (j['customExercises'] as List<dynamic>? ?? [])
+            .map((e) => BackupCustomExercise.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }

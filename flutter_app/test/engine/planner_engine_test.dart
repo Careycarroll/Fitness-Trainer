@@ -172,4 +172,206 @@ void main() {
     expect(defs.staticPrograms, isNotEmpty);
     expect(defs.staticPrograms.first.weeks, isNotEmpty);
   });
+
+  group('Combinatorial workout quality & invariant matrix', () {
+    final gymScenarios = <String, Set<String>>{
+      'Commercial Gym': defs.equipmentProfiles
+          .firstWhere((p) => p.id == 'commercial-gym')
+          .available
+          .toSet(),
+      'Home / Garage': defs.equipmentProfiles
+          .firstWhere((p) => p.id == 'home-garage')
+          .available
+          .toSet(),
+      'Hotel Gym': {
+        'bodyweight',
+        'dumbbell',
+        'bench',
+        'cable',
+        'pullup_bar',
+        'treadmill',
+        'stationary_bike',
+        'bands',
+      },
+      'Dumbbells Only': {'bodyweight', 'dumbbell', 'bench'},
+      'Bodyweight Only': {'bodyweight'},
+    };
+
+    test('every style x daysPerWeek x gym profile produces valid, equipment-safe workouts', () {
+      final exMap = {for (final e in defs.exercises) e.id: e};
+      var totalProgramsChecked = 0;
+
+      for (final style in defs.styles) {
+        for (final days in const [2, 3, 4, 5, 6]) {
+          for (final entry in gymScenarios.entries) {
+            final gymName = entry.key;
+            final equip = entry.value;
+            final effectiveEquip = {...equip, 'bodyweight'};
+
+            final prog = PlannerEngine.generate(
+              PlanRequest(
+                styleId: style.id,
+                availableEquipment: equip,
+                daysPerWeek: days,
+                blockWeeks: 4,
+                skillLevel: 2,
+                liftVariance: 50,
+                seed: 100 + days,
+              ),
+              defs,
+            );
+            totalProgramsChecked++;
+
+            expect(prog.weeks.length, 4,
+                reason: '${style.id} / $days d / $gymName should have 4 weeks');
+            expect(prog.weeks.last.isDeload, isTrue,
+                reason: 'Week 4 of a 4-week block must be a deload');
+
+            for (final week in prog.weeks) {
+              expect(week.sessions, isNotEmpty,
+                  reason: '${style.id} / $days d / $gymName W${week.week} has no sessions');
+
+              for (final sess in week.sessions) {
+                final items = sess.blocks.expand((b) => b.items).toList();
+                // For full commercial/home gyms, every session must have exercises
+                if (gymName == 'Commercial Gym' || gymName == 'Home / Garage') {
+                  expect(items, isNotEmpty,
+                      reason:
+                          'Empty session "${sess.dayLabel}" for ${style.id} / $days d / $gymName');
+                }
+
+                // Every generated exercise must strictly obey equipment, skill, and valid set/rep bounds
+                for (final item in items) {
+                  final ex = exMap[item.exerciseId];
+                  expect(ex, isNotNull, reason: 'Unknown exerciseId ${item.exerciseId}');
+                  expect(ex!.skill, lessThanOrEqualTo(2),
+                      reason: '${ex.id} exceeds requested skillLevel 2');
+                  expect(
+                    ex.equipment.every(effectiveEquip.contains),
+                    isTrue,
+                    reason:
+                        '${ex.id} requires ${ex.equipment} which is missing from $gymName ($equip)',
+                  );
+                  expect(item.setCount, greaterThan(0),
+                      reason: '${ex.id} has non-positive setCount');
+                  if (item.trackingType == 'time') {
+                    expect(item.durationSec ?? 0, greaterThan(0),
+                        reason: 'Time exercise ${ex.id} missing durationSec');
+                  } else {
+                    expect(item.reps ?? 0, greaterThan(0),
+                        reason: 'Load exercise ${ex.id} missing reps');
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      expect(totalProgramsChecked, greaterThanOrEqualTo(50));
+    });
+
+    test('deload week reduces total sets and raises average RIR on load programs', () {
+      final loadStyles = defs.styles.where((s) => s.domain == 'load').take(4);
+      for (final style in loadStyles) {
+        final prog = PlannerEngine.generate(
+          PlanRequest(
+            styleId: style.id,
+            equipmentProfileId: 'commercial-gym',
+            daysPerWeek: 4,
+            blockWeeks: 4,
+            skillLevel: 2,
+            seed: 42,
+          ),
+          defs,
+        );
+        int weekSets(GeneratedWeek w) => w.sessions
+            .expand((s) => s.blocks)
+            .expand((b) => b.items)
+            .fold<int>(0, (sum, i) => sum + i.setCount);
+
+        double avgRir(GeneratedWeek w) {
+          final items = w.sessions.expand((s) => s.blocks).expand((b) => b.items).toList();
+          if (items.isEmpty) return 0;
+          return items.fold<int>(0, (s, i) => s + i.rir) / items.length;
+        }
+
+        final normalSets = weekSets(prog.weeks[0]);
+        final deloadSets = weekSets(prog.weeks[3]);
+        expect(deloadSets, lessThan(normalSets),
+            reason: '${style.id}: deload sets ($deloadSets) should be < week 1 sets ($normalSets)');
+        expect(avgRir(prog.weeks[3]), greaterThan(avgRir(prog.weeks[0])),
+            reason: '${style.id}: deload RIR should be higher (easier) than week 1');
+      }
+    });
+
+    test('no duplicate exercises within the same load session on commercial gym', () {
+      for (final style in defs.styles.where((s) => s.domain == 'load')) {
+        final prog = PlannerEngine.generate(
+          PlanRequest(
+            styleId: style.id,
+            equipmentProfileId: 'commercial-gym',
+            daysPerWeek: 4,
+            blockWeeks: 2,
+            skillLevel: 2,
+            seed: 777,
+          ),
+          defs,
+        );
+        for (final w in prog.weeks) {
+          for (final s in w.sessions) {
+            final ids = s.blocks.expand((b) => b.items).map((i) => i.exerciseId).toList();
+            expect(ids.toSet().length, ids.length,
+                reason: 'Duplicate exercise in ${style.id} / ${s.dayLabel}: $ids');
+          }
+        }
+      }
+    });
+
+    test('Daily WOD (HIIT & CrossFit) respects equipment across gym profiles and durations', () {
+      final exMap = {for (final e in defs.exercises) e.id: e};
+      for (final entry in gymScenarios.entries) {
+        final gymName = entry.key;
+        final equip = entry.value;
+        final effectiveEquip = {...equip, 'bodyweight'};
+
+        for (final mins in const [12, 15, 20, 30, 45, 60]) {
+          final (wod, desc) = PlannerEngine.generateDailyWod(
+            track: 'hiit',
+            sessionMinutes: mins,
+            benchmarkId: 'daily',
+            equipmentProfileId: 'custom',
+            availableEquipment: equip,
+            skillLevel: 2,
+            seed: mins + 7,
+            defs: defs,
+          );
+          final items = wod.blocks.expand((b) => b.items).toList();
+          expect(items, isNotEmpty, reason: 'Empty HIIT WOD for $gymName / ${mins}m');
+          expect(desc, isNotEmpty);
+          for (final item in items) {
+            final ex = exMap[item.exerciseId];
+            expect(ex, isNotNull);
+            expect(ex!.equipment.every(effectiveEquip.contains), isTrue,
+                reason: 'HIIT WOD picked ${ex.id} requiring ${ex.equipment} not in $gymName');
+          }
+        }
+
+        // CrossFit daily benchmark should prefer an equipment-matching benchmark when one exists
+        final (cfWod, cfDesc) = PlannerEngine.generateDailyWod(
+          track: 'crossfit',
+          sessionMinutes: 20,
+          benchmarkId: 'daily',
+          equipmentProfileId: 'custom',
+          availableEquipment: equip,
+          skillLevel: 2,
+          seed: 19,
+          defs: defs,
+        );
+        expect(cfWod.blocks.expand((b) => b.items), isNotEmpty,
+            reason: 'Empty CrossFit WOD for $gymName');
+        expect(cfDesc, isNotEmpty);
+      }
+    });
+  });
 }

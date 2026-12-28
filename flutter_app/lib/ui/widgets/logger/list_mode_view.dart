@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
 import '../../../engine/workout_logic.dart';
+import '../../../providers/app_providers.dart';
 import 'numeric_entry_sheet.dart';
 
 double _stepFor(ExerciseDef? ex, String unit) {
@@ -50,39 +51,48 @@ class ListModeView extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 6),
       itemBuilder: (_, idx) {
         final st = sets[idx];
-        final ex = exercises[st.exerciseId];
+        final ex = resolveExerciseDisplay(st.exerciseId, exercises);
         final wtDisp = WorkoutLogic.kgToDisplay(st.weightKg, unit);
         final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
         final step = _stepFor(ex, unit);
+        final isChild = st.parentSetId != null;
         final badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, idx + 1);
-        final plates = WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex?.equipment);
-        final isDb = ex != null && (ex.loadType == 'dumbbell' || ex.equipment.contains('dumbbell'));
+        final plates = WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment);
+        final isDb = ex.loadType == 'dumbbell' || ex.equipment.contains('dumbbell');
 
-        return Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${ex?.name ?? st.exerciseId}${isDb ? ' ($unit/db)' : ''}',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+        return Padding(
+          padding: EdgeInsets.only(left: isChild ? 18 : 0),
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${ex.name}${isDb ? ' ($unit/db)' : ''}',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      InkWell(
+                        onTap: () => onOpenSetSettings(st, ex),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Text(
+                            isChild ? '↳ $badge' : badge,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isChild ? Theme.of(context).colorScheme.primary : null,
+                            ),
+                          ),
+                        ),
                       ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    InkWell(
-                      onTap: () => onOpenSetSettings(st, ex),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                        child: Text(badge, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                    ),
                     Expanded(
                       flex: 5,
                       child: _CompactSplitStepper(
@@ -129,17 +139,28 @@ class ListModeView extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (plates != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6, top: 2),
-                    child: Text(
-                      '◎ $plates',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                  if (plates != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, top: 2),
+                      child: Text(
+                        '◎ $plates',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
                     ),
-                  ),
-              ],
+                  if (st.notes != null && st.notes!.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, top: 2),
+                      child: Text(
+                        '📝 ${st.notes!.trim()}',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

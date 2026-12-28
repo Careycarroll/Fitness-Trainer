@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,69 @@ import '../../providers/settings_provider.dart';
 
 const _uuid = Uuid();
 
+Set<String>? _decodeAvailableEquipment(EquipmentProfile? profile) {
+  if (profile == null) return null;
+  try {
+    final list = (jsonDecode(profile.availableJson) as List<dynamic>)
+        .map((e) => e.toString())
+        .toSet();
+    return list.isEmpty ? null : list;
+  } catch (_) {
+    return null;
+  }
+}
+
+class _GymProfilePicker extends ConsumerWidget {
+  const _GymProfilePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profiles = ref.watch(equipmentProfilesProvider).valueOrNull ?? const <EquipmentProfile>[];
+    final active = ref.watch(activeProfileProvider);
+    final selectedId = (active != null && profiles.any((p) => p.id == active.id))
+        ? active.id
+        : (profiles.isNotEmpty ? profiles.first.id : null);
+
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            value: selectedId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Gym / Equipment',
+              prefixIcon: Icon(Icons.fitness_center, size: 18),
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: profiles.map((p) {
+              final count = _decodeAvailableEquipment(p)?.length ?? 0;
+              return DropdownMenuItem<String>(
+                value: p.id,
+                child: Text(
+                  '${p.name} ($count items)',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              );
+            }).toList(),
+            onChanged: (id) {
+              if (id != null) {
+                ref.read(dataRepositoryProvider).setActiveProfile(id);
+              }
+            },
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Manage Gym Locations',
+          icon: const Icon(Icons.tune),
+          onPressed: () => context.go('/settings'),
+        ),
+      ],
+    );
+  }
+}
+
 Future<void> _persistGeneratedSessions({
   required WidgetRef ref,
   required List<GeneratedSession> sessions,
@@ -24,15 +89,30 @@ Future<void> _persistGeneratedSessions({
   required String status,
   String? planId,
   int daySpacing = 2,
+  List<int>? availableDays,
 }) async {
   final repo = ref.read(dataRepositoryProvider);
   final sessRows = <WorkoutSessionsCompanion>[];
   final blockRows = <WorkoutBlocksCompanion>[];
   final setRows = <LoggedSetsCompanion>[];
 
+  final validDays = (availableDays ?? const <int>[])
+      .where((d) => d >= 1 && d <= 7)
+      .toSet();
+  DateTime cursor = DateTime(startDate.year, startDate.month, startDate.day);
+
   for (var sIdx = 0; sIdx < sessions.length; sIdx++) {
     final s = sessions[sIdx];
-    final date = startDate.add(Duration(days: sIdx * daySpacing));
+    final DateTime date;
+    if (validDays.isNotEmpty) {
+      while (!validDays.contains(cursor.weekday)) {
+        cursor = cursor.add(const Duration(days: 1));
+      }
+      date = cursor;
+      cursor = cursor.add(const Duration(days: 1));
+    } else {
+      date = startDate.add(Duration(days: sIdx * daySpacing));
+    }
     final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
     sessRows.add(
       WorkoutSessionsCompanion.insert(
@@ -145,10 +225,14 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
   @override
   void initState() {
     super.initState();
-    if (widget.defs.styles.isNotEmpty &&
-        !widget.defs.styles.any((s) => s.id == _styleId)) {
-      _styleId = widget.defs.styles.first.id;
-    }
+    final pd = ref.read(plannerDefaultsProvider);
+    _styleId = widget.defs.styles.any((s) => s.id == pd.styleId)
+        ? pd.styleId
+        : (widget.defs.styles.isNotEmpty ? widget.defs.styles.first.id : _styleId);
+    _splitId = pd.splitId;
+    _daysPerWeek = pd.daysPerWeek.clamp(2, 6);
+    _blockWeeks = const [4, 6, 8].contains(pd.blockWeeks) ? pd.blockWeeks : 4;
+    _skillLevel = pd.skillLevel.clamp(1, 3);
   }
 
   void _generate() {
@@ -164,6 +248,7 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
         styleId: _styleId,
         splitId: _splitId,
         equipmentProfileId: profileId,
+        availableEquipment: _decodeAvailableEquipment(activeProfile),
         daysPerWeek: _daysPerWeek,
         blockWeeks: _blockWeeks,
         skillLevel: _skillLevel,
@@ -206,6 +291,7 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
       await ref.read(dataRepositoryProvider).deletePlannedSessionsFrom(startIso);
     }
     final allSessions = prog.weeks.expand((w) => w.sessions).toList();
+    final pd = ref.read(plannerDefaultsProvider);
     await _persistGeneratedSessions(
       ref: ref,
       sessions: allSessions,
@@ -213,6 +299,7 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
       source: 'planner',
       status: 'planned',
       planId: 'plan_${_uuid.v4().substring(0, 8)}',
+      availableDays: pd.availableDays.length >= _daysPerWeek ? pd.availableDays : null,
     );
     if (!mounted) return;
     messenger.showSnackBar(
@@ -228,7 +315,6 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
 
   @override
   Widget build(BuildContext context) {
-    final activeProfile = ref.watch(activeProfileProvider);
     final week = _preview != null && _preview!.weeks.isNotEmpty
         ? _preview!.weeks[_selectedWeekIdx.clamp(0, _preview!.weeks.length - 1)]
         : null;
@@ -242,21 +328,8 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Equipment: ${activeProfile?.name ?? "Default"}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.go('/settings'),
-                      child: const Text('Change'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                const _GymProfilePicker(),
+                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: widget.defs.styles.any((s) => s.id == _styleId)
                       ? _styleId
@@ -401,6 +474,52 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
             ],
           ),
           const SizedBox(height: 10),
+          if (week.volume.isNotEmpty)
+            Card(
+              child: ExpansionTile(
+                initiallyExpanded: week.volumeConcerns.isNotEmpty,
+                leading: Icon(
+                  week.volumeConcerns.isNotEmpty
+                      ? Icons.warning_amber_rounded
+                      : Icons.bar_chart,
+                  color: week.volumeConcerns.isNotEmpty
+                      ? const Color(0xFFF0B429)
+                      : Theme.of(context).colorScheme.primary,
+                ),
+                title: Text(
+                  week.volumeConcerns.isNotEmpty
+                      ? 'Weekly Volume (${week.volumeConcerns.length} MRV/MEV alert${week.volumeConcerns.length == 1 ? "" : "s"})'
+                      : 'Weekly Volume Check',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in (week.volume.values.toList()
+                          ..sort((a, b) => b.total.compareTo(a.total))))
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: entry.verdict == 'above_mrv'
+                                ? Theme.of(context).colorScheme.errorContainer
+                                : entry.verdict == 'below_mev'
+                                    ? const Color(0xFFF0B429).withValues(alpha: 0.2)
+                                    : null,
+                            label: Text(
+                              '${entry.muscle.replaceAll("_", " ")}: ${entry.total.toStringAsFixed(1)}'
+                              '${entry.landmark != null ? " / ${entry.landmark!.mrv}" : ""}',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
           for (final sess in week.sessions)
             Card(
               child: ExpansionTile(
@@ -444,6 +563,7 @@ class _DailyWodTab extends ConsumerStatefulWidget {
 class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
   String _track = 'hiit';
   int _minutes = 20;
+  String _benchmarkId = 'daily';
   int _seed = 1;
   (GeneratedSession, String)? _generated;
 
@@ -457,8 +577,9 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
     final res = PlannerEngine.generateDailyWod(
       track: _track,
       sessionMinutes: _minutes,
-      benchmarkId: 'daily',
+      benchmarkId: _benchmarkId,
       equipmentProfileId: profileId,
+      availableEquipment: _decodeAvailableEquipment(activeProfile),
       skillLevel: 2,
       seed: _seed++,
       defs: widget.defs,
@@ -530,6 +651,8 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const _GymProfilePicker(),
+                const SizedBox(height: 10),
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(value: 'hiit', label: Text('HIIT')),
@@ -542,14 +665,42 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                 if (_track == 'hiit')
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      for (final m in const [12, 15, 20, 30])
+                      for (final m in const [12, 15, 20, 30, 45, 60])
                         ChoiceChip(
                           label: Text('${m}m'),
                           selected: _minutes == m,
                           onSelected: (_) => setState(() => _minutes = m),
                         ),
                     ],
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    value: _benchmarkId == 'daily' ||
+                            widget.defs.benchmarks.any((b) => b.id == _benchmarkId)
+                        ? _benchmarkId
+                        : 'daily',
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Benchmark WOD',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: 'daily',
+                        child: Text('Daily Roll (Random)'),
+                      ),
+                      for (final b in widget.defs.benchmarks)
+                        DropdownMenuItem<String>(
+                          value: b.id,
+                          child: Text('${b.name} (${b.blockType.replaceAll("_", " ").toUpperCase()})'),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _benchmarkId = v);
+                    },
                   ),
                 if (prefs.avoidJoints.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -585,17 +736,76 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                   const SizedBox(height: 4),
                   Text(_generated!.$2, style: Theme.of(context).textTheme.bodySmall),
                   const Divider(),
-                  for (final blk in _generated!.$1.blocks)
-                    for (final item in blk.items)
-                      ListTile(
-                        dense: true,
-                        title: Text(item.exerciseName),
-                        trailing: Text(
-                          item.reps != null
-                              ? '${item.setCount}×${item.reps}'
-                              : '${item.setCount}×${item.durationSec ?? 30}s',
+                  for (var bIdx = 0; bIdx < _generated!.$1.blocks.length; bIdx++) ...[
+                    if (bIdx > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 16,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Break · Rest 2–3 min between blocks',
+                                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Text(
+                        _generated!.$1.blocks[bIdx].title ?? 'Block ${bIdx + 1}',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                    ),
+                    for (var iIdx = 0; iIdx < _generated!.$1.blocks[bIdx].items.length; iIdx++) ...[
+                      () {
+                        final item = _generated!.$1.blocks[bIdx].items[iIdx];
+                        final detail = item.reps != null
+                            ? '${item.setCount}×${item.reps}'
+                            : item.restSec > 0
+                                ? '${item.setCount}×${item.durationSec ?? 30}s / ${item.restSec}s'
+                                : '${item.setCount}×${item.durationSec ?? 30}s';
+                        return ListTile(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: CircleAvatar(
+                            radius: 12,
+                            backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                            child: Text(
+                              '${iIdx + 1}',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                          ),
+                          title: Text(item.exerciseName),
+                          trailing: Text(
+                            detail,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        );
+                      }(),
+                    ],
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [

@@ -46,6 +46,7 @@ abstract class DataRepository {
   // Profiles
   Future<void> upsertProfile(EquipmentProfilesCompanion profile);
   Future<void> setActiveProfile(String profileId);
+  Future<void> deleteProfile(String profileId);
   Future<void> seedDefaultProfilesIfEmpty(List<BackupProfile> defaults);
 
   // Backup v2
@@ -70,4 +71,17 @@ abstract class DataRepository {
   Stream<List<MealLog>> watchRecentMeals({int limit = 50});
   Future<void> upsertMeal(MealLogsCompanion meal);
   Future<void> deleteMeal(String id);
+
+  // Custom Exercises
+  Stream<List<CustomExercise>> watchCustomExercises();
+  Future<void> upsertCustomExercise(CustomExercisesCompanion entry);
+  Future<void> deleteCustomExercise(String id);
+
+  // Prior History & Non-Destructive Backup Merge
+  Future<List<CompletedSetWithDate>> getPriorSetsForExercise(
+    String exerciseId, {
+    String? excludeSessionId,
+    int limit = 60,
+  });
+  Future<void> mergeSnapshot(BackupPayload payload);
 }

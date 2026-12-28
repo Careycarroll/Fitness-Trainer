@@ -5,6 +5,41 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import 'app_providers.dart';
+import 'session_providers.dart';
+import 'settings_provider.dart';
+
+class ProfileSummary {
+  final int completedWorkoutsCount;
+  final double? latestBodyweightKg;
+  final int known1RmCount;
+  final String activeGymName;
+  final int activeEquipmentCount;
+
+  const ProfileSummary({
+    required this.completedWorkoutsCount,
+    this.latestBodyweightKg,
+    required this.known1RmCount,
+    required this.activeGymName,
+    required this.activeEquipmentCount,
+  });
+}
+
+final profileSummaryProvider = Provider<ProfileSummary>((ref) {
+  final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
+  final completedCount = sessions.where((s) => s.status == 'completed').length;
+  final metrics = ref.watch(bodyMetricsProvider).valueOrNull ?? const <BodyMetric>[];
+  final latestBw = metrics.isNotEmpty ? metrics.last.weightKg : null;
+  final maxes = ref.watch(knownMaxesProvider);
+  final active = ref.watch(activeProfileProvider);
+  final equip = ref.watch(activeEquipmentSetProvider);
+  return ProfileSummary(
+    completedWorkoutsCount: completedCount,
+    latestBodyweightKg: latestBw,
+    known1RmCount: maxes.length,
+    activeGymName: active?.name ?? 'Default',
+    activeEquipmentCount: equip.length,
+  );
+});
 
 final completedSetsWithDateProvider =
     StreamProvider<List<CompletedSetWithDate>>((ref) {

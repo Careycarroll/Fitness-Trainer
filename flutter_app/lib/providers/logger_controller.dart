@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import '../engine/workout_logic.dart';
 import 'app_providers.dart';
+import 'auto_backup_provider.dart';
 import 'session_providers.dart';
 import 'settings_provider.dart';
 
@@ -44,29 +47,42 @@ class LoggerController {
     await _repo.upsertSession(existing.toCompanion(false).copyWith(title: Value(trimmed)));
   }
 
-  Future<void> addExercise(ExerciseDef ex, {int defaultSets = 3}) async {
+  Future<void> addExercise(
+    ExerciseDef ex, {
+    int defaultSets = 3,
+    String? targetBlockId,
+  }) async {
     final existingBlocks = await _repo.watchBlocks(sessionId).first;
     final existingSets = await _repo.watchSets(sessionId).first;
-    final blkId = _newId('blk');
-    final nextBlockOrd = existingBlocks.isEmpty
-        ? 0
-        : existingBlocks.map((b) => b.orderIndex).reduce((a, b) => a > b ? a : b) + 1;
     var nextSetOrd = existingSets.isEmpty
         ? 0
         : existingSets.map((s) => s.orderIndex).reduce((a, b) => a > b ? a : b) + 1;
 
     final isTime = ex.trackingType == 'time';
     final restSec = ex.restSeconds > 0 ? ex.restSeconds : _prefs.defaultRestSec;
+    final blkId = targetBlockId ?? _newId('blk');
 
-    await _repo.upsertBlocks([
-      WorkoutBlocksCompanion.insert(
-        id: blkId,
-        sessionId: sessionId,
-        orderIndex: nextBlockOrd,
-        blockType: const Value('straight'),
-        title: Value(ex.name),
-      ),
-    ]);
+    if (targetBlockId != null) {
+      final target = existingBlocks.where((b) => b.id == targetBlockId).firstOrNull;
+      if (target != null && target.blockType == 'straight') {
+        await _repo.upsertBlocks([
+          target.toCompanion(false).copyWith(blockType: const Value('superset')),
+        ]);
+      }
+    } else {
+      final nextBlockOrd = existingBlocks.isEmpty
+          ? 0
+          : existingBlocks.map((b) => b.orderIndex).reduce((a, b) => a > b ? a : b) + 1;
+      await _repo.upsertBlocks([
+        WorkoutBlocksCompanion.insert(
+          id: blkId,
+          sessionId: sessionId,
+          orderIndex: nextBlockOrd,
+          blockType: const Value('straight'),
+          title: Value(ex.name),
+        ),
+      ]);
+    }
 
     final sets = List.generate(defaultSets, (_) {
       return LoggedSetsCompanion.insert(
@@ -83,6 +99,299 @@ class LoggerController {
       );
     });
     await _repo.upsertSets(sets);
+  }
+
+  Future<void> groupSelectedBlocks(List<String> blockIds, String blockType) async {
+    if (blockIds.length < 2) return;
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final ordered = allBlocks.where((b) => blockIds.contains(b.id)).toList()
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+    if (ordered.length < 2) return;
+
+    final target = ordered.first;
+    final absorbedIds = ordered.skip(1).map((b) => b.id).toSet();
+    final allSets = await _repo.watchSets(sessionId).first;
+    final mergedSets = allSets
+        .where((s) => s.blockId == target.id || absorbedIds.contains(s.blockId))
+        .toList();
+
+    final needsRounds = const {'circuit', 'tabata', 'emom'}.contains(blockType);
+    await _repo.upsertBlocks([
+      target.toCompanion(false).copyWith(
+            blockType: Value(blockType),
+            roundsTarget: Value(needsRounds ? (target.roundsTarget ?? 3) : target.roundsTarget),
+          ),
+    ]);
+
+    final updatedSets = [
+      for (var i = 0; i < mergedSets.length; i++)
+        mergedSets[i].toCompanion(false).copyWith(
+              blockId: Value(target.id),
+              orderIndex: Value(i),
+            ),
+    ];
+    if (updatedSets.isNotEmpty) await _repo.upsertSets(updatedSets);
+    for (final id in absorbedIds) {
+      await _repo.deleteBlock(id);
+    }
+  }
+
+  Future<void> updateGroupSettings(
+    String blockId, {
+    String? title,
+    required String blockType,
+    int? roundsTarget,
+    int? timeCapSec,
+    int? restBetweenRoundsSec,
+  }) async {
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final blk = allBlocks.where((b) => b.id == blockId).firstOrNull;
+    if (blk == null) return;
+    final isCond = WorkoutLogic.condBlockTypes.contains(blockType);
+    await _repo.upsertBlocks([
+      blk.toCompanion(false).copyWith(
+            title: Value(title),
+            blockType: Value(blockType),
+            roundsTarget: Value(isCond ? roundsTarget : null),
+            timeCapSec: Value(isCond ? timeCapSec : null),
+            restBetweenRoundsSec: Value(isCond ? restBetweenRoundsSec : null),
+          ),
+    ]);
+  }
+
+  Future<void> unlinkExercise(String blockId, String exerciseId) async {
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final allSets = await _repo.watchSets(sessionId).first;
+    final blkIdx = allBlocks.indexWhere((b) => b.id == blockId);
+    if (blkIdx < 0) return;
+
+    final newBlkId = _newId('blk');
+    final newBlockList = List<WorkoutBlock>.from(allBlocks);
+    final movingSets = allSets
+        .where((s) => s.blockId == blockId && s.exerciseId == exerciseId)
+        .toList();
+    if (movingSets.isEmpty) return;
+
+    final remainingExCount = allSets
+        .where((s) => s.blockId == blockId && s.exerciseId != exerciseId)
+        .map((s) => s.exerciseId)
+        .toSet()
+        .length;
+
+    await _repo.upsertBlocks([
+      WorkoutBlocksCompanion.insert(
+        id: newBlkId,
+        sessionId: sessionId,
+        orderIndex: blkIdx + 1,
+        blockType: const Value('straight'),
+      ),
+      for (var i = blkIdx + 1; i < newBlockList.length; i++)
+        newBlockList[i].toCompanion(false).copyWith(orderIndex: Value(i + 1)),
+      if (remainingExCount <= 1)
+        allBlocks[blkIdx].toCompanion(false).copyWith(blockType: const Value('straight')),
+    ]);
+
+    await _repo.upsertSets([
+      for (var i = 0; i < movingSets.length; i++)
+        movingSets[i].toCompanion(false).copyWith(
+              blockId: Value(newBlkId),
+              orderIndex: Value(i),
+            ),
+    ]);
+  }
+
+  Future<void> moveBlock(String blockId, int delta) async {
+    final allBlocks = (await _repo.watchBlocks(sessionId).first)
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+    final idx = allBlocks.indexWhere((b) => b.id == blockId);
+    if (idx < 0) return;
+    final nextIdx = (idx + delta).clamp(0, allBlocks.length - 1);
+    if (nextIdx == idx) return;
+    final item = allBlocks.removeAt(idx);
+    allBlocks.insert(nextIdx, item);
+    await _repo.upsertBlocks([
+      for (var i = 0; i < allBlocks.length; i++)
+        allBlocks[i].toCompanion(false).copyWith(orderIndex: Value(i)),
+    ]);
+  }
+
+  Future<void> moveExerciseInBlock(
+    String blockId,
+    String exerciseId,
+    int delta,
+  ) async {
+    final allSets = (await _repo.watchSets(sessionId).first)
+        .where((s) => s.blockId == blockId)
+        .toList()
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+    final grouped = <MapEntry<String, List<LoggedSet>>>[];
+    for (final st in allSets) {
+      final existingIdx = grouped.indexWhere((e) => e.key == st.exerciseId);
+      if (existingIdx >= 0) {
+        grouped[existingIdx].value.add(st);
+      } else {
+        grouped.add(MapEntry(st.exerciseId, [st]));
+      }
+    }
+    final idx = grouped.indexWhere((e) => e.key == exerciseId);
+    if (idx < 0) return;
+    final nextIdx = (idx + delta).clamp(0, grouped.length - 1);
+    if (nextIdx == idx) return;
+    final item = grouped.removeAt(idx);
+    grouped.insert(nextIdx, item);
+
+    final updated = <LoggedSetsCompanion>[];
+    var ord = 0;
+    for (final entry in grouped) {
+      for (final st in entry.value) {
+        updated.add(st.toCompanion(false).copyWith(orderIndex: Value(ord++)));
+      }
+    }
+    if (updated.isNotEmpty) await _repo.upsertSets(updated);
+  }
+
+  Future<void> saveWodScore(
+    String blockId, {
+    required int durationSec,
+    int? roundsCompleted,
+    int? extraReps,
+  }) async {
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final blk = allBlocks.where((b) => b.id == blockId).firstOrNull;
+    if (blk == null) return;
+    await _repo.upsertBlocks([
+      blk.toCompanion(false).copyWith(
+            durationSec: Value(durationSec),
+            roundsCompleted: Value(roundsCompleted),
+            extraReps: Value(extraReps),
+          ),
+    ]);
+  }
+
+  Future<int> copyLastSession(String blockId, String exerciseId) async {
+    final prior = await _repo.getPriorSetsForExercise(exerciseId, excludeSessionId: sessionId);
+    if (prior.isEmpty) return 0;
+    final latestDate = prior.first.sessionDate;
+    final lastSets = prior.where((p) => p.sessionDate == latestDate).toList();
+    final curSets = (await _repo.watchSets(sessionId).first)
+        .where((s) => s.blockId == blockId && s.exerciseId == exerciseId && s.isComplete == 0 && s.setType != 'warmup')
+        .toList();
+    if (curSets.isEmpty) return 0;
+
+    final updated = <LoggedSetsCompanion>[];
+    for (var i = 0; i < curSets.length; i++) {
+      final ref = i < lastSets.length ? lastSets[i].set : lastSets.last.set;
+      updated.add(
+        curSets[i].toCompanion(false).copyWith(
+              weightKg: Value(ref.weightKg),
+              reps: Value(ref.reps),
+              durationSec: Value(ref.durationSec),
+              rir: Value(ref.rir),
+            ),
+      );
+    }
+    await _repo.upsertSets(updated);
+    return updated.length;
+  }
+
+  Future<void> addWarmupSets(String blockId, String exerciseId) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final unit = _prefs.weightUnit;
+    final bar = unit == 'kg' ? _prefs.barWeightKg : _prefs.barWeightLb;
+    final inc = unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
+    final working = allSets
+        .where((s) => s.blockId == blockId && s.exerciseId == exerciseId && s.setType != 'warmup')
+        .toList();
+    final topKg = working.map((s) => s.weightKg ?? 0.0).fold<double>(0.0, (a, b) => a > b ? a : b);
+    final topDisp = topKg > 0
+        ? WorkoutLogic.kgToDisplay(topKg, unit)
+        : (unit == 'kg' ? 60.0 : 135.0);
+
+    double roundInc(double v) => (v / inc).round() * inc;
+    final ramps = [
+      (bar, 10),
+      (roundInc(topDisp * 0.6), 5),
+      (roundInc(topDisp * 0.8), 3),
+    ];
+
+    final minOrd = allSets.isEmpty ? 0 : allSets.map((s) => s.orderIndex).reduce((a, b) => a < b ? a : b);
+    var ord = minOrd - ramps.length;
+    await _repo.upsertSets([
+      for (final r in ramps)
+        LoggedSetsCompanion.insert(
+          id: _newId('set'),
+          sessionId: sessionId,
+          blockId: blockId,
+          exerciseId: exerciseId,
+          orderIndex: ord++,
+          setType: const Value('warmup'),
+          weightKg: Value(WorkoutLogic.displayToKg(r.$1, unit)),
+          reps: Value(r.$2),
+          restSec: const Value(60),
+        ),
+    ]);
+  }
+
+  Future<void> addChildSet(LoggedSet parent, String modifierType) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final existingChildren = allSets
+        .where((s) => s.parentSetId == parent.id)
+        .toList()
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+    final nextDropIdx = existingChildren.length + 1;
+    final insertOrder = existingChildren.isNotEmpty
+        ? existingChildren.last.orderIndex + 1
+        : parent.orderIndex + 1;
+    final unit = _prefs.weightUnit;
+    final inc = unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
+
+    double? weightKg = parent.weightKg;
+    if (modifierType == 'drop' && parent.weightKg != null) {
+      final disp = WorkoutLogic.kgToDisplay(parent.weightKg, unit);
+      final dropped = ((disp * (1.0 - _prefs.dropSetPct / 100.0)) / inc).round() * inc;
+      weightKg = WorkoutLogic.displayToKg(dropped < 0 ? 0 : dropped, unit);
+    }
+
+    final shifted = allSets
+        .where((s) => s.orderIndex >= insertOrder)
+        .map((s) => s.toCompanion(false).copyWith(orderIndex: Value(s.orderIndex + 1)))
+        .toList();
+
+    await _repo.upsertSets([
+      ...shifted,
+      LoggedSetsCompanion.insert(
+        id: _newId('set'),
+        sessionId: sessionId,
+        blockId: parent.blockId,
+        exerciseId: parent.exerciseId,
+        orderIndex: insertOrder,
+        setType: Value(modifierType),
+        weightKg: Value(weightKg),
+        reps: Value(parent.reps ?? 8),
+        rir: Value(parent.rir),
+        restSec: Value(parent.restSec ?? _prefs.defaultRestSec),
+        parentSetId: Value(parent.id),
+        dropIndex: Value(nextDropIdx),
+      ),
+    ]);
+  }
+
+  Future<void> updateSessionMeta({String? location, String? notes}) async {
+    final sessions = await _repo.watchRecentSessions().first;
+    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    if (existing == null) return;
+    await _repo.upsertSession(
+      existing.toCompanion(false).copyWith(
+            location: location != null ? Value(location) : Value(existing.location),
+            notes: notes != null ? Value(notes) : Value(existing.notes),
+          ),
+    );
+  }
+
+  Future<void> updateSetNotes(LoggedSet set, String? notes) async {
+    await _repo.upsertSets([
+      set.toCompanion(false).copyWith(notes: Value(notes)),
+    ]);
   }
 
   Future<void> addSet(
@@ -285,6 +594,7 @@ class LoggerController {
       );
     }
     _ref.read(restTimerProvider.notifier).skip();
+    unawaited(_ref.read(autoBackupProvider.notifier).runBackup());
 
     return FinishSummary(
       completedSets: completed.length,

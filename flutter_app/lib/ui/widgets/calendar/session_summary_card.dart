@@ -10,6 +10,8 @@ class SessionSummaryCard extends StatelessWidget {
     required this.onReschedule,
     required this.onDuplicateToToday,
     required this.onDelete,
+    this.onSaveAsTemplate,
+    this.onDeletePlan,
   });
 
   final WorkoutSession session;
@@ -17,6 +19,8 @@ class SessionSummaryCard extends StatelessWidget {
   final VoidCallback onReschedule;
   final VoidCallback onDuplicateToToday;
   final VoidCallback onDelete;
+  final VoidCallback? onSaveAsTemplate;
+  final VoidCallback? onDeletePlan;
 
   @override
   Widget build(BuildContext context) {
@@ -82,14 +86,28 @@ class SessionSummaryCard extends StatelessWidget {
                     onReschedule();
                   case 'duplicate':
                     onDuplicateToToday();
+                  case 'save_template':
+                    onSaveAsTemplate?.call();
                   case 'delete':
                     onDelete();
+                  case 'delete_plan':
+                    onDeletePlan?.call();
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'reschedule', child: Text('Reschedule')),
-                PopupMenuItem(value: 'duplicate', child: Text('Duplicate to Today')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'reschedule', child: Text('Reschedule')),
+                const PopupMenuItem(value: 'duplicate', child: Text('Duplicate to Today')),
+                if (onSaveAsTemplate != null)
+                  const PopupMenuItem(
+                    value: 'save_template',
+                    child: Text('Save as Template'),
+                  ),
+                const PopupMenuItem(value: 'delete', child: Text('Delete Workout')),
+                if (onDeletePlan != null)
+                  const PopupMenuItem(
+                    value: 'delete_plan',
+                    child: Text('Delete Entire Schedule'),
+                  ),
               ],
             ),
           ],

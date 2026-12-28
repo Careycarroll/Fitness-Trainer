@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
 import '../../../engine/workout_logic.dart';
+import '../../../providers/app_providers.dart';
 import 'numeric_entry_sheet.dart';
 
 double _weightStepFor(ExerciseDef? ex, String unit) {
@@ -60,14 +61,14 @@ class FocusModeView extends StatelessWidget {
 
     final idx = focusedIndex.clamp(0, sets.length - 1);
     final activeSet = sets[idx];
-    final ex = exercises[activeSet.exerciseId];
-    final isTime = (ex?.trackingType ?? (activeSet.durationSec != null ? 'time' : 'weight_reps')) == 'time';
+    final ex = resolveExerciseDisplay(activeSet.exerciseId, exercises);
+    final isTime = ex.trackingType == 'time' || (activeSet.durationSec != null && activeSet.reps == null);
     final wtDisp = WorkoutLogic.kgToDisplay(activeSet.weightKg, unit);
     final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
     final step = _weightStepFor(ex, unit);
     final suffix = _weightSuffixFor(ex, unit);
     final plates = !isTime
-        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex?.equipment)
+        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment)
         : null;
     final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
     final scheme = Theme.of(context).colorScheme;
@@ -97,7 +98,7 @@ class FocusModeView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            ex?.name ?? activeSet.exerciseId,
+                            ex.name,
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),

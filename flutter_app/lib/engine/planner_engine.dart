@@ -60,11 +60,14 @@ class PlannerEngine {
       (s) => s.id == request.styleId,
       orElse: () => defs.styles.first,
     );
-    final profile = defs.equipmentProfiles.firstWhere(
-      (p) => p.id == request.equipmentProfileId,
-      orElse: () => defs.equipmentProfiles.first,
-    );
-    final availableEquip = profile.available.toSet();
+    final availableEquip = request.availableEquipment ??
+        defs.equipmentProfiles
+            .firstWhere(
+              (p) => p.id == request.equipmentProfileId,
+              orElse: () => defs.equipmentProfiles.first,
+            )
+            .available
+            .toSet();
 
     final split = request.splitId != null
         ? defs.splits.firstWhere(
@@ -73,11 +76,12 @@ class PlannerEngine {
           )
         : chooseSplit(defs.splits, request.daysPerWeek, style);
 
+    final effectiveEquip = {...availableEquip, 'bodyweight'};
     final domainCatalog = defs.exercises.where((ex) {
       if (!ex.selectable) return false;
       if (ex.skill > request.skillLevel) return false;
       if (ex.jointLoad.any(request.avoidJoints.contains)) return false;
-      if (!ex.equipment.every(availableEquip.contains)) return false;
+      if (!ex.equipment.every(effectiveEquip.contains)) return false;
       return switch (style.domain) {
         'load' => ex.scoring == 'load' || ex.scoring == 'both',
         'mobility' => ex.scoring == 'mobility',
@@ -163,6 +167,7 @@ class PlannerEngine {
   ) {
     var fatigueUsed = 0;
     final blocks = <GeneratedBlock>[];
+    final usedInSession = <String>{};
     final repMin = style.repRange?.min ?? 6;
     final repMax = style.repRange?.max ?? 12;
     final baseSets = style.setsPerMainLift != null
@@ -180,6 +185,7 @@ class PlannerEngine {
 
       int scoreCandidate(ExerciseDef ex) {
         final compoundBonus = (ex.isCompound && pIdx < 2) ? 2 : 0;
+        final sessionRepeatPenalty = usedInSession.contains(ex.id) ? 10 : 0;
         final repeatPenalty = usedInWeek.contains(ex.id) ? 3 : 0;
         final mrvPrimaryHit = ex.primaryMuscles.any((m) {
           final lm = landmarks[m];
@@ -190,10 +196,15 @@ class PlannerEngine {
           return lm != null && (weeklyMuscleSets[m] ?? 0.0) >= lm.mrv;
         });
         final mrvPenalty = (mrvPrimaryHit ? 5 : 0) + (mrvSecondaryHit ? 2 : 0);
-        return compoundBonus - repeatPenalty - mrvPenalty;
+        return compoundBonus - sessionRepeatPenalty - repeatPenalty - mrvPenalty;
       }
 
-      final candidates = catalog.where((ex) => ex.pattern == pattern).toList()
+      final fresh = catalog
+          .where((ex) => ex.pattern == pattern && !usedInSession.contains(ex.id))
+          .toList();
+      final candidates = (fresh.isNotEmpty
+              ? fresh
+              : catalog.where((ex) => ex.pattern == pattern).toList())
         ..sort((a, b) => scoreCandidate(b).compareTo(scoreCandidate(a)));
 
       final int poolSize;
@@ -235,6 +246,7 @@ class PlannerEngine {
         setCount = math.max(isMain ? 2 : 1, minHeadroom.floor());
       }
 
+      usedInSession.add(chosen.id);
       usedInWeek.add(chosen.id);
       fatigueUsed += chosen.fatigueCost;
       for (final m in chosen.primaryMuscles) {
@@ -518,24 +530,45 @@ class PlannerEngine {
     required int sessionMinutes,
     required String benchmarkId,
     required String equipmentProfileId,
+    Set<String>? availableEquipment,
     required int skillLevel,
     required int seed,
     required EngineDefs defs,
     Set<String> avoidJoints = const {},
   }) {
+    final rawEquip = availableEquipment ??
+        defs.equipmentProfiles
+            .firstWhere(
+              (p) => p.id == equipmentProfileId,
+              orElse: () => defs.equipmentProfiles.first,
+            )
+            .available
+            .toSet();
+    final effectiveEquip = {...rawEquip, 'bodyweight'};
+
     if (track == 'crossfit' && defs.benchmarks.isNotEmpty) {
       final exById = {for (final e in defs.exercises) e.id: e};
       bool hasAvoidedJoint(BenchmarkDef bm) =>
           avoidJoints.isNotEmpty &&
           bm.movements.any((mv) =>
               exById[mv.exerciseId]?.jointLoad.any(avoidJoints.contains) == true);
+      bool matchesEquipment(BenchmarkDef bm) => bm.movements.every((mv) {
+            final eq = exById[mv.exerciseId]?.equipment ?? const <String>[];
+            return eq.every(effectiveEquip.contains);
+          });
 
       final BenchmarkDef bm;
       if (benchmarkId == 'daily') {
-        final safe = avoidJoints.isNotEmpty
-            ? defs.benchmarks.where((b) => !hasAvoidedJoint(b)).toList()
-            : defs.benchmarks;
-        final pool = safe.isNotEmpty ? safe : defs.benchmarks;
+        final equipAndJointSafe = defs.benchmarks
+            .where((b) => matchesEquipment(b) && !hasAvoidedJoint(b))
+            .toList();
+        final equipSafe = defs.benchmarks.where(matchesEquipment).toList();
+        final jointSafe = defs.benchmarks.where((b) => !hasAvoidedJoint(b)).toList();
+        final pool = equipAndJointSafe.isNotEmpty
+            ? equipAndJointSafe
+            : (equipSafe.isNotEmpty
+                ? equipSafe
+                : (jointSafe.isNotEmpty ? jointSafe : defs.benchmarks));
         bm = SeededRng(seed).pick(pool) ?? pool.first;
       } else {
         bm = defs.benchmarks.firstWhere(
@@ -543,17 +576,18 @@ class PlannerEngine {
           orElse: () => defs.benchmarks.first,
         );
       }
-      final warning = hasAvoidedJoint(bm)
-          ? ' · Note: includes movement(s) loading avoided joint(s): ${avoidJoints.map((j) => j.replaceAll('_', ' ')).join(', ')}'
-          : '';
-      return (expandBenchmark(bm, defs), bm.description + warning);
+      final notes = <String>[];
+      if (hasAvoidedJoint(bm)) {
+        notes.add(
+            'includes movement(s) loading avoided joint(s): ${avoidJoints.map((j) => j.replaceAll('_', ' ')).join(', ')}');
+      }
+      if (!matchesEquipment(bm)) {
+        notes.add('some movements require equipment outside your active gym');
+      }
+      final suffix = notes.isEmpty ? '' : ' · Note: ${notes.join('; ')}';
+      return (expandBenchmark(bm, defs), bm.description + suffix);
     }
 
-    final profile = defs.equipmentProfiles.firstWhere(
-      (p) => p.id == equipmentProfileId,
-      orElse: () => defs.equipmentProfiles.first,
-    );
-    final availableEquip = profile.available.toSet();
     const slowSetupEquip = {
       'barbell',
       'smith_machine',
@@ -567,7 +601,7 @@ class PlannerEngine {
         .where((ex) =>
             ex.selectable &&
             ex.skill <= skillLevel &&
-            ex.equipment.every(availableEquip.contains) &&
+            ex.equipment.every(effectiveEquip.contains) &&
             ex.jointLoad.every((j) => !avoidJoints.contains(j)))
         .toList();
     final hiitFast = eligibleAll

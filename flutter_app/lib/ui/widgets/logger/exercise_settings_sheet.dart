@@ -19,11 +19,17 @@ Future<void> showExerciseSettingsSheet(
   required int currentRestSec,
   required ValueChanged<String> onSetTypeChanged,
   required ValueChanged<int> onRestChanged,
+  ValueChanged<String>? onAddChildSet,
+  VoidCallback? onCopyLastSession,
+  VoidCallback? onAddWarmupSets,
+  VoidCallback? onEditSetNote,
+  VoidCallback? onOpenPlateCalculator,
   VoidCallback? onSwap,
   VoidCallback? onDeleteSet,
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => _ExerciseSettingsContent(
       exerciseName: exerciseName,
@@ -31,6 +37,11 @@ Future<void> showExerciseSettingsSheet(
       currentRestSec: currentRestSec,
       onSetTypeChanged: onSetTypeChanged,
       onRestChanged: onRestChanged,
+      onAddChildSet: onAddChildSet,
+      onCopyLastSession: onCopyLastSession,
+      onAddWarmupSets: onAddWarmupSets,
+      onEditSetNote: onEditSetNote,
+      onOpenPlateCalculator: onOpenPlateCalculator,
       onSwap: onSwap,
       onDeleteSet: onDeleteSet,
     ),
@@ -44,6 +55,11 @@ class _ExerciseSettingsContent extends StatefulWidget {
     required this.currentRestSec,
     required this.onSetTypeChanged,
     required this.onRestChanged,
+    this.onAddChildSet,
+    this.onCopyLastSession,
+    this.onAddWarmupSets,
+    this.onEditSetNote,
+    this.onOpenPlateCalculator,
     this.onSwap,
     this.onDeleteSet,
   });
@@ -53,6 +69,11 @@ class _ExerciseSettingsContent extends StatefulWidget {
   final int currentRestSec;
   final ValueChanged<String> onSetTypeChanged;
   final ValueChanged<int> onRestChanged;
+  final ValueChanged<String>? onAddChildSet;
+  final VoidCallback? onCopyLastSession;
+  final VoidCallback? onAddWarmupSets;
+  final VoidCallback? onEditSetNote;
+  final VoidCallback? onOpenPlateCalculator;
   final VoidCallback? onSwap;
   final VoidCallback? onDeleteSet;
 
@@ -86,6 +107,30 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                     fontWeight: FontWeight.bold,
                   ),
             ),
+            if (widget.onAddChildSet != null) ...[
+              const SizedBox(height: 12),
+              Text('Add Child Modifier Set', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final mod in const [
+                    ('drop', '+ Drop Set'),
+                    ('rest_pause', '+ Rest-Pause'),
+                    ('cluster', '+ Cluster'),
+                    ('myorep', '+ Burst / Myorep'),
+                  ])
+                    ActionChip(
+                      label: Text(mod.$2),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onAddChildSet!(mod.$1);
+                      },
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Text('Set Type', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 6),
@@ -132,19 +177,60 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                 ),
               ],
             ),
-            if (widget.onSwap != null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.swap_horiz),
-                label: const Text('Swap Exercise'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  widget.onSwap!();
-                },
-              ),
-            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (widget.onCopyLastSession != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Copy Last Session'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onCopyLastSession!();
+                    },
+                  ),
+                if (widget.onAddWarmupSets != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.whatshot_outlined, size: 18),
+                    label: const Text('+ Warm-up Sets'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onAddWarmupSets!();
+                    },
+                  ),
+                if (widget.onEditSetNote != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.edit_note, size: 18),
+                    label: const Text('Set Note'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onEditSetNote!();
+                    },
+                  ),
+                if (widget.onOpenPlateCalculator != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calculate_outlined, size: 18),
+                    label: const Text('Plate Calc'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onOpenPlateCalculator!();
+                    },
+                  ),
+                if (widget.onSwap != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('Swap Exercise'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onSwap!();
+                    },
+                  ),
+              ],
+            ),
             if (widget.onDeleteSet != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextButton.icon(
                 icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
                 label: Text(

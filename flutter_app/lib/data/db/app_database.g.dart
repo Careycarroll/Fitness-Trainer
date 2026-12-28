@@ -4411,6 +4411,746 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
   }
 }
 
+class $CustomExercisesTable extends CustomExercises
+    with TableInfo<$CustomExercisesTable, CustomExercise> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomExercisesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _primaryMuscleMeta = const VerificationMeta(
+    'primaryMuscle',
+  );
+  @override
+  late final GeneratedColumn<String> primaryMuscle = GeneratedColumn<String>(
+    'primary_muscle',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _secondaryMusclesJsonMeta =
+      const VerificationMeta('secondaryMusclesJson');
+  @override
+  late final GeneratedColumn<String> secondaryMusclesJson =
+      GeneratedColumn<String>(
+        'secondary_muscles_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _patternMeta = const VerificationMeta(
+    'pattern',
+  );
+  @override
+  late final GeneratedColumn<String> pattern = GeneratedColumn<String>(
+    'pattern',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('isolation'),
+  );
+  static const VerificationMeta _equipmentJsonMeta = const VerificationMeta(
+    'equipmentJson',
+  );
+  @override
+  late final GeneratedColumn<String> equipmentJson = GeneratedColumn<String>(
+    'equipment_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('["bodyweight"]'),
+  );
+  static const VerificationMeta _trackingTypeMeta = const VerificationMeta(
+    'trackingType',
+  );
+  @override
+  late final GeneratedColumn<String> trackingType = GeneratedColumn<String>(
+    'tracking_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('weight_reps'),
+  );
+  static const VerificationMeta _repLowMeta = const VerificationMeta('repLow');
+  @override
+  late final GeneratedColumn<int> repLow = GeneratedColumn<int>(
+    'rep_low',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _repHighMeta = const VerificationMeta(
+    'repHigh',
+  );
+  @override
+  late final GeneratedColumn<int> repHigh = GeneratedColumn<int>(
+    'rep_high',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _restSecondsMeta = const VerificationMeta(
+    'restSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> restSeconds = GeneratedColumn<int>(
+    'rest_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(90),
+  );
+  static const VerificationMeta _instructionsMeta = const VerificationMeta(
+    'instructions',
+  );
+  @override
+  late final GeneratedColumn<String> instructions = GeneratedColumn<String>(
+    'instructions',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    primaryMuscle,
+    secondaryMusclesJson,
+    pattern,
+    equipmentJson,
+    trackingType,
+    repLow,
+    repHigh,
+    restSeconds,
+    instructions,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_exercises';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomExercise> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('primary_muscle')) {
+      context.handle(
+        _primaryMuscleMeta,
+        primaryMuscle.isAcceptableOrUnknown(
+          data['primary_muscle']!,
+          _primaryMuscleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_primaryMuscleMeta);
+    }
+    if (data.containsKey('secondary_muscles_json')) {
+      context.handle(
+        _secondaryMusclesJsonMeta,
+        secondaryMusclesJson.isAcceptableOrUnknown(
+          data['secondary_muscles_json']!,
+          _secondaryMusclesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pattern')) {
+      context.handle(
+        _patternMeta,
+        pattern.isAcceptableOrUnknown(data['pattern']!, _patternMeta),
+      );
+    }
+    if (data.containsKey('equipment_json')) {
+      context.handle(
+        _equipmentJsonMeta,
+        equipmentJson.isAcceptableOrUnknown(
+          data['equipment_json']!,
+          _equipmentJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tracking_type')) {
+      context.handle(
+        _trackingTypeMeta,
+        trackingType.isAcceptableOrUnknown(
+          data['tracking_type']!,
+          _trackingTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rep_low')) {
+      context.handle(
+        _repLowMeta,
+        repLow.isAcceptableOrUnknown(data['rep_low']!, _repLowMeta),
+      );
+    }
+    if (data.containsKey('rep_high')) {
+      context.handle(
+        _repHighMeta,
+        repHigh.isAcceptableOrUnknown(data['rep_high']!, _repHighMeta),
+      );
+    }
+    if (data.containsKey('rest_seconds')) {
+      context.handle(
+        _restSecondsMeta,
+        restSeconds.isAcceptableOrUnknown(
+          data['rest_seconds']!,
+          _restSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('instructions')) {
+      context.handle(
+        _instructionsMeta,
+        instructions.isAcceptableOrUnknown(
+          data['instructions']!,
+          _instructionsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CustomExercise map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomExercise(
+      id:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}id'],
+          )!,
+      name:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}name'],
+          )!,
+      primaryMuscle:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}primary_muscle'],
+          )!,
+      secondaryMusclesJson:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}secondary_muscles_json'],
+          )!,
+      pattern:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}pattern'],
+          )!,
+      equipmentJson:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}equipment_json'],
+          )!,
+      trackingType:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}tracking_type'],
+          )!,
+      repLow: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rep_low'],
+      ),
+      repHigh: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rep_high'],
+      ),
+      restSeconds:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.int,
+            data['${effectivePrefix}rest_seconds'],
+          )!,
+      instructions: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}instructions'],
+      ),
+      createdAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}created_at'],
+          )!,
+    );
+  }
+
+  @override
+  $CustomExercisesTable createAlias(String alias) {
+    return $CustomExercisesTable(attachedDatabase, alias);
+  }
+}
+
+class CustomExercise extends DataClass implements Insertable<CustomExercise> {
+  final String id;
+  final String name;
+  final String primaryMuscle;
+  final String secondaryMusclesJson;
+  final String pattern;
+  final String equipmentJson;
+  final String trackingType;
+  final int? repLow;
+  final int? repHigh;
+  final int restSeconds;
+  final String? instructions;
+  final String createdAt;
+  const CustomExercise({
+    required this.id,
+    required this.name,
+    required this.primaryMuscle,
+    required this.secondaryMusclesJson,
+    required this.pattern,
+    required this.equipmentJson,
+    required this.trackingType,
+    this.repLow,
+    this.repHigh,
+    required this.restSeconds,
+    this.instructions,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['primary_muscle'] = Variable<String>(primaryMuscle);
+    map['secondary_muscles_json'] = Variable<String>(secondaryMusclesJson);
+    map['pattern'] = Variable<String>(pattern);
+    map['equipment_json'] = Variable<String>(equipmentJson);
+    map['tracking_type'] = Variable<String>(trackingType);
+    if (!nullToAbsent || repLow != null) {
+      map['rep_low'] = Variable<int>(repLow);
+    }
+    if (!nullToAbsent || repHigh != null) {
+      map['rep_high'] = Variable<int>(repHigh);
+    }
+    map['rest_seconds'] = Variable<int>(restSeconds);
+    if (!nullToAbsent || instructions != null) {
+      map['instructions'] = Variable<String>(instructions);
+    }
+    map['created_at'] = Variable<String>(createdAt);
+    return map;
+  }
+
+  CustomExercisesCompanion toCompanion(bool nullToAbsent) {
+    return CustomExercisesCompanion(
+      id: Value(id),
+      name: Value(name),
+      primaryMuscle: Value(primaryMuscle),
+      secondaryMusclesJson: Value(secondaryMusclesJson),
+      pattern: Value(pattern),
+      equipmentJson: Value(equipmentJson),
+      trackingType: Value(trackingType),
+      repLow:
+          repLow == null && nullToAbsent ? const Value.absent() : Value(repLow),
+      repHigh:
+          repHigh == null && nullToAbsent
+              ? const Value.absent()
+              : Value(repHigh),
+      restSeconds: Value(restSeconds),
+      instructions:
+          instructions == null && nullToAbsent
+              ? const Value.absent()
+              : Value(instructions),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory CustomExercise.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomExercise(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      primaryMuscle: serializer.fromJson<String>(json['primaryMuscle']),
+      secondaryMusclesJson: serializer.fromJson<String>(
+        json['secondaryMusclesJson'],
+      ),
+      pattern: serializer.fromJson<String>(json['pattern']),
+      equipmentJson: serializer.fromJson<String>(json['equipmentJson']),
+      trackingType: serializer.fromJson<String>(json['trackingType']),
+      repLow: serializer.fromJson<int?>(json['repLow']),
+      repHigh: serializer.fromJson<int?>(json['repHigh']),
+      restSeconds: serializer.fromJson<int>(json['restSeconds']),
+      instructions: serializer.fromJson<String?>(json['instructions']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'primaryMuscle': serializer.toJson<String>(primaryMuscle),
+      'secondaryMusclesJson': serializer.toJson<String>(secondaryMusclesJson),
+      'pattern': serializer.toJson<String>(pattern),
+      'equipmentJson': serializer.toJson<String>(equipmentJson),
+      'trackingType': serializer.toJson<String>(trackingType),
+      'repLow': serializer.toJson<int?>(repLow),
+      'repHigh': serializer.toJson<int?>(repHigh),
+      'restSeconds': serializer.toJson<int>(restSeconds),
+      'instructions': serializer.toJson<String?>(instructions),
+      'createdAt': serializer.toJson<String>(createdAt),
+    };
+  }
+
+  CustomExercise copyWith({
+    String? id,
+    String? name,
+    String? primaryMuscle,
+    String? secondaryMusclesJson,
+    String? pattern,
+    String? equipmentJson,
+    String? trackingType,
+    Value<int?> repLow = const Value.absent(),
+    Value<int?> repHigh = const Value.absent(),
+    int? restSeconds,
+    Value<String?> instructions = const Value.absent(),
+    String? createdAt,
+  }) => CustomExercise(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    primaryMuscle: primaryMuscle ?? this.primaryMuscle,
+    secondaryMusclesJson: secondaryMusclesJson ?? this.secondaryMusclesJson,
+    pattern: pattern ?? this.pattern,
+    equipmentJson: equipmentJson ?? this.equipmentJson,
+    trackingType: trackingType ?? this.trackingType,
+    repLow: repLow.present ? repLow.value : this.repLow,
+    repHigh: repHigh.present ? repHigh.value : this.repHigh,
+    restSeconds: restSeconds ?? this.restSeconds,
+    instructions: instructions.present ? instructions.value : this.instructions,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  CustomExercise copyWithCompanion(CustomExercisesCompanion data) {
+    return CustomExercise(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      primaryMuscle:
+          data.primaryMuscle.present
+              ? data.primaryMuscle.value
+              : this.primaryMuscle,
+      secondaryMusclesJson:
+          data.secondaryMusclesJson.present
+              ? data.secondaryMusclesJson.value
+              : this.secondaryMusclesJson,
+      pattern: data.pattern.present ? data.pattern.value : this.pattern,
+      equipmentJson:
+          data.equipmentJson.present
+              ? data.equipmentJson.value
+              : this.equipmentJson,
+      trackingType:
+          data.trackingType.present
+              ? data.trackingType.value
+              : this.trackingType,
+      repLow: data.repLow.present ? data.repLow.value : this.repLow,
+      repHigh: data.repHigh.present ? data.repHigh.value : this.repHigh,
+      restSeconds:
+          data.restSeconds.present ? data.restSeconds.value : this.restSeconds,
+      instructions:
+          data.instructions.present
+              ? data.instructions.value
+              : this.instructions,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomExercise(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('primaryMuscle: $primaryMuscle, ')
+          ..write('secondaryMusclesJson: $secondaryMusclesJson, ')
+          ..write('pattern: $pattern, ')
+          ..write('equipmentJson: $equipmentJson, ')
+          ..write('trackingType: $trackingType, ')
+          ..write('repLow: $repLow, ')
+          ..write('repHigh: $repHigh, ')
+          ..write('restSeconds: $restSeconds, ')
+          ..write('instructions: $instructions, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    primaryMuscle,
+    secondaryMusclesJson,
+    pattern,
+    equipmentJson,
+    trackingType,
+    repLow,
+    repHigh,
+    restSeconds,
+    instructions,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomExercise &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.primaryMuscle == this.primaryMuscle &&
+          other.secondaryMusclesJson == this.secondaryMusclesJson &&
+          other.pattern == this.pattern &&
+          other.equipmentJson == this.equipmentJson &&
+          other.trackingType == this.trackingType &&
+          other.repLow == this.repLow &&
+          other.repHigh == this.repHigh &&
+          other.restSeconds == this.restSeconds &&
+          other.instructions == this.instructions &&
+          other.createdAt == this.createdAt);
+}
+
+class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> primaryMuscle;
+  final Value<String> secondaryMusclesJson;
+  final Value<String> pattern;
+  final Value<String> equipmentJson;
+  final Value<String> trackingType;
+  final Value<int?> repLow;
+  final Value<int?> repHigh;
+  final Value<int> restSeconds;
+  final Value<String?> instructions;
+  final Value<String> createdAt;
+  final Value<int> rowid;
+  const CustomExercisesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.primaryMuscle = const Value.absent(),
+    this.secondaryMusclesJson = const Value.absent(),
+    this.pattern = const Value.absent(),
+    this.equipmentJson = const Value.absent(),
+    this.trackingType = const Value.absent(),
+    this.repLow = const Value.absent(),
+    this.repHigh = const Value.absent(),
+    this.restSeconds = const Value.absent(),
+    this.instructions = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomExercisesCompanion.insert({
+    required String id,
+    required String name,
+    required String primaryMuscle,
+    this.secondaryMusclesJson = const Value.absent(),
+    this.pattern = const Value.absent(),
+    this.equipmentJson = const Value.absent(),
+    this.trackingType = const Value.absent(),
+    this.repLow = const Value.absent(),
+    this.repHigh = const Value.absent(),
+    this.restSeconds = const Value.absent(),
+    this.instructions = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       primaryMuscle = Value(primaryMuscle);
+  static Insertable<CustomExercise> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? primaryMuscle,
+    Expression<String>? secondaryMusclesJson,
+    Expression<String>? pattern,
+    Expression<String>? equipmentJson,
+    Expression<String>? trackingType,
+    Expression<int>? repLow,
+    Expression<int>? repHigh,
+    Expression<int>? restSeconds,
+    Expression<String>? instructions,
+    Expression<String>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (primaryMuscle != null) 'primary_muscle': primaryMuscle,
+      if (secondaryMusclesJson != null)
+        'secondary_muscles_json': secondaryMusclesJson,
+      if (pattern != null) 'pattern': pattern,
+      if (equipmentJson != null) 'equipment_json': equipmentJson,
+      if (trackingType != null) 'tracking_type': trackingType,
+      if (repLow != null) 'rep_low': repLow,
+      if (repHigh != null) 'rep_high': repHigh,
+      if (restSeconds != null) 'rest_seconds': restSeconds,
+      if (instructions != null) 'instructions': instructions,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomExercisesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? primaryMuscle,
+    Value<String>? secondaryMusclesJson,
+    Value<String>? pattern,
+    Value<String>? equipmentJson,
+    Value<String>? trackingType,
+    Value<int?>? repLow,
+    Value<int?>? repHigh,
+    Value<int>? restSeconds,
+    Value<String?>? instructions,
+    Value<String>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return CustomExercisesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      primaryMuscle: primaryMuscle ?? this.primaryMuscle,
+      secondaryMusclesJson: secondaryMusclesJson ?? this.secondaryMusclesJson,
+      pattern: pattern ?? this.pattern,
+      equipmentJson: equipmentJson ?? this.equipmentJson,
+      trackingType: trackingType ?? this.trackingType,
+      repLow: repLow ?? this.repLow,
+      repHigh: repHigh ?? this.repHigh,
+      restSeconds: restSeconds ?? this.restSeconds,
+      instructions: instructions ?? this.instructions,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (primaryMuscle.present) {
+      map['primary_muscle'] = Variable<String>(primaryMuscle.value);
+    }
+    if (secondaryMusclesJson.present) {
+      map['secondary_muscles_json'] = Variable<String>(
+        secondaryMusclesJson.value,
+      );
+    }
+    if (pattern.present) {
+      map['pattern'] = Variable<String>(pattern.value);
+    }
+    if (equipmentJson.present) {
+      map['equipment_json'] = Variable<String>(equipmentJson.value);
+    }
+    if (trackingType.present) {
+      map['tracking_type'] = Variable<String>(trackingType.value);
+    }
+    if (repLow.present) {
+      map['rep_low'] = Variable<int>(repLow.value);
+    }
+    if (repHigh.present) {
+      map['rep_high'] = Variable<int>(repHigh.value);
+    }
+    if (restSeconds.present) {
+      map['rest_seconds'] = Variable<int>(restSeconds.value);
+    }
+    if (instructions.present) {
+      map['instructions'] = Variable<String>(instructions.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomExercisesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('primaryMuscle: $primaryMuscle, ')
+          ..write('secondaryMusclesJson: $secondaryMusclesJson, ')
+          ..write('pattern: $pattern, ')
+          ..write('equipmentJson: $equipmentJson, ')
+          ..write('trackingType: $trackingType, ')
+          ..write('repLow: $repLow, ')
+          ..write('repHigh: $repHigh, ')
+          ..write('restSeconds: $restSeconds, ')
+          ..write('instructions: $instructions, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4427,6 +5167,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $BodyMetricsTable bodyMetrics = $BodyMetricsTable(this);
   late final $MealLogsTable mealLogs = $MealLogsTable(this);
+  late final $CustomExercisesTable customExercises = $CustomExercisesTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4440,6 +5183,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     workoutTemplates,
     bodyMetrics,
     mealLogs,
+    customExercises,
   ];
 }
 
@@ -6734,6 +7478,371 @@ typedef $$MealLogsTableProcessedTableManager =
       MealLog,
       PrefetchHooks Function()
     >;
+typedef $$CustomExercisesTableCreateCompanionBuilder =
+    CustomExercisesCompanion Function({
+      required String id,
+      required String name,
+      required String primaryMuscle,
+      Value<String> secondaryMusclesJson,
+      Value<String> pattern,
+      Value<String> equipmentJson,
+      Value<String> trackingType,
+      Value<int?> repLow,
+      Value<int?> repHigh,
+      Value<int> restSeconds,
+      Value<String?> instructions,
+      Value<String> createdAt,
+      Value<int> rowid,
+    });
+typedef $$CustomExercisesTableUpdateCompanionBuilder =
+    CustomExercisesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> primaryMuscle,
+      Value<String> secondaryMusclesJson,
+      Value<String> pattern,
+      Value<String> equipmentJson,
+      Value<String> trackingType,
+      Value<int?> repLow,
+      Value<int?> repHigh,
+      Value<int> restSeconds,
+      Value<String?> instructions,
+      Value<String> createdAt,
+      Value<int> rowid,
+    });
+
+class $$CustomExercisesTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomExercisesTable> {
+  $$CustomExercisesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get primaryMuscle => $composableBuilder(
+    column: $table.primaryMuscle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get secondaryMusclesJson => $composableBuilder(
+    column: $table.secondaryMusclesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pattern => $composableBuilder(
+    column: $table.pattern,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipmentJson => $composableBuilder(
+    column: $table.equipmentJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trackingType => $composableBuilder(
+    column: $table.trackingType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get repLow => $composableBuilder(
+    column: $table.repLow,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get repHigh => $composableBuilder(
+    column: $table.repHigh,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get restSeconds => $composableBuilder(
+    column: $table.restSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get instructions => $composableBuilder(
+    column: $table.instructions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomExercisesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomExercisesTable> {
+  $$CustomExercisesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get primaryMuscle => $composableBuilder(
+    column: $table.primaryMuscle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get secondaryMusclesJson => $composableBuilder(
+    column: $table.secondaryMusclesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get pattern => $composableBuilder(
+    column: $table.pattern,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get equipmentJson => $composableBuilder(
+    column: $table.equipmentJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get trackingType => $composableBuilder(
+    column: $table.trackingType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get repLow => $composableBuilder(
+    column: $table.repLow,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get repHigh => $composableBuilder(
+    column: $table.repHigh,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get restSeconds => $composableBuilder(
+    column: $table.restSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get instructions => $composableBuilder(
+    column: $table.instructions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomExercisesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomExercisesTable> {
+  $$CustomExercisesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get primaryMuscle => $composableBuilder(
+    column: $table.primaryMuscle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get secondaryMusclesJson => $composableBuilder(
+    column: $table.secondaryMusclesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get pattern =>
+      $composableBuilder(column: $table.pattern, builder: (column) => column);
+
+  GeneratedColumn<String> get equipmentJson => $composableBuilder(
+    column: $table.equipmentJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get trackingType => $composableBuilder(
+    column: $table.trackingType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get repLow =>
+      $composableBuilder(column: $table.repLow, builder: (column) => column);
+
+  GeneratedColumn<int> get repHigh =>
+      $composableBuilder(column: $table.repHigh, builder: (column) => column);
+
+  GeneratedColumn<int> get restSeconds => $composableBuilder(
+    column: $table.restSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get instructions => $composableBuilder(
+    column: $table.instructions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$CustomExercisesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomExercisesTable,
+          CustomExercise,
+          $$CustomExercisesTableFilterComposer,
+          $$CustomExercisesTableOrderingComposer,
+          $$CustomExercisesTableAnnotationComposer,
+          $$CustomExercisesTableCreateCompanionBuilder,
+          $$CustomExercisesTableUpdateCompanionBuilder,
+          (
+            CustomExercise,
+            BaseReferences<
+              _$AppDatabase,
+              $CustomExercisesTable,
+              CustomExercise
+            >,
+          ),
+          CustomExercise,
+          PrefetchHooks Function()
+        > {
+  $$CustomExercisesTableTableManager(
+    _$AppDatabase db,
+    $CustomExercisesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer:
+              () =>
+                  $$CustomExercisesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer:
+              () => $$CustomExercisesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer:
+              () => $$CustomExercisesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> primaryMuscle = const Value.absent(),
+                Value<String> secondaryMusclesJson = const Value.absent(),
+                Value<String> pattern = const Value.absent(),
+                Value<String> equipmentJson = const Value.absent(),
+                Value<String> trackingType = const Value.absent(),
+                Value<int?> repLow = const Value.absent(),
+                Value<int?> repHigh = const Value.absent(),
+                Value<int> restSeconds = const Value.absent(),
+                Value<String?> instructions = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomExercisesCompanion(
+                id: id,
+                name: name,
+                primaryMuscle: primaryMuscle,
+                secondaryMusclesJson: secondaryMusclesJson,
+                pattern: pattern,
+                equipmentJson: equipmentJson,
+                trackingType: trackingType,
+                repLow: repLow,
+                repHigh: repHigh,
+                restSeconds: restSeconds,
+                instructions: instructions,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String primaryMuscle,
+                Value<String> secondaryMusclesJson = const Value.absent(),
+                Value<String> pattern = const Value.absent(),
+                Value<String> equipmentJson = const Value.absent(),
+                Value<String> trackingType = const Value.absent(),
+                Value<int?> repLow = const Value.absent(),
+                Value<int?> repHigh = const Value.absent(),
+                Value<int> restSeconds = const Value.absent(),
+                Value<String?> instructions = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomExercisesCompanion.insert(
+                id: id,
+                name: name,
+                primaryMuscle: primaryMuscle,
+                secondaryMusclesJson: secondaryMusclesJson,
+                pattern: pattern,
+                equipmentJson: equipmentJson,
+                trackingType: trackingType,
+                repLow: repLow,
+                repHigh: repHigh,
+                restSeconds: restSeconds,
+                instructions: instructions,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper:
+              (p0) =>
+                  p0
+                      .map(
+                        (e) => (
+                          e.readTable(table),
+                          BaseReferences(db, table, e),
+                        ),
+                      )
+                      .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomExercisesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomExercisesTable,
+      CustomExercise,
+      $$CustomExercisesTableFilterComposer,
+      $$CustomExercisesTableOrderingComposer,
+      $$CustomExercisesTableAnnotationComposer,
+      $$CustomExercisesTableCreateCompanionBuilder,
+      $$CustomExercisesTableUpdateCompanionBuilder,
+      (
+        CustomExercise,
+        BaseReferences<_$AppDatabase, $CustomExercisesTable, CustomExercise>,
+      ),
+      CustomExercise,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6754,4 +7863,6 @@ class $AppDatabaseManager {
       $$BodyMetricsTableTableManager(_db, _db.bodyMetrics);
   $$MealLogsTableTableManager get mealLogs =>
       $$MealLogsTableTableManager(_db, _db.mealLogs);
+  $$CustomExercisesTableTableManager get customExercises =>
+      $$CustomExercisesTableTableManager(_db, _db.customExercises);
 }

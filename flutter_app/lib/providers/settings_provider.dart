@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/data_repository.dart';
+import '../engine/workout_logic.dart';
 import '../ui/theme/app_theme.dart';
 import 'app_providers.dart';
 
@@ -16,6 +17,12 @@ class AppPreferencesState {
   final int defaultRestSec;
   final double defaultRir;
   final List<String> avoidJoints;
+  final double plateIncrementLb;
+  final double plateIncrementKg;
+  final double barWeightLb;
+  final double barWeightKg;
+  final int dropSetPct;
+  final bool timerBuzzerEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -27,6 +34,12 @@ class AppPreferencesState {
     this.defaultRestSec = 90,
     this.defaultRir = 2.0,
     this.avoidJoints = const [],
+    this.plateIncrementLb = 5.0,
+    this.plateIncrementKg = 2.5,
+    this.barWeightLb = 45.0,
+    this.barWeightKg = 20.0,
+    this.dropSetPct = 20,
+    this.timerBuzzerEnabled = true,
   });
 
   AppPreferencesState copyWith({
@@ -39,6 +52,12 @@ class AppPreferencesState {
     int? defaultRestSec,
     double? defaultRir,
     List<String>? avoidJoints,
+    double? plateIncrementLb,
+    double? plateIncrementKg,
+    double? barWeightLb,
+    double? barWeightKg,
+    int? dropSetPct,
+    bool? timerBuzzerEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -50,6 +69,12 @@ class AppPreferencesState {
         defaultRestSec: defaultRestSec ?? this.defaultRestSec,
         defaultRir: defaultRir ?? this.defaultRir,
         avoidJoints: avoidJoints ?? this.avoidJoints,
+        plateIncrementLb: plateIncrementLb ?? this.plateIncrementLb,
+        plateIncrementKg: plateIncrementKg ?? this.plateIncrementKg,
+        barWeightLb: barWeightLb ?? this.barWeightLb,
+        barWeightKg: barWeightKg ?? this.barWeightKg,
+        dropSetPct: dropSetPct ?? this.dropSetPct,
+        timerBuzzerEnabled: timerBuzzerEnabled ?? this.timerBuzzerEnabled,
       );
 
   Map<String, dynamic> toPrefsJson() => {
@@ -65,6 +90,12 @@ class AppPreferencesState {
         'defaultRestSec': defaultRestSec,
         'defaultRir': defaultRir,
         'avoidJoints': avoidJoints,
+        'plateIncrementLb': plateIncrementLb,
+        'plateIncrementKg': plateIncrementKg,
+        'barWeightLb': barWeightLb,
+        'barWeightKg': barWeightKg,
+        'dropSetPct': dropSetPct,
+        'timerBuzzerEnabled': timerBuzzerEnabled,
       };
 }
 
@@ -101,6 +132,12 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           avoidJoints: (j['avoidJoints'] as List<dynamic>? ?? const [])
               .map((e) => e.toString())
               .toList(),
+          plateIncrementLb: (j['plateIncrementLb'] as num?)?.toDouble() ?? next.plateIncrementLb,
+          plateIncrementKg: (j['plateIncrementKg'] as num?)?.toDouble() ?? next.plateIncrementKg,
+          barWeightLb: (j['barWeightLb'] as num?)?.toDouble() ?? next.barWeightLb,
+          barWeightKg: (j['barWeightKg'] as num?)?.toDouble() ?? next.barWeightKg,
+          dropSetPct: (j['dropSetPct'] as num?)?.toInt() ?? next.dropSetPct,
+          timerBuzzerEnabled: (j['timerBuzzerEnabled'] as bool?) ?? next.timerBuzzerEnabled,
         );
       } catch (_) {}
     }
@@ -165,9 +202,270 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
     state = state.copyWith(avoidJoints: next);
     await _saveTrainingDefaults();
   }
+
+  Future<void> setPlateIncrementLb(double v) async {
+    state = state.copyWith(plateIncrementLb: v);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setPlateIncrementKg(double v) async {
+    state = state.copyWith(plateIncrementKg: v);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setBarWeightLb(double v) async {
+    state = state.copyWith(barWeightLb: v);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setBarWeightKg(double v) async {
+    state = state.copyWith(barWeightKg: v);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setDropSetPct(int pct) async {
+    state = state.copyWith(dropSetPct: pct);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setTimerBuzzerEnabled(bool enabled) async {
+    state = state.copyWith(timerBuzzerEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
 }
 
 final appPreferencesProvider =
     StateNotifierProvider<AppPreferencesNotifier, AppPreferencesState>((ref) {
   return AppPreferencesNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Planner Defaults (user_settings key: 'planner_defaults') ----
+
+class PlannerDefaultsState {
+  final String styleId;
+  final String? splitId;
+  final int daysPerWeek;
+  final List<int> availableDays;
+  final int blockWeeks;
+  final int skillLevel;
+
+  const PlannerDefaultsState({
+    this.styleId = 'hypertrophy',
+    this.splitId,
+    this.daysPerWeek = 4,
+    this.availableDays = const [1, 2, 3, 4, 5, 6, 7],
+    this.blockWeeks = 4,
+    this.skillLevel = 2,
+  });
+
+  PlannerDefaultsState copyWith({
+    String? styleId,
+    String? splitId,
+    bool clearSplit = false,
+    int? daysPerWeek,
+    List<int>? availableDays,
+    int? blockWeeks,
+    int? skillLevel,
+  }) =>
+      PlannerDefaultsState(
+        styleId: styleId ?? this.styleId,
+        splitId: clearSplit ? null : (splitId ?? this.splitId),
+        daysPerWeek: daysPerWeek ?? this.daysPerWeek,
+        availableDays: availableDays ?? this.availableDays,
+        blockWeeks: blockWeeks ?? this.blockWeeks,
+        skillLevel: skillLevel ?? this.skillLevel,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'styleId': styleId,
+        'splitId': splitId,
+        'daysPerWeek': daysPerWeek,
+        'availableDays': availableDays,
+        'blockWeeks': blockWeeks,
+        'skillLevel': skillLevel,
+      };
+
+  factory PlannerDefaultsState.fromJson(Map<String, dynamic> j) => PlannerDefaultsState(
+        styleId: (j['styleId'] as String?) ?? 'hypertrophy',
+        splitId: j['splitId'] as String?,
+        daysPerWeek: (j['daysPerWeek'] as num?)?.toInt() ?? 4,
+        availableDays: (j['availableDays'] as List<dynamic>?)
+                ?.whereType<num>()
+                .map((e) => e.toInt())
+                .toList() ??
+            const [1, 2, 3, 4, 5, 6, 7],
+        blockWeeks: (j['blockWeeks'] as num?)?.toInt() ?? 4,
+        skillLevel: (j['skillLevel'] as num?)?.toInt() ?? 2,
+      );
+}
+
+class PlannerDefaultsNotifier extends StateNotifier<PlannerDefaultsState> {
+  PlannerDefaultsNotifier(this._repo) : super(const PlannerDefaultsState()) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('planner_defaults');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) state = PlannerDefaultsState.fromJson(j);
+    } catch (_) {}
+  }
+
+  Future<void> update(PlannerDefaultsState next) async {
+    state = next;
+    await _repo.setSetting('planner_defaults', jsonEncode(next.toJson()));
+  }
+}
+
+final plannerDefaultsProvider =
+    StateNotifierProvider<PlannerDefaultsNotifier, PlannerDefaultsState>((ref) {
+  return PlannerDefaultsNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Known 1RM Maxes (user_settings key: 'known_1rms') ----
+
+class KnownMaxesNotifier extends StateNotifier<Map<String, double>> {
+  KnownMaxesNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('known_1rms');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map((k, v) => MapEntry(k, (v as num).toDouble()));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setKnownMax(String exerciseId, double weightKg) async {
+    final next = Map<String, double>.from(state)..[exerciseId] = weightKg;
+    state = next;
+    await _save();
+  }
+
+  Future<void> deleteKnownMax(String exerciseId) async {
+    final next = Map<String, double>.from(state)..remove(exerciseId);
+    state = next;
+    await _save();
+  }
+
+  Future<int> syncFromHistory(List<CompletedSetWithDate> sets) async {
+    final next = Map<String, double>.from(state);
+    var updated = 0;
+    for (final entry in sets) {
+      final wt = entry.set.weightKg ?? 0.0;
+      final reps = entry.set.reps ?? 0;
+      if (wt <= 0 || reps <= 0 || entry.set.setType == 'warmup') continue;
+      final est = WorkoutLogic.estimate1RmKg(wt, reps);
+      if (est > (next[entry.set.exerciseId] ?? 0.0)) {
+        next[entry.set.exerciseId] = est;
+        updated++;
+      }
+    }
+    if (updated > 0) {
+      state = next;
+      await _save();
+    }
+    return updated;
+  }
+
+  Future<void> _save() => _repo.setSetting('known_1rms', jsonEncode(state));
+}
+
+final knownMaxesProvider =
+    StateNotifierProvider<KnownMaxesNotifier, Map<String, double>>((ref) {
+  return KnownMaxesNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Volume Landmarks (user_settings key: 'volume_landmarks') ----
+
+const List<String> kLandmarkMuscles = [
+  'chest',
+  'lats',
+  'upper_back',
+  'quads',
+  'hamstrings',
+  'glutes',
+  'front_delts',
+  'side_delts',
+  'rear_delts',
+  'biceps',
+  'triceps',
+  'calves',
+  'abs',
+];
+
+class MuscleLandmark {
+  final int mv;
+  final int mev;
+  final int mav;
+  final int mrv;
+
+  const MuscleLandmark({
+    this.mv = 4,
+    this.mev = 8,
+    this.mav = 14,
+    this.mrv = 20,
+  });
+
+  Map<String, dynamic> toJson() => {'mv': mv, 'mev': mev, 'mav': mav, 'mrv': mrv};
+
+  factory MuscleLandmark.fromJson(Map<String, dynamic> j) => MuscleLandmark(
+        mv: (j['mv'] as num?)?.toInt() ?? 4,
+        mev: (j['mev'] as num?)?.toInt() ?? 8,
+        mav: (j['mav'] as num?)?.toInt() ?? 14,
+        mrv: (j['mrv'] as num?)?.toInt() ?? 20,
+      );
+}
+
+class VolumeLandmarksNotifier extends StateNotifier<Map<String, MuscleLandmark>> {
+  VolumeLandmarksNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('volume_landmarks');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map(
+          (k, v) => MapEntry(k, MuscleLandmark.fromJson(v as Map<String, dynamic>)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> saveLandmark(String muscle, MuscleLandmark lm) async {
+    final next = Map<String, MuscleLandmark>.from(state)..[muscle] = lm;
+    state = next;
+    await _save();
+  }
+
+  Future<void> resetLandmark(String muscle) async {
+    final next = Map<String, MuscleLandmark>.from(state)..remove(muscle);
+    state = next;
+    await _save();
+  }
+
+  Future<void> _save() => _repo.setSetting(
+        'volume_landmarks',
+        jsonEncode(state.map((k, v) => MapEntry(k, v.toJson()))),
+      );
+}
+
+final volumeLandmarksProvider =
+    StateNotifierProvider<VolumeLandmarksNotifier, Map<String, MuscleLandmark>>((ref) {
+  return VolumeLandmarksNotifier(ref.watch(dataRepositoryProvider));
 });

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +34,32 @@ class LogHomeScreen extends ConsumerWidget {
     final activeSession = inProgressAsync.valueOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Workout Log')),
+      appBar: AppBar(
+        title: const Text('Workout Log'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Schedule options',
+            onSelected: (val) {
+              switch (val) {
+                case 'clear_upcoming':
+                  _confirmClearUpcomingPlanned(context, ref);
+                case 'clear_all':
+                  _confirmClearAllPlanned(context, ref);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'clear_upcoming',
+                child: Text('Clear Upcoming Planned'),
+              ),
+              PopupMenuItem(
+                value: 'clear_all',
+                child: Text('Clear All Planned'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
@@ -125,7 +152,11 @@ class LogHomeScreen extends ConsumerWidget {
                   onPrimaryAction: () => _openSession(context, ref, s),
                   onReschedule: () => _rescheduleSession(context, ref, s),
                   onDuplicateToToday: () => _duplicateToToday(context, ref, s),
+                  onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
                   onDelete: () => _deleteWithUndo(context, ref, s),
+                  onDeletePlan: (s.status == 'planned' && s.planId != null)
+                      ? () => _confirmDeletePlan(context, ref, s)
+                      : null,
                 ),
               ),
         ],
@@ -339,5 +370,188 @@ class LogHomeScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeletePlan(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+  ) async {
+    final planId = session.planId;
+    if (planId == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Entire Schedule?'),
+        content: const Text(
+          'This removes all remaining planned workouts from this scheduled program. Completed workouts will not be affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete Schedule'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(dataRepositoryProvider).deletePlannedSessionsByPlan(planId);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Deleted planned workouts for this schedule.')),
+    );
+  }
+
+  Future<void> _confirmClearUpcomingPlanned(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final todayIso = formatIsoDate(DateTime.now());
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear Upcoming Planned?'),
+        content: Text(
+          'Remove all planned workouts from $todayIso onward? Completed and in-progress workouts will not be affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear Upcoming'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(dataRepositoryProvider).deletePlannedSessionsFrom(todayIso);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Cleared all upcoming planned workouts.')),
+    );
+  }
+
+  Future<void> _confirmClearAllPlanned(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear All Planned Workouts?'),
+        content: const Text(
+          'Remove every planned workout across the entire calendar (past and future)? Completed workouts will not be affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear All Planned'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(dataRepositoryProvider).deleteAllPlannedSessions();
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Cleared all planned workouts.')),
+    );
+  }
+
+  Future<void> _saveAsTemplate(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+  ) async {
+    final nameCtrl = TextEditingController(text: session.title);
+    final chosenName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save as Template'),
+        content: TextField(
+          controller: nameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Template Name',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(nameCtrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (chosenName == null || chosenName.isEmpty) return;
+
+    final repo = ref.read(dataRepositoryProvider);
+    final blocks = await repo.watchBlocks(session.id).first;
+    final sets = await repo.watchSets(session.id).first;
+
+    final exIds = <String>[];
+    final seen = <String>{};
+    for (final st in sets) {
+      if (seen.add(st.exerciseId)) {
+        exIds.add(st.exerciseId);
+      }
+    }
+
+    final rawJson = jsonEncode({
+      'blocks': [
+        for (final blk in blocks)
+          {
+            'blockType': blk.blockType,
+            'title': blk.title,
+            'exercises': [
+              for (final st in sets.where((s) => s.blockId == blk.id))
+                {
+                  'exerciseId': st.exerciseId,
+                  'reps': st.reps,
+                  'durationSec': st.durationSec,
+                  'restSec': st.restSec,
+                },
+            ],
+          },
+      ],
+    });
+
+    await repo.upsertTemplate(
+      WorkoutTemplatesCompanion.insert(
+        id: 'tpl_${_uuid.v4().substring(0, 8)}',
+        name: chosenName,
+        summary: Value('${exIds.length} exercises'),
+        exerciseIdsJson: Value(jsonEncode(exIds)),
+        rawTemplateJson: Value(rawJson),
+      ),
+    );
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved template "$chosenName" (${exIds.length} exercises).'),
+          action: SnackBarAction(
+            label: 'Templates',
+            onPressed: () => context.go('/templates'),
+          ),
+        ),
+      );
+    }
   }
 }

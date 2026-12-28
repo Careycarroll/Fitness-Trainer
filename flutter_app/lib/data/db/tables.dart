@@ -116,3 +116,21 @@ class MealLogs extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+class CustomExercises extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get primaryMuscle => text()();
+  TextColumn get secondaryMusclesJson => text().withDefault(const Constant('[]'))();
+  TextColumn get pattern => text().withDefault(const Constant('isolation'))();
+  TextColumn get equipmentJson => text().withDefault(const Constant('["bodyweight"]'))();
+  TextColumn get trackingType => text().withDefault(const Constant('weight_reps'))();
+  IntColumn get repLow => integer().nullable()();
+  IntColumn get repHigh => integer().nullable()();
+  IntColumn get restSeconds => integer().withDefault(const Constant(90))();
+  TextColumn get instructions => text().nullable()();
+  TextColumn get createdAt => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

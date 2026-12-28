@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/assets/exercise_def.dart';
@@ -23,6 +25,57 @@ final staticDataLoaderProvider = Provider<StaticDataLoader>((ref) {
 final exercisesProvider = FutureProvider<Map<String, ExerciseDef>>((ref) async {
   return ref.watch(staticDataLoaderProvider).loadExercises();
 });
+
+final customExercisesProvider = StreamProvider<List<CustomExercise>>((ref) {
+  return ref.watch(dataRepositoryProvider).watchCustomExercises();
+});
+
+final mergedExerciseCatalogProvider = Provider<Map<String, ExerciseDef>>((ref) {
+  final base = ref.watch(exercisesProvider).valueOrNull ?? const <String, ExerciseDef>{};
+  final custom = ref.watch(customExercisesProvider).valueOrNull ?? const <CustomExercise>[];
+  if (custom.isEmpty) return base;
+  final merged = Map<String, ExerciseDef>.from(base);
+  for (final c in custom) {
+    merged[c.id] = ExerciseDef(
+      id: c.id,
+      name: c.name,
+      pattern: c.pattern,
+      primaryMuscles: [c.primaryMuscle],
+      secondaryMuscles: (jsonDecode(c.secondaryMusclesJson) as List<dynamic>)
+          .map((e) => e.toString())
+          .toList(),
+      equipment: (jsonDecode(c.equipmentJson) as List<dynamic>)
+          .map((e) => e.toString())
+          .toList(),
+      trackingType: c.trackingType,
+      repLow: c.repLow,
+      repHigh: c.repHigh,
+      restSeconds: c.restSeconds,
+    );
+  }
+  return merged;
+});
+
+ExerciseDef resolveExerciseDisplay(
+  String exerciseId,
+  Map<String, ExerciseDef> catalog,
+) {
+  final found = catalog[exerciseId];
+  if (found != null) return found;
+  final raw = exerciseId.startsWith('custom:')
+      ? exerciseId.substring('custom:'.length)
+      : exerciseId;
+  final title = raw
+      .split(RegExp(r'[-_]'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
+  return ExerciseDef(
+    id: exerciseId,
+    name: title.isEmpty ? exerciseId : title,
+    pattern: 'isolation',
+  );
+}
 
 final equipmentProfilesProvider = StreamProvider<List<EquipmentProfile>>((ref) {
   return ref.watch(dataRepositoryProvider).watchProfiles();

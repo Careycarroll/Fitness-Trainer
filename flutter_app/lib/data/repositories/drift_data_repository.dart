@@ -193,6 +193,20 @@ class DriftDataRepository implements DataRepository {
   }
 
   @override
+  Future<void> deleteProfile(String profileId) async {
+    await db.transaction(() async {
+      await (db.delete(db.equipmentProfiles)..where((t) => t.id.equals(profileId))).go();
+      final remaining = await (db.select(db.equipmentProfiles)
+            ..orderBy([(t) => OrderingTerm.desc(t.isActive), (t) => OrderingTerm.asc(t.name)]))
+          .get();
+      if (remaining.isNotEmpty && !remaining.any((p) => p.isActive)) {
+        await (db.update(db.equipmentProfiles)..where((t) => t.id.equals(remaining.first.id)))
+            .write(const EquipmentProfilesCompanion(isActive: Value(true)));
+      }
+    });
+  }
+
+  @override
   Future<void> seedDefaultProfilesIfEmpty(List<BackupProfile> defaults) async {
     final existing = await db.select(db.equipmentProfiles).get();
     if (existing.isNotEmpty || defaults.isEmpty) return;
@@ -227,6 +241,7 @@ class DriftDataRepository implements DataRepository {
       final templates = await db.select(db.workoutTemplates).get();
       final metrics = await db.select(db.bodyMetrics).get();
       final meals = await db.select(db.mealLogs).get();
+      final customEx = await db.select(db.customExercises).get();
 
       return BackupPayload(
         version: 2,
@@ -327,6 +342,26 @@ class DriftDataRepository implements DataRepository {
                   fatG: m.fatG,
                 ))
             .toList(),
+        customExercises: customEx
+            .map((e) => BackupCustomExercise(
+                  id: e.id,
+                  name: e.name,
+                  primaryMuscle: e.primaryMuscle,
+                  secondaryMuscles: (jsonDecode(e.secondaryMusclesJson) as List<dynamic>)
+                      .map((x) => x.toString())
+                      .toList(),
+                  pattern: e.pattern,
+                  equipment: (jsonDecode(e.equipmentJson) as List<dynamic>)
+                      .map((x) => x.toString())
+                      .toList(),
+                  trackingType: e.trackingType,
+                  repLow: e.repLow,
+                  repHigh: e.repHigh,
+                  restSeconds: e.restSeconds,
+                  instructions: e.instructions,
+                  createdAt: e.createdAt,
+                ))
+            .toList(),
       );
     });
   }
@@ -342,6 +377,7 @@ class DriftDataRepository implements DataRepository {
       await db.delete(db.workoutTemplates).go();
       await db.delete(db.bodyMetrics).go();
       await db.delete(db.mealLogs).go();
+      await db.delete(db.customExercises).go();
 
       await db.batch((b) {
         if (payload.sessions.isNotEmpty) {
@@ -467,8 +503,241 @@ class DriftDataRepository implements DataRepository {
                 )),
           );
         }
+        if (payload.customExercises.isNotEmpty) {
+          b.insertAll(
+            db.customExercises,
+            payload.customExercises.map((e) => CustomExercisesCompanion.insert(
+                  id: e.id,
+                  name: e.name,
+                  primaryMuscle: e.primaryMuscle,
+                  secondaryMusclesJson: Value(jsonEncode(e.secondaryMuscles)),
+                  pattern: Value(e.pattern),
+                  equipmentJson: Value(jsonEncode(e.equipment)),
+                  trackingType: Value(e.trackingType),
+                  repLow: Value(e.repLow),
+                  repHigh: Value(e.repHigh),
+                  restSeconds: Value(e.restSeconds),
+                  instructions: Value(e.instructions),
+                  createdAt: Value(e.createdAt),
+                )),
+          );
+        }
       });
     });
+  }
+
+  @override
+  Future<void> mergeSnapshot(BackupPayload payload) async {
+    await db.transaction(() async {
+      await db.batch((b) {
+        if (payload.sessions.isNotEmpty) {
+          b.insertAll(
+            db.workoutSessions,
+            payload.sessions.map((s) => WorkoutSessionsCompanion.insert(
+                  id: s.id,
+                  date: s.date,
+                  startedAt: Value(s.startedAt),
+                  completedAt: Value(s.completedAt),
+                  title: s.title,
+                  source: Value(s.source),
+                  status: Value(s.status),
+                  planId: Value(s.planId),
+                  planSessionId: Value(s.planSessionId),
+                  templateId: Value(s.templateId),
+                  equipmentProfileId: Value(s.equipmentProfileId),
+                  location: Value(s.location),
+                  sessionRpe: Value(s.sessionRpe),
+                  bodyweightKg: Value(s.bodyweightKg),
+                  notes: Value(s.notes),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.blocks.isNotEmpty) {
+          b.insertAll(
+            db.workoutBlocks,
+            payload.blocks.map((bl) => WorkoutBlocksCompanion.insert(
+                  id: bl.id,
+                  sessionId: bl.sessionId,
+                  orderIndex: bl.orderIndex,
+                  blockType: Value(bl.blockType),
+                  title: Value(bl.title),
+                  timeCapSec: Value(bl.timeCapSec),
+                  roundsTarget: Value(bl.roundsTarget),
+                  roundsCompleted: Value(bl.roundsCompleted),
+                  extraReps: Value(bl.extraReps),
+                  durationSec: Value(bl.durationSec),
+                  restBetweenRoundsSec: Value(bl.restBetweenRoundsSec),
+                  notes: Value(bl.notes),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.sets.isNotEmpty) {
+          b.insertAll(
+            db.loggedSets,
+            payload.sets.map((st) => LoggedSetsCompanion.insert(
+                  id: st.id,
+                  sessionId: st.sessionId,
+                  blockId: st.blockId,
+                  exerciseId: st.exerciseId,
+                  orderIndex: st.orderIndex,
+                  setType: Value(st.setType),
+                  weightKg: Value(st.weightKg),
+                  reps: Value(st.reps),
+                  durationSec: Value(st.durationSec),
+                  distanceM: Value(st.distanceM),
+                  rir: Value(st.rir),
+                  restSec: Value(st.restSec),
+                  isComplete: Value(st.isComplete),
+                  completedAt: Value(st.completedAt),
+                  isPr: Value(st.isPr),
+                  parentSetId: Value(st.parentSetId),
+                  dropIndex: Value(st.dropIndex),
+                  notes: Value(st.notes),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.profiles.isNotEmpty) {
+          b.insertAll(
+            db.equipmentProfiles,
+            payload.profiles.map((p) => EquipmentProfilesCompanion.insert(
+                  id: p.id,
+                  name: p.name,
+                  availableJson: Value(jsonEncode(p.available)),
+                  isCustom: Value(p.isCustom),
+                  isActive: Value(p.isActive),
+                  updatedAt: Value(p.updatedAt),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.settings.isNotEmpty) {
+          b.insertAll(
+            db.userSettings,
+            payload.settings.entries
+                .map((e) => UserSettingsCompanion.insert(key: e.key, valueJson: e.value)),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.templates.isNotEmpty) {
+          b.insertAll(
+            db.workoutTemplates,
+            payload.templates.map((t) => WorkoutTemplatesCompanion.insert(
+                  id: t.id,
+                  name: t.name,
+                  summary: Value(t.summary),
+                  exerciseIdsJson: Value(jsonEncode(t.exerciseIds)),
+                  rawTemplateJson: Value(t.rawTemplateJson),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.bodyMetrics.isNotEmpty) {
+          b.insertAll(
+            db.bodyMetrics,
+            payload.bodyMetrics.map((m) => BodyMetricsCompanion.insert(
+                  id: m.id,
+                  date: m.date,
+                  weightKg: m.weightKg,
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.meals.isNotEmpty) {
+          b.insertAll(
+            db.mealLogs,
+            payload.meals.map((m) => MealLogsCompanion.insert(
+                  id: m.id,
+                  date: m.date,
+                  name: m.name,
+                  mealSlot: Value(m.mealSlot),
+                  calories: Value(m.calories),
+                  proteinG: Value(m.proteinG),
+                  carbsG: Value(m.carbsG),
+                  fatG: Value(m.fatG),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.customExercises.isNotEmpty) {
+          b.insertAll(
+            db.customExercises,
+            payload.customExercises.map((e) => CustomExercisesCompanion.insert(
+                  id: e.id,
+                  name: e.name,
+                  primaryMuscle: e.primaryMuscle,
+                  secondaryMusclesJson: Value(jsonEncode(e.secondaryMuscles)),
+                  pattern: Value(e.pattern),
+                  equipmentJson: Value(jsonEncode(e.equipment)),
+                  trackingType: Value(e.trackingType),
+                  repLow: Value(e.repLow),
+                  repHigh: Value(e.repHigh),
+                  restSeconds: Value(e.restSeconds),
+                  instructions: Value(e.instructions),
+                  createdAt: Value(e.createdAt),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+      });
+    });
+  }
+
+  @override
+  Stream<List<CustomExercise>> watchCustomExercises() {
+    return (db.select(db.customExercises)
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .watch();
+  }
+
+  @override
+  Future<void> upsertCustomExercise(CustomExercisesCompanion entry) async {
+    await db.into(db.customExercises).insertOnConflictUpdate(entry);
+  }
+
+  @override
+  Future<void> deleteCustomExercise(String id) async {
+    await (db.delete(db.customExercises)..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Future<List<CompletedSetWithDate>> getPriorSetsForExercise(
+    String exerciseId, {
+    String? excludeSessionId,
+    int limit = 60,
+  }) async {
+    final query = db.select(db.loggedSets).join([
+      innerJoin(
+        db.workoutSessions,
+        db.workoutSessions.id.equalsExp(db.loggedSets.sessionId),
+      ),
+    ])
+      ..where(
+        db.loggedSets.exerciseId.equals(exerciseId) &
+            db.loggedSets.isComplete.equals(1) &
+            db.workoutSessions.status.equals('completed') &
+            (excludeSessionId != null
+                ? db.workoutSessions.id.equals(excludeSessionId).not()
+                : const Constant(true)),
+      )
+      ..orderBy([
+        OrderingTerm.desc(db.workoutSessions.date),
+        OrderingTerm.asc(db.loggedSets.orderIndex),
+      ])
+      ..limit(limit);
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final s = row.readTable(db.loggedSets);
+      final sess = row.readTable(db.workoutSessions);
+      return CompletedSetWithDate(
+        set: s,
+        sessionDate: sess.date,
+        sessionTitle: sess.title,
+      );
+    }).toList();
   }
 
   @override
