@@ -72,6 +72,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
+                          if (_query.isNotEmpty || _myGymOnly || _selectedMuscle != null || _selectedPattern != null)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ActionChip(
+                                avatar: const Icon(Icons.clear, size: 16),
+                                label: const Text('Reset'),
+                                onPressed: () => setState(() {
+                                  _query = '';
+                                  _myGymOnly = false;
+                                  _selectedMuscle = null;
+                                  _selectedPattern = null;
+                                }),
+                              ),
+                            ),
                           FilterChip(
                             label: const Text('My Gym Only'),
                             selected: _myGymOnly,

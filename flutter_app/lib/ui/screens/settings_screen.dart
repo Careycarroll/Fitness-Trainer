@@ -466,7 +466,14 @@ class _PreferencesTab extends ConsumerWidget {
       final repo = ref.read(dataRepositoryProvider);
       await repo.importSnapshot(payload);
       messenger.showSnackBar(
-        SnackBar(content: Text('Backup imported (${payload.sessions.length} sessions).')),
+        SnackBar(
+          content: Text(
+            'Imported ${payload.sessions.length} sessions, '
+            '${payload.templates.length} templates, '
+            '${payload.meals.length} meals, '
+            '${payload.bodyMetrics.length} weights.',
+          ),
+        ),
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));

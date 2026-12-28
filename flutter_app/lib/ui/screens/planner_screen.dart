@@ -243,9 +243,13 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Equipment: ${activeProfile?.name ?? "Default"}'),
+                    Expanded(
+                      child: Text(
+                        'Equipment: ${activeProfile?.name ?? "Default"}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     TextButton(
                       onPressed: () => context.go('/settings'),
                       child: const Text('Change'),

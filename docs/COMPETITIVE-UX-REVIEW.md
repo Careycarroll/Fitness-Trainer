@@ -107,20 +107,70 @@ Core product principle: **100% local-only, zero account/login wall, zero paywall
 
 ---
 
-## 5. Upcoming Reviews
+## 5. Jim Stoppani (JS App)
 
-- [ ] **Fitnotes** (Drive folder ready)
-- [ ] **Gravl (AI)** (Drive folder ready)
-- [ ] **Jim Stoppani** (Drive folder ready)
-- [ ] **Lift Off** (Drive folder ready)
+- **Account / Paywall:** Paid subscription ecosystem centered around Jim Stoppani's authored programs and articles.
+
+### Pros (Worth Borrowing)
+
+- **Category Grid (`Categories` vs `View All`, Image 2):** Clean 4-column visual grid (`Chest`, `Back`, `Legs`, `Shoulders`, `Biceps`, `Triceps`, `Abs`, `Cardio`, `Olympic Lifts`, `Plyometrics`, etc.) as a fast mobile entry point before drilling into exercises.
+- **Mixed-Modality Workout Overview (Image 1):** Cleanly mixes straight sets (`3 × 9–10`), supersets (`Superset with >`), and timed Tabata finishers (`8 × 20 sec.`) in a single day's list.
+
+### Cons (Avoid)
+
+- **Cluttered `View All` Catalog (Image 3):** Mixes whole timed workouts (`10-Minute HIIT Workout`, `10-Minute Walk`) into the individual exercise list — keeping WODs/HIIT in a dedicated `Daily HIIT & WODs` view (as Fitness-Trainer does) is much cleaner.
+- Dated light-mode UI and locked behind a paid subscription.
+
+### Gaps vs. Fitness-Trainer
+
+- **Where Fitness-Trainer is already ahead:** Clean separation of `Exercise Catalog` vs `Daily HIIT & WODs`, local-first with zero subscription, and structured volume/RIR tracking.
+- **Where Fitness-Trainer can improve:**
+  - Consider an optional **Categories** grid view at the top of `CatalogScreen` (tapping `Chest`, `Back`, `Legs`, etc. filters straight into that muscle/category).
 
 ---
 
-## 6. Candidate Upgrade Backlog (For Final Review)
+## 6. Gravl (AI)
 
-- [ ] **Catalog UX:** Cascading filter pills (`Muscle` → `Pattern` → `Equipment` → `Type`), live match count, A–Z headers, `Most used` sort, `Create` custom exercise, and `Custom only` toggle.
+- **Account / Paywall:** Paid AI workout generator (`Trial: 3/3` limit on free tier) with a social `Feed` tab.
+
+### Pros (Worth Borrowing)
+
+- **Progress Dashboard (`Sets per muscle` Ring Grid, Image 4):**
+  - **Top summary pills:** `Workouts 0/4` + `Streak` (`0 WEEKS`, `N more workouts to start a streak` with 7 progress circles).
+  - **15-muscle circular progress ring grid:** Shows weekly sets per muscle (`Chest`, `Back`, `Front/Side/Rear Delts`, `Biceps`, `Triceps`, `Quads`, `Hamstrings`, `Glutes`, `Calves`, `Abs`, etc.) at a glance — pairs naturally with Fitness-Trainer's `landmarks.json` `MEV / MAV / MRV` targets.
+  - **`Personal Records` weekly highlight card:** Surfaces exercises that beat their best this week.
+- **Exercise Tracking & Preview (`01.png`):**
+  - Explicit **`lb per db`** / **`kg per db`** column header on dumbbell exercises (eliminating per-hand vs total-weight ambiguity).
+  - Clean separation of collapsible **`Warmup sets`** (`Hide` toggle) vs **`Effective sets`**, plus quick action pills (`Rest`, `Analytics`, `Notes`).
+- **Exercise Info Bottom Sheet (`02.png`):**
+  - Numbered `Instructions` → `Target Muscles` (`Primary` / `Secondary`) → `Equipment` in one clean scrollable sheet.
+
+### Cons (Avoid)
+
+- `Trial: 3/3` paywall counter, social `Feed` clutter, and `GET STARTED CHALLENGE` promo cards on the home screen.
+- Mixing `Splits` and `Exercises` together in the `Recents` list (`Library` tab).
+
+### Gaps vs. Fitness-Trainer
+
+- **Where Fitness-Trainer is already ahead:** 100% local & free (no trial limits), calendar-first landing, joint-load safety gates, and MRV burnout caps.
+- **Where Fitness-Trainer can improve:**
+  - Add a **`Sets per muscle` progress-ring grid** (colored by `MV / MEV / MAV / MRV`) and a **Weekly PRs** card to `TrendsScreen`.
+  - Label dumbbell sets explicitly as **`lb per db`** / **`kg per db`** in `ExerciseTrackScreen`.
+
+---
+
+## 7. Upcoming / Deferred Reviews
+
+- [ ] **Fitnotes** (Drive folder ready)
+- *(Deferred)* **Lift Off** — Ignored for now.
+
+---
+
+## 8. Candidate Upgrade Backlog (For Final Review)
+
+- [ ] **Catalog UX:** Optional **Category Grid** (`Chest`, `Back`, `Legs`, etc.) + cascading filter pills (`Muscle` → `Pattern` → `Equipment` → `Type`), live match count, A–Z headers, `Most used` sort, `Create` custom exercise, and `Custom only` toggle.
 - [ ] **Exercise Detail UX:** `Info` / `Instructions` (`Preparation`, `Execution`, `Key Tips`) / `History` tabs, inline `Add note`, `Similar (N)` swap suggestions, and per-exercise `Unilateral` / `Two weights` / `1RM` settings.
-- [ ] **Workout Logger UX:** Horizontal exercise progress strip (`1/3`, `0/4`), inline `See plates for each side` link under focused set, and expandable floating rest timer (`-15s` / `+15s`).
-- [ ] **Trends & Analytics:** Composable chart cards (`Exercise`, `Muscle`, `Training`, `Measurement`), timeframe selector (`1w`–`All`), weekly `M–S` activity strip, bodyweight chart, and unlocked logged-volume **Muscle Map** against `landmarks.json`.
+- [ ] **Workout Logger UX:** Horizontal exercise progress strip (`1/3`, `0/4`), explicit **`lb per db` / `kg per db`** header on dumbbell lifts, collapsible `Warmup sets`, inline `See plates for each side` link under focused set, and expandable floating rest timer (`-15s` / `+15s`).
+- [ ] **Trends & Analytics:** Composable chart cards (`Exercise`, `Muscle`, `Training`, `Measurement`), timeframe selector (`1w`–`All`), weekly `M–S` streak/activity strip, **`Sets per muscle` progress-ring grid** (vs `landmarks.json` MEV/MRV), weekly **Personal Records** card, bodyweight chart, and unlocked **Muscle Map**.
 - [ ] **Settings & Defaults:** Units (`lbs` vs `kg`, `mi` vs `km`), grouped equipment checklist, configurable drop-set `%`, deload `%` / `RIR`, and warm-up / rest-timer presets by exercise size.
 - [ ] **Program Presets (`#79` / `M7.6`):** Curated Top 12 industry-standard presets (`5/3/1`, `GZCLP`, `P-Zero Full Body`, `StrongLifts 5×5`, `Reddit PPL`, `PHUL`, etc.) with per-set `%` ramps and `AMRAP (+)` flags.

@@ -1,0 +1,5 @@
+{
+  "java.jdt.ls.java.home": "/Library/Java/JavaVirtualMachines/openjdk-21.jdk/Contents/Home",
+  "gradle.nestedProjects": ["native-android"],
+  "gradle.javaDebug.cleanOutput": true
+}

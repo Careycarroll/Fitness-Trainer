@@ -105,4 +105,105 @@ void main() {
     expect(roundTripped.meals.length, 1);
     expect(roundTripped.meals.first.calories, 650);
   });
+
+  test('imports legacy Android v2 payload with nullable optional fields losslessly', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = DriftDataRepository(db);
+
+    const legacyJson = '''
+    {
+      "version": 2,
+      "exportedAt": "2026-10-15T08:30:00Z",
+      "sessions": [
+        {
+          "id": "leg_s1",
+          "date": "2026-10-15",
+          "startedAt": "2026-10-15T08:00:00Z",
+          "completedAt": null,
+          "title": "Legacy Push",
+          "source": "planner",
+          "status": "in_progress",
+          "notes": null
+        }
+      ],
+      "blocks": [
+        {
+          "id": "leg_b1",
+          "sessionId": "leg_s1",
+          "orderIndex": 0,
+          "blockType": "straight",
+          "title": "Bench Press",
+          "notes": null
+        }
+      ],
+      "sets": [
+        {
+          "id": "leg_st1",
+          "sessionId": "leg_s1",
+          "blockId": "leg_b1",
+          "exerciseId": "barbell-bench-press",
+          "orderIndex": 0,
+          "setType": "working",
+          "weightKg": 80.0,
+          "reps": 8,
+          "isComplete": 1,
+          "isPr": 0,
+          "notes": null
+        }
+      ],
+      "profiles": [
+        {
+          "id": "commercial-gym",
+          "name": "Commercial Gym",
+          "available": ["barbell", "dumbbell", "cable"],
+          "isCustom": false,
+          "isActive": true,
+          "updatedAt": "2026-10-01T00:00:00Z"
+        }
+      ],
+      "settings": {
+        "training_defaults": "{\\"avoidJoints\\":[\\"knee\\"],\\"known1RmKg\\":{\\"barbell-bench-press\\":105}}"
+      },
+      "templates": [
+        {
+          "id": "leg_t1",
+          "name": "Classic Push",
+          "summary": "Bench focus",
+          "exerciseIds": ["barbell-bench-press"],
+          "rawTemplateJson": null
+        }
+      ],
+      "bodyMetrics": [
+        { "id": "leg_m1", "date": "2026-10-15", "weightKg": 84.2 }
+      ],
+      "meals": [
+        {
+          "id": "leg_ml1",
+          "date": "2026-10-15",
+          "name": "Greek Yogurt",
+          "mealSlot": "breakfast",
+          "calories": 220,
+          "proteinG": 24,
+          "carbsG": 16,
+          "fatG": 6
+        }
+      ]
+    }
+    ''';
+
+    final payload = BackupPayload.fromJson(jsonDecode(legacyJson) as Map<String, dynamic>);
+    await repo.importSnapshot(payload);
+    final exported = await repo.exportSnapshot();
+
+    expect(exported.sessions.single.id, 'leg_s1');
+    expect(exported.sessions.single.completedAt, isNull);
+    expect(exported.blocks.single.id, 'leg_b1');
+    expect(exported.sets.single.weightKg, 80.0);
+    expect(exported.profiles.single.id, 'commercial-gym');
+    expect(exported.settings['training_defaults'], contains('avoidJoints'));
+    expect(exported.templates.single.rawTemplateJson, isNull);
+    expect(exported.bodyMetrics.single.weightKg, 84.2);
+    expect(exported.meals.single.proteinG, 24);
+  });
 }
