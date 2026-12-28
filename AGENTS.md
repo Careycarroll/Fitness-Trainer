@@ -175,9 +175,10 @@ untouched while the earlier ones are already saved.
 
 ## Verifying your own work
 
-**Do NOT run `npm run check`, `npm run build`, `npm run cap:sync`, `./gradlew`, or full
+**Do NOT run `npm run check`, `npm run build`, `npm run cap:sync`, `./gradlew`, Kotlin-heavy tasks
+(Gradle builds, Kotlin compilation, unit/instrumented tests, lint, or APK assembly), or full
 test/build validation automatically** unless the user explicitly asks you to.
-To save tokens, the human runs verification manually.
+To save tokens, always hand those commands to the user to execute manually instead of running them yourself.
 
 At the end of each implementation, provide a single copy/pasteable terminal
 command block that chains the gate (`npm run check && npm run cap:sync`, plus
