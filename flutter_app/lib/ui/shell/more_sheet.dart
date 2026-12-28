@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+Future<void> showMoreSheet(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetCtx) {
+      return SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _MoreTile(
+                icon: Icons.settings_outlined,
+                title: 'Settings',
+                subtitle: 'Gym profiles, defaults, theme & backups',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  context.go('/settings');
+                },
+              ),
+              _MoreTile(
+                icon: Icons.menu_book_outlined,
+                title: 'Exercise Catalog',
+                subtitle: 'Browse seeded exercises & muscles',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  context.go('/catalog');
+                },
+              ),
+              _MoreTile(
+                icon: Icons.bookmarks_outlined,
+                title: 'Saved Templates',
+                subtitle: 'Reusable workout templates',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  context.go('/templates');
+                },
+              ),
+              _MoreTile(
+                icon: Icons.restaurant_outlined,
+                title: 'Meal Tracker',
+                subtitle: 'Daily calories & macros',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  context.go('/meals');
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}

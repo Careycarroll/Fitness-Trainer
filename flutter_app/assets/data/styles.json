@@ -1,0 +1,543 @@
+{
+  "schemaVersion": 1,
+  "note": "Parameters only. A style that needs a new SHAPE is a new generator in code, not a record here (ADR-010, ADR-012).",
+  "styles": [
+    {
+      "id": "powerlifting",
+      "name": "Powerlifting",
+      "domain": "load",
+      "tier": 1,
+      "repRange": {
+        "min": 1,
+        "max": 6
+      },
+      "intensityBand": {
+        "min": 0.8,
+        "max": 0.95
+      },
+      "setsPerMainLift": {
+        "min": 3,
+        "max": 6
+      },
+      "accessoryRatio": 0.3,
+      "restSeconds": {
+        "main": 240,
+        "accessory": 120
+      },
+      "workRest": null,
+      "patternEmphasis": {
+        "squat": 1.0,
+        "hinge": 1.0,
+        "push_h": 1.0,
+        "push_v": 0.4,
+        "pull_h": 0.5,
+        "pull_v": 0.4,
+        "lunge": 0.2,
+        "core": 0.3,
+        "carry": 0.1,
+        "explosive": 0.0,
+        "monostructural": 0.0,
+        "isolation": 0.5,
+        "locomotion": 0.2,
+        "mobility": 0
+      },
+      "fatigueBudget": 22,
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 7
+      },
+      "allowPatternRepeat": true,
+      "preferredSplits": [
+        "powerlifting-4",
+        "upper-lower-4",
+        "full-body-3",
+        "full-body-1",
+        "full-body-2",
+        "body-part-5"
+      ],
+      "familyRepeatCost": 3,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "bodybuilding",
+      "name": "Bodybuilding",
+      "domain": "load",
+      "tier": 1,
+      "repRange": {
+        "min": 8,
+        "max": 15
+      },
+      "intensityBand": {
+        "min": 0.6,
+        "max": 0.75
+      },
+      "setsPerMainLift": {
+        "min": 3,
+        "max": 5
+      },
+      "accessoryRatio": 0.6,
+      "restSeconds": {
+        "main": 120,
+        "accessory": 75
+      },
+      "workRest": null,
+      "patternEmphasis": {
+        "squat": 0.7,
+        "hinge": 0.6,
+        "push_h": 0.9,
+        "push_v": 0.8,
+        "pull_h": 0.9,
+        "pull_v": 0.9,
+        "lunge": 0.6,
+        "core": 0.5,
+        "carry": 0.2,
+        "explosive": 0.0,
+        "monostructural": 0.0,
+        "isolation": 0.5,
+        "locomotion": 0.2,
+        "mobility": 0
+      },
+      "fatigueBudget": 20,
+      "exercisesPerSession": {
+        "min": 6,
+        "max": 9
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "ppl-6",
+        "upper-lower-4",
+        "full-body-3",
+        "full-body-1",
+        "full-body-2",
+        "body-part-5"
+      ],
+      "familyRepeatCost": 1,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "strength",
+      "name": "General Strength",
+      "domain": "load",
+      "tier": 1,
+      "repRange": {
+        "min": 4,
+        "max": 8
+      },
+      "intensityBand": {
+        "min": 0.72,
+        "max": 0.87
+      },
+      "setsPerMainLift": {
+        "min": 3,
+        "max": 5
+      },
+      "accessoryRatio": 0.4,
+      "restSeconds": {
+        "main": 180,
+        "accessory": 90
+      },
+      "workRest": null,
+      "patternEmphasis": {
+        "squat": 0.9,
+        "hinge": 0.9,
+        "push_h": 0.9,
+        "push_v": 0.7,
+        "pull_h": 0.8,
+        "pull_v": 0.7,
+        "lunge": 0.4,
+        "core": 0.4,
+        "carry": 0.3,
+        "explosive": 0.0,
+        "monostructural": 0.0,
+        "isolation": 0.5,
+        "locomotion": 0.2,
+        "mobility": 0
+      },
+      "fatigueBudget": 21,
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 7
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "full-body-3",
+        "upper-lower-4",
+        "powerlifting-4",
+        "full-body-1",
+        "full-body-2",
+        "body-part-5"
+      ],
+      "familyRepeatCost": 2,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "core",
+      "name": "Core",
+      "domain": "load",
+      "tier": 2,
+      "repRange": {
+        "min": 8,
+        "max": 20
+      },
+      "intensityBand": {
+        "min": 0.5,
+        "max": 0.7
+      },
+      "setsPerMainLift": {
+        "min": 3,
+        "max": 4
+      },
+      "accessoryRatio": 0.7,
+      "restSeconds": {
+        "main": 75,
+        "accessory": 45
+      },
+      "workRest": null,
+      "patternEmphasis": {
+        "core": 1.0,
+        "carry": 0.7,
+        "hinge": 0.2,
+        "squat": 0.1,
+        "push_h": 0.1,
+        "push_v": 0.1,
+        "pull_h": 0.1,
+        "pull_v": 0.1,
+        "lunge": 0.1,
+        "explosive": 0.0,
+        "monostructural": 0.0,
+        "isolation": 0.5,
+        "locomotion": 0.2,
+        "mobility": 0
+      },
+      "fatigueBudget": 10,
+      "exercisesPerSession": {
+        "min": 4,
+        "max": 6
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "full-body-3",
+        "upper-lower-4",
+        "full-body-1",
+        "full-body-2",
+        "body-part-5"
+      ],
+      "familyRepeatCost": 1,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "hiit",
+      "name": "HIIT",
+      "domain": "time",
+      "tier": 2,
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "accessoryRatio": 0.0,
+      "restSeconds": {
+        "main": 60,
+        "accessory": 60
+      },
+      "workRest": {
+        "workSeconds": 40,
+        "restSeconds": 20,
+        "rounds": 8
+      },
+      "patternEmphasis": {
+        "monostructural": 1.0,
+        "hinge": 0.6,
+        "squat": 0.5,
+        "core": 0.5,
+        "push_h": 0.4,
+        "lunge": 0.4,
+        "carry": 0.2,
+        "push_v": 0.3,
+        "pull_h": 0.3,
+        "pull_v": 0.2,
+        "explosive": 0.0,
+        "isolation": 0.2,
+        "locomotion": 0.6,
+        "mobility": 0
+      },
+      "fatigueBudget": 14,
+      "exercisesPerSession": {
+        "min": 6,
+        "max": 10
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "conditioning-3"
+      ],
+      "familyRepeatCost": 2,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "cardio",
+      "name": "Cardio",
+      "domain": "time",
+      "tier": 2,
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "accessoryRatio": 0.0,
+      "restSeconds": {
+        "main": 60,
+        "accessory": 60
+      },
+      "workRest": {
+        "workSeconds": 600,
+        "restSeconds": 120,
+        "rounds": 2
+      },
+      "patternEmphasis": {
+        "monostructural": 1.0,
+        "squat": 0.0,
+        "hinge": 0.0,
+        "lunge": 0.0,
+        "push_h": 0.0,
+        "push_v": 0.0,
+        "pull_h": 0.0,
+        "pull_v": 0.0,
+        "carry": 0.0,
+        "core": 0.0,
+        "explosive": 0.0,
+        "isolation": 0.2,
+        "locomotion": 0.6,
+        "mobility": 0
+      },
+      "fatigueBudget": 12,
+      "exercisesPerSession": {
+        "min": 1,
+        "max": 3
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "conditioning-3"
+      ],
+      "familyRepeatCost": 2,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "crossfit",
+      "name": "CrossFit",
+      "domain": "time",
+      "tier": 3,
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "accessoryRatio": 0.0,
+      "restSeconds": {
+        "main": 90,
+        "accessory": 90
+      },
+      "workRest": {
+        "workSeconds": 720,
+        "restSeconds": 0,
+        "rounds": 1
+      },
+      "patternEmphasis": {
+        "explosive": 1.0,
+        "monostructural": 0.9,
+        "squat": 0.7,
+        "hinge": 0.7,
+        "core": 0.4,
+        "push_h": 0.4,
+        "push_v": 0.4,
+        "pull_h": 0.3,
+        "pull_v": 0.5,
+        "lunge": 0.4,
+        "carry": 0.3,
+        "isolation": 0.2,
+        "locomotion": 0.6,
+        "mobility": 0
+      },
+      "fatigueBudget": 18,
+      "exercisesPerSession": {
+        "min": 3,
+        "max": 6
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "conditioning-3"
+      ],
+      "familyRepeatCost": 2,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "athletic",
+      "name": "Athletic Performance",
+      "domain": "load",
+      "tier": 2,
+      "repRange": {
+        "min": 3,
+        "max": 8
+      },
+      "intensityBand": {
+        "min": 0.6,
+        "max": 0.85
+      },
+      "setsPerMainLift": {
+        "min": 3,
+        "max": 5
+      },
+      "accessoryRatio": 0.4,
+      "restSeconds": {
+        "main": 180,
+        "accessory": 90
+      },
+      "workRest": null,
+      "patternEmphasis": {
+        "explosive": 1.0,
+        "lunge": 0.8,
+        "squat": 0.8,
+        "hinge": 0.8,
+        "locomotion": 0.7,
+        "pull_v": 0.7,
+        "push_v": 0.7,
+        "core": 0.6,
+        "pull_h": 0.6,
+        "push_h": 0.6,
+        "carry": 0.5,
+        "monostructural": 0.3,
+        "isolation": 0.1,
+        "mobility": 0
+      },
+      "fatigueBudget": 16,
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 7
+      },
+      "allowPatternRepeat": false,
+      "preferredSplits": [
+        "athletic-4",
+        "full-body-3",
+        "upper-lower-4"
+      ],
+      "familyRepeatCost": 2,
+      "weekRepeatCost": 1
+    },
+    {
+      "id": "yoga",
+      "name": "Yoga Flow",
+      "domain": "mobility",
+      "tier": 2,
+      "fatigueBudget": 10,
+      "accessoryRatio": 0,
+      "patternEmphasis": {
+        "squat": 0,
+        "hinge": 0,
+        "push_h": 0,
+        "push_v": 0,
+        "pull_h": 0,
+        "pull_v": 0,
+        "lunge": 0,
+        "core": 0,
+        "carry": 0,
+        "explosive": 0,
+        "monostructural": 0,
+        "isolation": 0,
+        "locomotion": 0,
+        "mobility": 1
+      },
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "restSeconds": {
+        "main": 5,
+        "accessory": 5
+      },
+      "workRest": {
+        "workSeconds": 35,
+        "restSeconds": 5,
+        "rounds": 1
+      },
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 10
+      },
+      "preferredSplitPrefix": "mobility"
+    },
+    {
+      "id": "pilates",
+      "name": "Pilates Mat",
+      "domain": "mobility",
+      "tier": 2,
+      "fatigueBudget": 10,
+      "accessoryRatio": 0,
+      "patternEmphasis": {
+        "squat": 0,
+        "hinge": 0,
+        "push_h": 0,
+        "push_v": 0,
+        "pull_h": 0,
+        "pull_v": 0,
+        "lunge": 0,
+        "core": 0,
+        "carry": 0,
+        "explosive": 0,
+        "monostructural": 0,
+        "isolation": 0,
+        "locomotion": 0,
+        "mobility": 1
+      },
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "restSeconds": {
+        "main": 5,
+        "accessory": 5
+      },
+      "workRest": {
+        "workSeconds": 45,
+        "restSeconds": 5,
+        "rounds": 1
+      },
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 10
+      },
+      "preferredSplitPrefix": "mobility"
+    },
+    {
+      "id": "flexibility",
+      "name": "Flexibility & Recovery",
+      "domain": "mobility",
+      "tier": 2,
+      "fatigueBudget": 10,
+      "accessoryRatio": 0,
+      "patternEmphasis": {
+        "squat": 0,
+        "hinge": 0,
+        "push_h": 0,
+        "push_v": 0,
+        "pull_h": 0,
+        "pull_v": 0,
+        "lunge": 0,
+        "core": 0,
+        "carry": 0,
+        "explosive": 0,
+        "monostructural": 0,
+        "isolation": 0,
+        "locomotion": 0,
+        "mobility": 1
+      },
+      "repRange": null,
+      "intensityBand": null,
+      "setsPerMainLift": null,
+      "restSeconds": {
+        "main": 5,
+        "accessory": 5
+      },
+      "workRest": {
+        "workSeconds": 45,
+        "restSeconds": 5,
+        "rounds": 1
+      },
+      "exercisesPerSession": {
+        "min": 5,
+        "max": 10
+      },
+      "preferredSplitPrefix": "mobility"
+    }
+  ]
+}
