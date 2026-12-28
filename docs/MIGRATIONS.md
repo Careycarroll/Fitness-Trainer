@@ -143,3 +143,16 @@ overrides) and a corresponding `volumeLandmarks` object store.
 Additive — unoverridden muscles continue tracking `js/data/landmarks.json`.
 Validation enforces `0 <= mv <= mev <= mav <= mrv` and fails closed on
 invalid overrides.
+
+---
+
+## Room Schema Migration Checklist (Android)
+
+Android persistence uses Room (`AppDatabase` in `native-android/app/src/main/java/com/careycarroll/fitnesstrainer/data/db/AppDatabase.kt`)
+with `exportSchema = true` and schema JSON files written to `native-android/app/schemas/`.
+`fallbackToDestructiveMigration()` is intentionally **not** enabled (ADR-011).
+
+1. Never edit `1.json` (or any previously exported schema JSON).
+2. Increment `@Database(version = N)` in `AppDatabase.kt`.
+3. Add `MIGRATION_(N-1)_N` to `AppDatabase.ALL_MIGRATIONS`.
+4. Commit the newly generated `N.json` alongside the migration and a migration test.
