@@ -39,7 +39,8 @@ data class SharedWodRequest(
     val benchmarkId: String = "daily",
     val equipmentProfileId: String = "commercial-gym",
     val skillLevel: Int = 2,
-    val seed: Long = 101L
+    val seed: Long = 101L,
+    val avoidJoints: Set<String> = emptySet()
 )
 
 class SharedPlannerController(
@@ -94,12 +95,25 @@ class SharedPlannerController(
                 skillLevel = savedDefaults?.skillLevel ?: _request.value.skillLevel,
                 avoidJoints = trainingDefaults?.avoidJoints ?: _request.value.avoidJoints
             )
-            if (savedDefaults != null) {
-                _wodRequest.value = _wodRequest.value.copy(skillLevel = savedDefaults.skillLevel)
-            }
+            val avoidJointsSet = trainingDefaults?.avoidJoints?.toSet() ?: emptySet()
+            _wodRequest.value = _wodRequest.value.copy(
+                skillLevel = savedDefaults?.skillLevel ?: _wodRequest.value.skillLevel,
+                avoidJoints = avoidJointsSet
+            )
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)
             refreshWod(_wodRequest.value, loaded)
+
+            launch {
+                repo.observeSetting("training_defaults").collect { raw ->
+                    val td = raw?.let { runCatching { json.decodeFromString<TrainingDefaultsState>(it) }.getOrNull() }
+                    val joints = td?.avoidJoints?.toSet() ?: emptySet()
+                    if (joints != _wodRequest.value.avoidJoints) {
+                        _wodRequest.value = _wodRequest.value.copy(avoidJoints = joints)
+                        _defs.value?.let { refreshWod(_wodRequest.value, it) }
+                    }
+                }
+            }
 
             launch {
                 repo.observeSetting("planner_defaults").collect { raw ->
@@ -468,7 +482,8 @@ class SharedPlannerController(
             equipmentProfileId = req.equipmentProfileId,
             skillLevel = req.skillLevel,
             seed = req.seed,
-            defs = defs
+            defs = defs,
+            avoidJoints = req.avoidJoints
         )
         _wodSession.value = sess
         _wodDescription.value = desc

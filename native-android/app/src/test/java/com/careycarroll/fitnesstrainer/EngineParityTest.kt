@@ -215,4 +215,56 @@ class EngineParityTest {
         assertTrue("quads volume should be reported", quadsVol != null && quadsVol.direct > 0)
         assertTrue("quads direct sets should be capped at or near MRV", quadsVol!!.total <= 6.0)
     }
+
+    @Test
+    fun generateDailyWod_excludesAvoidedJoints() {
+        val base = sampleDefs()
+        val withJoints = base.copy(
+            exercises = base.exercises.map { ex ->
+                when (ex.id) {
+                    "back-squat" -> ex.copy(jointLoad = listOf("knee", "lower_back"))
+                    "goblet-squat" -> ex.copy(jointLoad = emptyList())
+                    else -> ex
+                }
+            },
+            benchmarks = listOf(
+                BenchmarkDef(
+                    id = "knee-bm",
+                    name = "Knee Heavy",
+                    description = "Heavy squats",
+                    movements = listOf(BenchmarkMovementDef("back-squat", reps = 20))
+                ),
+                BenchmarkDef(
+                    id = "safe-bm",
+                    name = "Safe WOD",
+                    description = "Joint-friendly",
+                    movements = listOf(BenchmarkMovementDef("goblet-squat", reps = 15))
+                )
+            )
+        )
+        val (hiitSess, _) = PlannerEngine.generateDailyWod(
+            track = "hiit",
+            sessionMinutes = 20,
+            benchmarkId = "daily",
+            equipmentProfileId = "home",
+            skillLevel = 2,
+            seed = 42L,
+            defs = withJoints,
+            avoidJoints = setOf("knee", "lower_back")
+        )
+        val hiitIds = hiitSess.blocks.flatMap { it.items }.map { it.exerciseId }
+        assertTrue("back-squat must be excluded from HIIT WOD", "back-squat" !in hiitIds)
+
+        val (bmSess, _) = PlannerEngine.generateDailyWod(
+            track = "crossfit",
+            sessionMinutes = 20,
+            benchmarkId = "daily",
+            equipmentProfileId = "home",
+            skillLevel = 2,
+            seed = 42L,
+            defs = withJoints,
+            avoidJoints = setOf("knee", "lower_back")
+        )
+        assertEquals("Safe WOD", bmSess.dayLabel)
+    }
 }

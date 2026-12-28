@@ -131,7 +131,8 @@ data class EngineExerciseDef(
     val scoring: String = "load",
     val jointLoad: List<String> = emptyList(),
     val position: String? = null,
-    val secondaryMuscles: List<String> = emptyList()
+    val secondaryMuscles: List<String> = emptyList(),
+    val exerciseFamily: String? = null
 )
 
 @Serializable
@@ -701,16 +702,28 @@ object PlannerEngine {
         equipmentProfileId: String,
         skillLevel: Int,
         seed: Long,
-        defs: EngineDefs
+        defs: EngineDefs,
+        avoidJoints: Set<String> = emptySet()
     ): Pair<GeneratedSession, String> {
         if (track == "crossfit" && defs.benchmarks.isNotEmpty()) {
+            val exById = defs.exercises.associateBy { it.id }
+            fun hasAvoidedJoint(bm: BenchmarkDef): Boolean =
+                avoidJoints.isNotEmpty() && bm.movements.any { mv ->
+                    exById[mv.exerciseId]?.jointLoad?.any { it in avoidJoints } == true
+                }
             val bm = if (benchmarkId == "daily") {
+                val safe = if (avoidJoints.isNotEmpty()) {
+                    defs.benchmarks.filter { !hasAvoidedJoint(it) }.ifEmpty { defs.benchmarks }
+                } else defs.benchmarks
                 val rng = SeededRng(seed)
-                rng.pick(defs.benchmarks) ?: defs.benchmarks.first()
+                rng.pick(safe) ?: safe.first()
             } else {
                 defs.benchmarks.find { it.id == benchmarkId } ?: defs.benchmarks.first()
             }
-            return expandBenchmark(bm, defs) to bm.description
+            val warning = if (hasAvoidedJoint(bm)) {
+                " · Note: includes movement(s) loading avoided joint(s): ${avoidJoints.joinToString(", ") { it.replace('_', ' ') }}"
+            } else ""
+            return expandBenchmark(bm, defs) to (bm.description + warning)
         }
 
         val profile = defs.equipmentProfiles.find { it.id == equipmentProfileId } ?: defs.equipmentProfiles.first()
@@ -719,7 +732,8 @@ object PlannerEngine {
         val eligibleAll = defs.exercises.filter { ex ->
             ex.selectable &&
                 ex.skill <= skillLevel &&
-                ex.equipment.all { it in availableEquip }
+                ex.equipment.all { it in availableEquip } &&
+                ex.jointLoad.none { it in avoidJoints }
         }
         val hiitFast = eligibleAll.filter { ex -> ex.equipment.none { it in slowSetupEquip } }
         val rng = SeededRng(seed)

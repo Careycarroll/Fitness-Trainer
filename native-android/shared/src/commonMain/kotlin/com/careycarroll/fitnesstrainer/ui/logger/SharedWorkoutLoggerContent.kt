@@ -99,8 +99,11 @@ fun SharedWorkoutLoggerContent(
     val selectedBlockIds by controller.selectedBlockIds.collectAsState()
     val completedHistory by controller.completedHistory.collectAsState()
     val progressionBanner by controller.progressionBanner.collectAsState()
+    val activeEquipment by controller.activeEquipment.collectAsState()
+    val avoidJoints by controller.avoidJoints.collectAsState()
 
     var showAddExercise by remember { mutableStateOf(false) }
+    var numericEditTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) } // (setId, field, initialText)
     var editingSetId by remember { mutableStateOf<String?>(null) }
     var noteTargetSet by remember { mutableStateOf<SharedSet?>(null) }
     var exerciseSettingsKey by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -412,7 +415,7 @@ fun SharedWorkoutLoggerContent(
                             val idx = primary.indexOfFirst { it.id == activeSet.id }.coerceAtLeast(0)
                             val isTime = (exObj?.trackingType ?: if (activeSet.durationSec != null) "time" else "weight_reps") == "time"
                             val wtDisp = activeSet.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
-                            val plates = if (!isTime) WorkoutLogic.formatInlinePlates(wtDisp, unit) else null
+                            val plates = if (!isTime) WorkoutLogic.formatInlinePlates(wtDisp, unit, exObj?.equipment) else null
                             item {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -452,11 +455,30 @@ fun SharedWorkoutLoggerContent(
                                             Text("◎ $plates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         if (!isTime) {
-                                            SharedBigStepper("Load ($unit)", WorkoutLogic.formatNum(wtDisp).ifEmpty { "0" }, { controller.stepSet(activeSet.id, "weightKg", -step) }, { controller.stepSet(activeSet.id, "weightKg", step) })
+                                            val wtStr = WorkoutLogic.formatNum(wtDisp).ifEmpty { "0" }
+                                            SharedBigStepper(
+                                                label = "Load ($unit)",
+                                                value = wtStr,
+                                                onDec = { controller.stepSet(activeSet.id, "weightKg", -step) },
+                                                onInc = { controller.stepSet(activeSet.id, "weightKg", step) },
+                                                onValueClick = { numericEditTarget = Triple(activeSet.id, "weightKg", wtStr) }
+                                            )
                                             val repsLabel = if (activeSet.setType == "amrap") "${activeSet.reps ?: 0}+ (AMRAP)" else "${activeSet.reps ?: 0}"
-                                            SharedBigStepper("Reps", repsLabel, { controller.stepSet(activeSet.id, "reps", -1.0) }, { controller.stepSet(activeSet.id, "reps", 1.0) })
+                                            SharedBigStepper(
+                                                label = "Reps",
+                                                value = repsLabel,
+                                                onDec = { controller.stepSet(activeSet.id, "reps", -1.0) },
+                                                onInc = { controller.stepSet(activeSet.id, "reps", 1.0) },
+                                                onValueClick = { numericEditTarget = Triple(activeSet.id, "reps", "${activeSet.reps ?: 0}") }
+                                            )
                                         } else {
-                                            SharedBigStepper("Duration (sec)", "${activeSet.durationSec ?: 60}s", { controller.stepSet(activeSet.id, "durationSec", -5.0) }, { controller.stepSet(activeSet.id, "durationSec", 5.0) })
+                                            SharedBigStepper(
+                                                label = "Duration (sec)",
+                                                value = "${activeSet.durationSec ?: 60}s",
+                                                onDec = { controller.stepSet(activeSet.id, "durationSec", -5.0) },
+                                                onInc = { controller.stepSet(activeSet.id, "durationSec", 5.0) },
+                                                onValueClick = { numericEditTarget = Triple(activeSet.id, "durationSec", "${activeSet.durationSec ?: 60}") }
+                                            )
                                         }
                                         AnimatedVisibility(visible = showFanfare) {
                                             Text("✓ Set Complete!", color = AppColors.Success, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -523,11 +545,30 @@ fun SharedWorkoutLoggerContent(
                                         ) {
                                             Text(badge, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp))
                                             if (!isTime) {
-                                                OutlinedButton(onClick = { controller.stepSet(st.id, "weightKg", -step) }, modifier = Modifier.weight(1f)) { Text("− ${WorkoutLogic.formatNum(wtDisp)} +") }
-                                                val rTxt = if (st.setType == "amrap") "${st.reps ?: 0}+" else "${st.reps ?: 0}r"
-                                                OutlinedButton(onClick = { controller.stepSet(st.id, "reps", 1.0) }, modifier = Modifier.weight(0.8f)) { Text(rTxt) }
+                                                val wtStr = WorkoutLogic.formatNum(wtDisp).ifEmpty { "0" }
+                                                SharedCompactStepper(
+                                                    value = wtStr,
+                                                    onDec = { controller.stepSet(st.id, "weightKg", -step) },
+                                                    onInc = { controller.stepSet(st.id, "weightKg", step) },
+                                                    onValueClick = { numericEditTarget = Triple(st.id, "weightKg", wtStr) },
+                                                    modifier = Modifier.weight(1.1f)
+                                                )
+                                                val rTxt = if (st.setType == "amrap") "${st.reps ?: 0}+" else "${st.reps ?: 0}"
+                                                SharedCompactStepper(
+                                                    value = rTxt,
+                                                    onDec = { controller.stepSet(st.id, "reps", -1.0) },
+                                                    onInc = { controller.stepSet(st.id, "reps", 1.0) },
+                                                    onValueClick = { numericEditTarget = Triple(st.id, "reps", "${st.reps ?: 0}") },
+                                                    modifier = Modifier.weight(0.9f)
+                                                )
                                             } else {
-                                                OutlinedButton(onClick = { controller.stepSet(st.id, "durationSec", 5.0) }, modifier = Modifier.weight(1.8f)) { Text("${st.durationSec ?: 60}s") }
+                                                SharedCompactStepper(
+                                                    value = "${st.durationSec ?: 60}s",
+                                                    onDec = { controller.stepSet(st.id, "durationSec", -5.0) },
+                                                    onInc = { controller.stepSet(st.id, "durationSec", 5.0) },
+                                                    onValueClick = { numericEditTarget = Triple(st.id, "durationSec", "${st.durationSec ?: 60}") },
+                                                    modifier = Modifier.weight(2f)
+                                                )
                                             }
                                             IconButton(onClick = { editingSetId = st.id }, modifier = Modifier.size(28.dp)) {
                                                 Icon(Icons.Default.MoreVert, contentDescription = "Set options", modifier = Modifier.size(16.dp))
@@ -537,7 +578,7 @@ fun SharedWorkoutLoggerContent(
                                             }
                                         }
                                         if (!isTime && st.weightKg != null && (prevWt == null || abs(wtDisp - prevWt!!) > 0.05)) {
-                                            WorkoutLogic.formatInlinePlates(wtDisp, unit)?.let { p ->
+                                            WorkoutLogic.formatInlinePlates(wtDisp, unit, ex?.equipment)?.let { p ->
                                                 Text("◎ $p", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             prevWt = wtDisp
@@ -780,20 +821,6 @@ fun SharedWorkoutLoggerContent(
                     )
                 }
                 HorizontalDivider()
-        progressionBanner?.let { msg ->
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
-            ) {
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
-        }
                 Text("Rest Timer: ${curRest}s", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { controller.updateExerciseRestSec(bId, eId, curRest - 15) }, modifier = Modifier.weight(1f)) { Text("−15s") }
@@ -849,6 +876,17 @@ fun SharedWorkoutLoggerContent(
 
     swapTargetKey?.let { (bId, oldExId) ->
         var q by remember { mutableStateOf("") }
+        val targetEx = exercises[oldExId]
+        val recommended = remember(targetEx, exercises, activeEquipment, avoidJoints) {
+            if (targetEx == null) emptyList()
+            else WorkoutLogic.rankSubstitutes(
+                target = targetEx,
+                catalog = exercises.values,
+                availableEquipment = activeEquipment,
+                avoidJoints = avoidJoints,
+                limit = 8
+            )
+        }
         val filtered = remember(exercises, q) {
             val t = q.trim().lowercase()
             exercises.values.filter { t.isEmpty() || it.name.lowercase().contains(t) }.take(40)
@@ -857,7 +895,34 @@ fun SharedWorkoutLoggerContent(
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Swap Exercise", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = q, onValueChange = { q = it }, placeholder = { Text("Search replacement…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (q.isBlank() && recommended.isNotEmpty()) {
+                        item {
+                            Text(
+                                "Recommended Substitutes",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        items(recommended, key = { "rec_${it.id}" }) { ex ->
+                            OutlinedButton(onClick = {
+                                controller.swapExercise(bId, oldExId, ex)
+                                swapTargetKey = null
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(ex.name)
+                            }
+                        }
+                        item {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                "All Exercises",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     items(filtered, key = { it.id }) { ex ->
                         OutlinedButton(onClick = {
                             controller.swapExercise(bId, oldExId, ex)
@@ -1013,20 +1078,6 @@ fun SharedWorkoutLoggerContent(
                     TextButton(onClick = { historyExerciseId = null }) { Text("Done") }
                 }
                 HorizontalDivider()
-        progressionBanner?.let { msg ->
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth().clickable { controller.dismissProgressionBanner() }
-            ) {
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
-        }
                 if (byDate.isEmpty()) {
                     Text("No completed sets logged for this exercise yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
@@ -1125,16 +1176,116 @@ fun SharedWorkoutLoggerContent(
             }
         }
     }
+    numericEditTarget?.let { (setId, field, initialText) ->
+        var text by remember(setId, field, initialText) { mutableStateOf(initialText) }
+        val isWeight = field == "weightKg"
+        val title = when (field) {
+            "weightKg" -> "Enter Load ($unit)"
+            "reps" -> "Enter Reps"
+            else -> "Enter Duration (sec)"
+        }
+        AlertDialog(
+            onDismissRequest = { numericEditTarget = null },
+            title = { Text(title) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { raw ->
+                        text = if (isWeight) raw.filter { it.isDigit() || it == '.' }
+                        else raw.filter { it.isDigit() }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (isWeight) KeyboardType.Decimal else KeyboardType.Number
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val parsed = text.toDoubleOrNull()
+                    if (parsed != null) {
+                        controller.setExactValue(setId, field, parsed)
+                    }
+                    numericEditTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { numericEditTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun SharedBigStepper(label: String, value: String, onDec: () -> Unit, onInc: () -> Unit) {
+private fun SharedCompactStepper(
+    value: String,
+    onDec: () -> Unit,
+    onInc: () -> Unit,
+    onValueClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "−",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clickable(onClick = onDec)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onValueClick)
+                    .padding(vertical = 6.dp)
+            )
+            Text(
+                text = "+",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clickable(onClick = onInc)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedBigStepper(
+    label: String,
+    value: String,
+    onDec: () -> Unit,
+    onInc: () -> Unit,
+    onValueClick: (() -> Unit)? = null
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDec) { Text("−", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-                Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    value,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = if (onValueClick != null) Modifier.clickable(onClick = onValueClick).padding(horizontal = 8.dp, vertical = 4.dp) else Modifier
+                )
                 TextButton(onClick = onInc) { Text("+", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
             }
         }

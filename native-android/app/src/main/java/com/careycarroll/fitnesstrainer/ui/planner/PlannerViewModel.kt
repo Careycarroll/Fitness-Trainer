@@ -51,7 +51,8 @@ data class WodRequest(
     val benchmarkId: String = "daily",
     val equipmentProfileId: String = "commercial-gym",
     val skillLevel: Int = 2,
-    val seed: Long = LocalDate.now().toEpochDay()
+    val seed: Long = LocalDate.now().toEpochDay(),
+    val avoidJoints: Set<String> = emptySet()
 )
 
 class PlannerViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,9 +106,10 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
                 skillLevel = savedDefaults?.skillLevel ?: _request.value.skillLevel,
                 avoidJoints = trainingDefaults?.avoidJoints ?: _request.value.avoidJoints
             )
-            if (savedDefaults != null) {
-                _wodRequest.value = _wodRequest.value.copy(skillLevel = savedDefaults.skillLevel)
-            }
+            _wodRequest.value = _wodRequest.value.copy(
+                skillLevel = savedDefaults?.skillLevel ?: _wodRequest.value.skillLevel,
+                avoidJoints = trainingDefaults?.avoidJoints?.toSet() ?: emptySet()
+            )
             _defs.value = loaded
             _program.value = PlannerEngine.generate(_request.value, loaded)
             refreshWod(_wodRequest.value, loaded)
@@ -252,7 +254,8 @@ class PlannerViewModel(application: Application) : AndroidViewModel(application)
             equipmentProfileId = req.equipmentProfileId,
             skillLevel = req.skillLevel,
             seed = req.seed,
-            defs = defs
+            defs = defs,
+            avoidJoints = req.avoidJoints
         )
         _wodSession.value = sess
         _wodDescription.value = desc

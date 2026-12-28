@@ -979,7 +979,12 @@ private fun FocusTrackView(
     val phReps = prevSt?.reps
     val phDur = prevSt?.durationSec
     val curWeightDisp = activeSet.weightKg?.let { WorkoutLogic.kgToDisplay(it, unit) } ?: 0.0
-    val plateSummary = if (!isTime) WorkoutLogic.formatInlinePlates(curWeightDisp, unit) else null
+    val equipList = remember(exObj?.equipment) {
+        exObj?.equipment?.let {
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) }.getOrNull()
+        } ?: emptyList()
+    }
+    val plateSummary = if (!isTime) WorkoutLogic.formatInlinePlates(curWeightDisp, unit, equipList) else null
 
     LazyColumn(
         modifier = modifier
@@ -1495,7 +1500,12 @@ private fun ExerciseSetCard(
                     val wtDisp = WorkoutLogic.kgToDisplay(st.weightKg, unit)
                     val changed = lastShownWeightDisp == null || kotlin.math.abs(wtDisp - lastShownWeightDisp!!) > 0.05
                     if (changed) {
-                        val plates = WorkoutLogic.formatInlinePlates(wtDisp, unit)
+                        val cardEquipList = remember(exercise?.equipment) {
+                            exercise?.equipment?.let {
+                                runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) }.getOrNull()
+                            } ?: emptyList()
+                        }
+                        val plates = WorkoutLogic.formatInlinePlates(wtDisp, unit, cardEquipList)
                         if (plates != null) {
                             val delta = lastShownWeightDisp?.let { wtDisp - it }
                             Row(

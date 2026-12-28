@@ -1,5 +1,6 @@
 package com.careycarroll.fitnesstrainer.domain
 
+import com.careycarroll.fitnesstrainer.engine.EngineExerciseDef
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -80,8 +81,26 @@ object WorkoutLogic {
         return PlateLoadResult(true, picked, fmt)
     }
 
-    fun formatInlinePlates(targetWeight: Double, unit: String): String? {
-        val bar = if (unit == "kg") 20.0 else 45.0
+    fun barWeightForEquipment(equipment: List<String>, unit: String): Double? {
+        val eq = equipment.map { it.lowercase() }.toSet()
+        return when {
+            "barbell" in eq || "trap_bar" in eq -> if (unit == "kg") 20.0 else 45.0
+            "ez_bar" in eq -> if (unit == "kg") 10.0 else 25.0
+            "leg_press" in eq || "hack_squat" in eq || "belt_squat" in eq || "t_bar_row" in eq -> 0.0
+            else -> null
+        }
+    }
+
+    fun formatInlinePlates(
+        targetWeight: Double,
+        unit: String,
+        equipment: List<String>? = null
+    ): String? {
+        val bar = if (equipment != null) {
+            barWeightForEquipment(equipment, unit) ?: return null
+        } else {
+            if (unit == "kg") 20.0 else 45.0
+        }
         if (targetWeight < bar) return null
         val plates = if (unit == "kg") {
             listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
@@ -90,12 +109,58 @@ object WorkoutLogic {
         }
         val res = computePlateLoad(targetWeight, bar, plates)
         if (!res.achievable) return null
+        if (bar == 0.0) {
+            if (res.perSide.isEmpty()) return null
+            val sideText = res.perSide.joinToString(" + ") { p ->
+                if (p.count == 1) formatNum(p.plate)
+                else List(p.count) { formatNum(p.plate) }.joinToString(" + ")
+            }
+            return "$sideText per side"
+        }
         if (res.perSide.isEmpty()) return "Bar only (${formatNum(bar)} $unit)"
         val sideText = res.perSide.joinToString(" + ") { p ->
             if (p.count == 1) formatNum(p.plate)
             else List(p.count) { formatNum(p.plate) }.joinToString(" + ")
         }
         return "$sideText per side on a ${formatNum(bar)} $unit bar"
+    }
+
+    fun rankSubstitutes(
+        target: EngineExerciseDef,
+        catalog: Collection<EngineExerciseDef>,
+        availableEquipment: Set<String> = emptySet(),
+        avoidJoints: Set<String> = emptySet(),
+        limit: Int = 8
+    ): List<EngineExerciseDef> {
+        val targetMuscles = target.primaryMuscles.toSet()
+        val safe = catalog.filter { cand ->
+            cand.id != target.id &&
+                cand.selectable &&
+                cand.jointLoad.none { it in avoidJoints }
+        }
+        val equipFiltered = if (availableEquipment.isNotEmpty()) {
+            safe.filter { cand -> cand.equipment.all { it == "bodyweight" || it in availableEquipment } }
+                .ifEmpty { safe }
+        } else safe
+
+        return equipFiltered
+            .mapNotNull { cand ->
+                val sameFamilyAndPattern = target.exerciseFamily != null &&
+                    cand.exerciseFamily == target.exerciseFamily &&
+                    cand.pattern == target.pattern
+                val samePattern = cand.pattern == target.pattern
+                val overlap = cand.primaryMuscles.count { it in targetMuscles }
+                val score = when {
+                    sameFamilyAndPattern -> 100 + overlap
+                    samePattern && overlap > 0 -> 50 + overlap
+                    overlap > 0 -> 10 + overlap
+                    else -> return@mapNotNull null
+                }
+                cand to score
+            }
+            .sortedWith(compareByDescending<Pair<EngineExerciseDef, Int>> { it.second }.thenBy { it.first.name })
+            .take(limit)
+            .map { it.first }
     }
 
     fun balanceGroupSetCounts(countsByExercise: Map<String, Int>): Map<String, Int> {

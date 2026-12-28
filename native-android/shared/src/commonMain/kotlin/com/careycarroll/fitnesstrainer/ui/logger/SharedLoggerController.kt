@@ -91,6 +91,12 @@ class SharedLoggerController(
     private val _selectedBlockIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedBlockIds: StateFlow<Set<String>> = _selectedBlockIds.asStateFlow()
 
+    private val _activeEquipment = MutableStateFlow<Set<String>>(emptySet())
+    val activeEquipment: StateFlow<Set<String>> = _activeEquipment.asStateFlow()
+
+    private val _avoidJoints = MutableStateFlow<Set<String>>(emptySet())
+    val avoidJoints: StateFlow<Set<String>> = _avoidJoints.asStateFlow()
+
     val session: StateFlow<SharedSession?> = _sessionId.flatMapLatest { sid ->
         if (sid == null) flowOf(null)
         else repo.observeRecentSessions().map { list -> list.find { it.id == sid } }
@@ -111,6 +117,18 @@ class SharedLoggerController(
         scope.launch {
             repo.getSetting("logger_layout_mode")?.let { raw ->
                 runCatching { SharedLayoutMode.valueOf(raw) }.getOrNull()?.let { _layoutMode.value = it }
+            }
+        }
+        scope.launch {
+            repo.observeProfiles().collect { profiles ->
+                val active = profiles.firstOrNull { it.isActive } ?: profiles.firstOrNull()
+                _activeEquipment.value = active?.available?.toSet() ?: emptySet()
+            }
+        }
+        scope.launch {
+            repo.observeSetting("training_defaults").collect { raw ->
+                val td = raw?.let { runCatching { json.decodeFromString<TrainingDefaultsState>(it) }.getOrNull() }
+                _avoidJoints.value = td?.avoidJoints?.toSet() ?: emptySet()
             }
         }
         scope.launch {
@@ -305,6 +323,19 @@ class SharedLoggerController(
             }
             "reps" -> st.copy(reps = max(0, (st.reps ?: 0) + delta.toInt()))
             "durationSec" -> st.copy(durationSec = max(0, (st.durationSec ?: 0) + delta.toInt()))
+            else -> st
+        }
+        scope.launch { repo.upsertSets(listOf(updated)) }
+    }
+
+    fun setExactValue(setId: String, field: String, rawValue: Double) {
+        val st = sets.value.find { it.id == setId } ?: return
+        val u = _unit.value
+        val clamped = max(0.0, rawValue)
+        val updated = when (field) {
+            "weightKg" -> st.copy(weightKg = WorkoutLogic.displayToKg(clamped, u))
+            "reps" -> st.copy(reps = clamped.toInt())
+            "durationSec" -> st.copy(durationSec = clamped.toInt())
             else -> st
         }
         scope.launch { repo.upsertSets(listOf(updated)) }
