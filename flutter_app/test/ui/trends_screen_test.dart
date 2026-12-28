@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('TrendsScreen renders timeframe chips, 15 muscle rings, and logs bodyweight', (tester) async {
+  testWidgets('TrendsScreen supports timeframe chips, presets, and adding a card', (tester) async {
     tester.view.physicalSize = const Size(1000, 3200);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -24,24 +24,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('4w'), findsOneWidget);
-    expect(find.text('8w'), findsOneWidget);
-    expect(find.text('12w'), findsOneWidget);
+    expect(find.text('1M'), findsOneWidget);
+    expect(find.text('3M'), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
     expect(find.text('chest'), findsOneWidget);
-    expect(find.text('traps'), findsOneWidget);
 
-    await tester.tap(find.text('4w'));
+    await tester.tap(find.byTooltip('Presets'));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Log Weight'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '185');
-    await tester.tap(find.text('Save'));
+    expect(find.text('Hypertrophy & Volume'), findsOneWidget);
+    await tester.tap(find.text('Hypertrophy & Volume'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('185 lb'), findsWidgets);
+    expect(find.textContaining('bullet'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

@@ -1,9 +1,10 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/db/app_database.dart';
+import '../../data/repositories/data_repository.dart';
+import '../../engine/trend_models.dart';
 import '../../engine/trends_analytics.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
@@ -11,23 +12,21 @@ import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/trends_provider.dart';
+import '../widgets/trends/distribution_charts.dart';
+import '../widgets/trends/series_charts.dart';
+import '../widgets/trends/trend_editor_sheets.dart';
 
 const _uuid = Uuid();
 
-class TrendsScreen extends ConsumerStatefulWidget {
+class TrendsScreen extends ConsumerWidget {
   const TrendsScreen({super.key});
 
   @override
-  ConsumerState<TrendsScreen> createState() => _TrendsScreenState();
-}
-
-class _TrendsScreenState extends ConsumerState<TrendsScreen> {
-  int? _timeframeDays = 56; // 8w default
-  String? _selectedExerciseId;
-
-  @override
-  Widget build(BuildContext context) {
-    final allSets = ref.watch(completedSetsWithDateProvider).valueOrNull ?? const [];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layout = ref.watch(trendsLayoutProvider);
+    final layoutNotifier = ref.read(trendsLayoutProvider.notifier);
+    final allSets = ref.watch(completedSetsWithDateProvider).valueOrNull ?? const <CompletedSetWithDate>[];
     final exercises = ref.watch(exercisesProvider).valueOrNull ?? const {};
     final defs = ref.watch(engineDefsProvider).valueOrNull;
     final bodyMetrics = ref.watch(bodyMetricsProvider).valueOrNull ?? const <BodyMetric>[];
@@ -35,8 +34,8 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
     final unit = prefs.weightUnit;
     final scheme = Theme.of(context).colorScheme;
 
-    final filtered = TrendsAnalytics.filterByDays(allSets, days: _timeframeDays);
-    final weeks = _timeframeDays != null ? _timeframeDays! / 7.0 : 8.0;
+    final filtered = TrendsAnalytics.filterByDays(allSets, days: layout.timeframe.days);
+    final weeks = layout.timeframe.days != null ? layout.timeframe.days! / 7.0 : 8.0;
     final rings = TrendsAnalytics.computeMuscleRings(
       sets: filtered,
       exercises: exercises,
@@ -44,353 +43,324 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       weeks: weeks,
     );
     final weekDots = TrendsAnalytics.currentWeekActivity(allSets);
-    final recentPrs = TrendsAnalytics.computeWeeklyPrs(
-      TrendsAnalytics.filterByDays(allSets, days: 7),
-    );
 
-    final loggedExCounts = <String, int>{};
+    final known1Rm = <String, double>{};
     for (final e in allSets) {
-      if ((e.set.weightKg ?? 0) > 0 && (e.set.reps ?? 0) > 0) {
-        loggedExCounts[e.set.exerciseId] = (loggedExCounts[e.set.exerciseId] ?? 0) + 1;
+      final w = e.set.weightKg ?? 0;
+      final r = e.set.reps ?? 0;
+      if (w > 0 && r > 0) {
+        final est = WorkoutLogic.estimate1RmKg(w, r);
+        if (est > (known1Rm[e.set.exerciseId] ?? 0)) known1Rm[e.set.exerciseId] = est;
       }
     }
-    final rankedExIds = loggedExCounts.keys.toList()
-      ..sort((a, b) => loggedExCounts[b]!.compareTo(loggedExCounts[a]!));
-    final activeExId = (_selectedExerciseId != null && rankedExIds.contains(_selectedExerciseId))
-        ? _selectedExerciseId
-        : (rankedExIds.isNotEmpty ? rankedExIds.first : null);
-    final e1rmSeries = activeExId != null
-        ? TrendsAnalytics.computeE1rmSeries(sets: filtered, exerciseId: activeExId)
-        : const <E1rmPoint>[];
-
-    final filteredMetrics = _timeframeDays == null
-        ? bodyMetrics
-        : bodyMetrics.where((m) {
-            final dt = DateTime.tryParse(m.date);
-            final cutoff = DateTime.now().subtract(Duration(days: _timeframeDays!));
-            return dt != null && !dt.isBefore(cutoff);
-          }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Trends')),
+      appBar: AppBar(
+        title: const Text('Trends'),
+        actions: [
+          IconButton(
+            tooltip: 'Presets',
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            onPressed: () => showTrendPresetsSheet(
+              context,
+              customPresets: layout.customPresets,
+              onApplyPreset: layoutNotifier.applyPreset,
+              onSaveCustomPreset: layoutNotifier.saveCustomPreset,
+              onDeleteCustomPreset: layoutNotifier.deleteCustomPreset,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Add Card',
+            icon: const Icon(Icons.add_chart),
+            onPressed: () async {
+              final card = await showAddTrendCardSheet(context, exercises: exercises);
+              if (card != null) await layoutNotifier.addCard(card);
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          SegmentedButton<int?>(
-            segments: const [
-              ButtonSegment(value: 28, label: Text('4w')),
-              ButtonSegment(value: 56, label: Text('8w')),
-              ButtonSegment(value: 84, label: Text('12w')),
-              ButtonSegment(value: null, label: Text('All')),
-            ],
-            selected: {_timeframeDays},
-            onSelectionChanged: (s) => setState(() => _timeframeDays = s.first),
-          ),
-          const SizedBox(height: 12),
-          // 1. Weekly Activity Strip
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
                 children: [
-                  Text('This Week', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      for (var i = 0; i < 7; i++)
-                        Column(
+                  IconButton(
+                    tooltip: 'Previous Dashboard',
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => layoutNotifier.cyclePreset(-1),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showTrendPresetsSheet(
+                        context,
+                        customPresets: layout.customPresets,
+                        onApplyPreset: layoutNotifier.applyPreset,
+                        onSaveCustomPreset: layoutNotifier.saveCustomPreset,
+                        onDeleteCustomPreset: layoutNotifier.deleteCustomPreset,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
-                              style: Theme.of(context).textTheme.labelSmall,
+                              layout.activePresetName,
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 4),
-                            CircleAvatar(
-                              radius: 10,
-                              backgroundColor: weekDots[i]
-                                  ? const Color(0xFF3FB950)
-                                  : scheme.surfaceContainerHighest,
+                            Text(
+                              layout.activePresetIndex >= 0
+                                  ? '${layout.activePresetIndex + 1} / ${layout.allPresets.length}'
+                                  : 'Custom · ${layout.cards.length} cards',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                             ),
                           ],
                         ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 2. 15-Muscle MEV/MRV Ring Grid
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Weekly Volume (MEV / MRV)',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 10),
-                  LayoutBuilder(
-                    builder: (_, constraints) {
-                      final cols = constraints.maxWidth > 600 ? 5 : 3;
-                      return GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: rings.length,
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          childAspectRatio: 1.0,
-                        ),
-                        itemBuilder: (_, i) {
-                          final r = rings[i];
-                          final color = switch (r.status) {
-                            MuscleVolumeStatus.belowMev => scheme.onSurfaceVariant,
-                            MuscleVolumeStatus.productive => const Color(0xFF3FB950),
-                            MuscleVolumeStatus.aboveMav => const Color(0xFFF0B429),
-                            MuscleVolumeStatus.overMrv => const Color(0xFFEF4444),
-                          };
-                          final pct = r.mrv > 0 ? (r.weeklySets / r.mrv).clamp(0.0, 1.0) : 0.0;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              showDialog<void>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: Text(r.muscle.replaceAll('_', ' ')),
-                                  content: Text(
-                                    'Avg: ${r.weeklySets.toStringAsFixed(1)} sets/wk\n'
-                                    'MEV: ${r.mev} · MAV: ${r.mav} · MRV: ${r.mrv}',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.of(ctx).pop(),
-                                      child: const Text('OK'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 44,
-                                  height: 44,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      CircularProgressIndicator(
-                                        value: pct,
-                                        strokeWidth: 5,
-                                        backgroundColor: scheme.surfaceContainerHighest,
-                                        color: color,
-                                      ),
-                                      Text(
-                                        r.weeklySets.toStringAsFixed(0),
-                                        style: Theme.of(context).textTheme.labelSmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  r.muscle.replaceAll('_', ' '),
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 3. Weekly PRs Card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Weekly PRs (7d)', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  if (recentPrs.isEmpty)
-                    const Text('Complete weighted sets this week to see PRs.')
-                  else
-                    for (final pr in recentPrs.take(6))
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(exercises[pr.exerciseId]?.name ?? pr.exerciseId),
-                        subtitle: Text(pr.date),
-                        trailing: Text(
-                          '${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(pr.weightKg, unit))} $unit × ${pr.reps}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
                       ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next Dashboard',
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => layoutNotifier.cyclePreset(1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<TrendTimeframe>(
+            segments: [
+              for (final tf in TrendTimeframe.values)
+                ButtonSegment(value: tf, label: Text(tf.label)),
+            ],
+            selected: {layout.timeframe},
+            onSelectionChanged: (s) => layoutNotifier.setTimeframe(s.first),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Column(
+                      children: [
+                        Text(
+                          const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        CircleAvatar(
+                          radius: 9,
+                          backgroundColor: weekDots[i]
+                              ? const Color(0xFF3FB950)
+                              : scheme.surfaceContainerHighest,
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          // 4. Exercise e1RM Progression Chart
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('e1RM Progression', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  if (rankedExIds.isEmpty)
-                    const Text('No completed weighted sets yet.')
-                  else ...[
-                    DropdownButtonFormField<String>(
-                      value: activeExId,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: rankedExIds
-                          .map((id) => DropdownMenuItem(
-                                value: id,
-                                child: Text(exercises[id]?.name ?? id),
-                              ))
-                          .toList(),
-                      onChanged: (v) => setState(() => _selectedExerciseId = v),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 180,
-                      child: e1rmSeries.length < 2
-                          ? const Center(child: Text('Log at least 2 sessions for a chart.'))
-                          : LineChart(
-                              LineChartData(
-                                gridData: const FlGridData(show: true),
-                                titlesData: const FlTitlesData(show: false),
-                                borderData: FlBorderData(show: false),
-                                lineBarsData: [
-                                  LineChartBarData(
-                                    isCurved: true,
-                                    color: scheme.primary,
-                                    barWidth: 3,
-                                    spots: [
-                                      for (var i = 0; i < e1rmSeries.length; i++)
-                                        FlSpot(
-                                          i.toDouble(),
-                                          WorkoutLogic.kgToDisplay(e1rmSeries[i].e1rmKg, unit),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 5. Bodyweight Tracker
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          for (final card in layout.cards)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Bodyweight', style: Theme.of(context).textTheme.titleSmall),
-                      FilledButton.tonalIcon(
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Log Weight'),
-                        onPressed: () => _logBodyweight(context, unit),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _cardTitle(card, exercises),
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (card.type == TrendCardType.measurement)
+                            TextButton.icon(
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text('Log Weight'),
+                              onPressed: () => _logBodyweight(context, ref, unit),
+                            ),
+                          IconButton(
+                            tooltip: 'Edit',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            onPressed: () async {
+                              final updated = await showEditTrendCardSheet(
+                                context,
+                                existing: card,
+                                exercises: exercises,
+                              );
+                              if (updated != null) await layoutNotifier.updateCard(updated);
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Remove',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final removed = await layoutNotifier.removeCard(card.id);
+                              if (removed != null) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: const Text('Card removed'),
+                                    action: SnackBarAction(
+                                      label: 'Undo',
+                                      onPressed: () => layoutNotifier.addCard(removed),
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 8),
+                      _buildChartBody(card, filtered, rings, bodyMetrics, exercises, known1Rm, unit),
                     ],
                   ),
-                  if (bodyMetrics.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Latest: ${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(bodyMetrics.last.weightKg, unit))} $unit (${bodyMetrics.last.date})',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  if (filteredMetrics.length >= 2)
-                    SizedBox(
-                      height: 150,
-                      child: LineChart(
-                        LineChartData(
-                          gridData: const FlGridData(show: true),
-                          titlesData: const FlTitlesData(show: false),
-                          borderData: FlBorderData(show: false),
-                          lineBarsData: [
-                            LineChartBarData(
-                              isCurved: true,
-                              color: const Color(0xFF3FB950),
-                              barWidth: 3,
-                              spots: [
-                                for (var i = 0; i < filteredMetrics.length; i++)
-                                  FlSpot(
-                                    i.toDouble(),
-                                    WorkoutLogic.kgToDisplay(filteredMetrics[i].weightKg, unit),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  for (final m in bodyMetrics.reversed.take(5))
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(m.weightKg, unit))} $unit',
-                      ),
-                      subtitle: Text(m.date),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        onPressed: () async {
-                          final repo = ref.read(dataRepositoryProvider);
-                          final messenger = ScaffoldMessenger.of(context);
-                          await repo.deleteBodyMetric(m.id);
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: const Text('Entry deleted'),
-                              action: SnackBarAction(
-                                label: 'Undo',
-                                onPressed: () => repo.upsertBodyMetric(m.toCompanion(false)),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  Future<void> _logBodyweight(BuildContext context, String unit) async {
+  String _cardTitle(TrendCardConfig card, Map<String, dynamic> exercises) {
+    final style = card.resolvedStyle.replaceAll('_', ' ');
+    return switch (card.type) {
+      TrendCardType.exercise => '${exercises[card.exerciseId]?.name ?? card.exerciseId} · ${card.metric} ($style)',
+      TrendCardType.muscle => 'Muscles · $style',
+      TrendCardType.measurement => 'Bodyweight · $style',
+      TrendCardType.training => 'Training · ${card.metric.replaceAll('_', ' ')} ($style)',
+    };
+  }
+
+  Widget _buildChartBody(
+    TrendCardConfig card,
+    List<CompletedSetWithDate> sets,
+    List<MuscleRingData> rings,
+    List<BodyMetric> bodyMetrics,
+    Map<String, dynamic> exercises,
+    Map<String, double> known1Rm,
+    String unit,
+  ) {
+    final style = card.resolvedStyle;
+
+    if (card.type == TrendCardType.muscle) {
+      return switch (style) {
+        'bars' => MuscleHorizontalBarsChart(rings: rings),
+        'radar' => MuscleRadarChart(rings: rings),
+        'bullet' => MuscleBulletChart(rings: rings),
+        'rose' => NightingaleRoseChart(rings: rings),
+        'pareto' => ParetoChart(rings: rings),
+        'donut' => TrendDonutChart(data: {for (final r in rings) r.muscle: r.weeklySets}),
+        _ => MuscleRingsGridChart(rings: rings),
+      };
+    }
+
+    if (card.type == TrendCardType.measurement) {
+      final pts = bodyMetrics
+          .map((m) => TrendPoint(m.date, WorkoutLogic.kgToDisplay(m.weightKg, unit)))
+          .toList();
+      return switch (style) {
+        'area' => TrendLineChart(points: pts, fillArea: true, color: const Color(0xFF3FB950)),
+        'bar' => TrendBarChart(points: pts, color: const Color(0xFF3FB950)),
+        _ => TrendLineChart(points: pts, color: const Color(0xFF3FB950)),
+      };
+    }
+
+    if (card.type == TrendCardType.training) {
+      if (style == 'heatmap') {
+        return ConsistencyHeatmapChart(counts: TrendsAnalytics.computeHeatmapCounts(sets));
+      }
+      if (style == 'histogram') {
+        return TrendIntensityHistogram(
+          buckets: TrendsAnalytics.computeIntensityHistogram(sets, known1Rm),
+        );
+      }
+      if (style == 'stacked') {
+        return TrendStackedBarChart(buckets: TrendsAnalytics.computeWeeklyRirStacked(sets));
+      }
+      if (style == 'waffle') {
+        return TrendWaffleChart(data: TrendsAnalytics.computeRepRangeDistribution(sets));
+      }
+      if (style == 'donut') {
+        final data = card.metric == 'rir_zones'
+            ? TrendsAnalytics.computeRirZoneDistribution(sets)
+            : TrendsAnalytics.computeRepRangeDistribution(sets);
+        return TrendDonutChart(data: data);
+      }
+      final pts = card.metric == 'tonnage'
+          ? TrendsAnalytics.computeWeeklyTonnage(sets, unit)
+          : TrendsAnalytics.computeWeeklyWorkouts(sets);
+      return switch (style) {
+        'line' => TrendLineChart(points: pts),
+        'area' => TrendLineChart(points: pts, fillArea: true),
+        'lollipop' => TrendLollipopChart(points: pts),
+        _ => TrendBarChart(points: pts),
+      };
+    }
+
+    // Exercise cards
+    final pts = TrendsAnalytics.computeExerciseSeries(sets, card.exerciseId, card.metric, unit);
+    final typedEx = exercises.cast<String, dynamic>();
+    return switch (style) {
+      'area' => TrendLineChart(points: pts, fillArea: true),
+      'bar' => TrendBarChart(points: pts),
+      'lollipop' => TrendLollipopChart(points: pts),
+      'waterfall' => TrendWaterfallChart(points: pts),
+      'combo' => TrendComboChart(
+          primary: pts,
+          overlay: TrendsAnalytics.computeExerciseSeries(
+            sets,
+            card.exerciseId,
+            card.overlayMetric ?? 'volume',
+            unit,
+          ),
+        ),
+      'scatter' => TrendScatterChart(points: pts),
+      'box' => TrendBoxRangeChart(
+          points: TrendsAnalytics.computeBoxRangeBySession(sets, card.exerciseId, unit),
+        ),
+      'bubble' => TrendBubbleChart(
+          points: TrendsAnalytics.computeBubblePoints(sets, card.exerciseId, unit),
+        ),
+      'corr_matrix' => CorrelationMatrixChart(
+          matrix: TrendsAnalytics.computeCorrelationMatrix(sets, card.exerciseId, unit),
+        ),
+      'sparklines' => SparklineTableChart(
+          entries: TrendsAnalytics.computeTopLiftSparklines(sets, Map.from(typedEx), unit),
+        ),
+      'dumbbell' => DumbbellSlopeChart(
+          entries: TrendsAnalytics.computeDumbbellSlopes(sets, Map.from(typedEx), unit),
+        ),
+      _ => TrendLineChart(points: pts),
+    };
+  }
+
+  Future<void> _logBodyweight(BuildContext context, WidgetRef ref, String unit) async {
     final tc = TextEditingController();
     final val = await showDialog<double>(
       context: context,

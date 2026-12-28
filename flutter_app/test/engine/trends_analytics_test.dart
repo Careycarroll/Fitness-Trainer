@@ -2,6 +2,7 @@ import 'package:fitness_trainer/data/assets/exercise_def.dart';
 import 'package:fitness_trainer/data/db/app_database.dart';
 import 'package:fitness_trainer/data/repositories/data_repository.dart';
 import 'package:fitness_trainer/engine/engine_models.dart';
+import 'package:fitness_trainer/engine/trend_models.dart';
 import 'package:fitness_trainer/engine/trends_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,5 +90,40 @@ void main() {
     final prs = TrendsAnalytics.computeWeeklyPrs(sets);
     expect(prs.length, 1);
     expect(prs.first.weightKg, 100);
+  });
+
+  test('TrendCardConfig and CustomTrendPreset JSON round-trip', () {
+    const preset = CustomTrendPreset(
+      id: 'p1',
+      name: 'My Dash',
+      cards: [
+        TrendCardConfig(
+          id: 'c1',
+          type: TrendCardType.exercise,
+          exerciseId: 'bench',
+          metric: 'e1rm',
+          chartStyle: 'combo',
+          overlayMetric: 'volume',
+        ),
+      ],
+    );
+    final decoded = CustomTrendPreset.fromJson(preset.toJson());
+    expect(decoded.name, 'My Dash');
+    expect(decoded.cards.single.chartStyle, 'combo');
+    expect(decoded.cards.single.overlayMetric, 'volume');
+  });
+
+  test('computeCorrelationMatrix and computeIntensityHistogram produce valid outputs', () {
+    final sets = [
+      _mkSet(id: 's1', date: '2026-12-20', exId: 'bench', weightKg: 80, reps: 8, rir: 2),
+      _mkSet(id: 's2', date: '2026-12-27', exId: 'bench', weightKg: 90, reps: 5, rir: 1),
+    ];
+    final matrix = TrendsAnalytics.computeCorrelationMatrix(sets, 'bench', 'kg');
+    expect(matrix.length, 4);
+    expect(matrix[0][0], closeTo(1.0, 0.001));
+
+    final hist = TrendsAnalytics.computeIntensityHistogram(sets, {'bench': 100.0});
+    expect(hist['75-85%'], 1);
+    expect(hist['85-95%'], 1);
   });
 }
