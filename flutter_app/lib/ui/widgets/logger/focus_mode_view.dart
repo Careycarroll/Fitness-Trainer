@@ -1,0 +1,279 @@
+import 'package:flutter/material.dart';
+
+import '../../../data/assets/exercise_def.dart';
+import '../../../data/db/app_database.dart';
+import '../../../engine/workout_logic.dart';
+import 'numeric_entry_sheet.dart';
+
+double _weightStepFor(ExerciseDef? ex, String unit) {
+  final isDbOrIso = ex != null &&
+      (ex.loadType == 'dumbbell' ||
+          ex.equipment.contains('dumbbell') ||
+          !ex.isCompound);
+  if (unit == 'kg') return isDbOrIso ? 1.0 : 2.5;
+  return isDbOrIso ? 2.5 : 5.0;
+}
+
+String _weightSuffixFor(ExerciseDef? ex, String unit) {
+  final isDb = ex != null &&
+      (ex.loadType == 'dumbbell' || ex.equipment.contains('dumbbell'));
+  return isDb ? '$unit/db' : unit;
+}
+
+class FocusModeView extends StatelessWidget {
+  const FocusModeView({
+    super.key,
+    required this.sets,
+    required this.exercises,
+    required this.focusedIndex,
+    required this.unit,
+    required this.onChangeFocus,
+    required this.onStepWeight,
+    required this.onSetWeight,
+    required this.onStepReps,
+    required this.onSetReps,
+    required this.onSetDuration,
+    required this.onToggleComplete,
+    required this.onOpenSetSettings,
+  });
+
+  final List<LoggedSet> sets;
+  final Map<String, ExerciseDef> exercises;
+  final int focusedIndex;
+  final String unit;
+  final ValueChanged<int> onChangeFocus;
+  final void Function(LoggedSet set, double delta) onStepWeight;
+  final void Function(LoggedSet set, double value) onSetWeight;
+  final void Function(LoggedSet set, int delta) onStepReps;
+  final void Function(LoggedSet set, int value) onSetReps;
+  final void Function(LoggedSet set, int value) onSetDuration;
+  final ValueChanged<LoggedSet> onToggleComplete;
+  final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    if (sets.isEmpty) {
+      return const Center(
+        child: Text('Tap "+ Exercise" to start logging.'),
+      );
+    }
+
+    final idx = focusedIndex.clamp(0, sets.length - 1);
+    final activeSet = sets[idx];
+    final ex = exercises[activeSet.exerciseId];
+    final isTime = (ex?.trackingType ?? (activeSet.durationSec != null ? 'time' : 'weight_reps')) == 'time';
+    final wtDisp = WorkoutLogic.kgToDisplay(activeSet.weightKg, unit);
+    final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
+    final step = _weightStepFor(ex, unit);
+    final suffix = _weightSuffixFor(ex, unit);
+    final plates = !isTime
+        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex?.equipment)
+        : null;
+    final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
+    final scheme = Theme.of(context).colorScheme;
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: scheme.primary.withValues(alpha: 0.5), width: 1.5),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    ActionChip(
+                      label: Text(badge, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: () => onOpenSetSettings(activeSet, ex),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ex?.name ?? activeSet.exerciseId,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                          Text(
+                            'Set ${idx + 1} / ${sets.length}${activeSet.isPr == 1 ? ' · PR!' : ''}',
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: () => onOpenSetSettings(activeSet, ex),
+                    ),
+                  ],
+                ),
+                if (plates != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '◎ $plates',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (!isTime) ...[
+                  _BigSplitStepper(
+                    label: 'Load ($suffix)',
+                    value: wtStr,
+                    onDec: () => onStepWeight(activeSet, -step),
+                    onInc: () => onStepWeight(activeSet, step),
+                    onTapValue: () async {
+                      final entered = await showNumericEntrySheet(
+                        context,
+                        title: 'Enter Load ($suffix)',
+                        initialValue: wtStr,
+                        allowDecimal: true,
+                        suffix: suffix,
+                      );
+                      if (entered != null) onSetWeight(activeSet, entered);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _BigSplitStepper(
+                    label: 'Reps',
+                    value: '${activeSet.reps ?? 0}',
+                    onDec: () => onStepReps(activeSet, -1),
+                    onInc: () => onStepReps(activeSet, 1),
+                    onTapValue: () async {
+                      final entered = await showNumericEntrySheet(
+                        context,
+                        title: 'Enter Reps',
+                        initialValue: '${activeSet.reps ?? 0}',
+                        allowDecimal: false,
+                      );
+                      if (entered != null) onSetReps(activeSet, entered.round());
+                    },
+                  ),
+                ] else ...[
+                  _BigSplitStepper(
+                    label: 'Duration (sec)',
+                    value: '${activeSet.durationSec ?? 45}s',
+                    onDec: () => onSetDuration(activeSet, ((activeSet.durationSec ?? 45) - 5).clamp(0, 7200)),
+                    onInc: () => onSetDuration(activeSet, ((activeSet.durationSec ?? 45) + 5).clamp(0, 7200)),
+                    onTapValue: () async {
+                      final entered = await showNumericEntrySheet(
+                        context,
+                        title: 'Enter Duration (sec)',
+                        initialValue: '${activeSet.durationSec ?? 45}',
+                        allowDecimal: false,
+                        suffix: 's',
+                      );
+                      if (entered != null) onSetDuration(activeSet, entered.round());
+                    },
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: () => onToggleComplete(activeSet),
+                  icon: Icon(activeSet.isComplete == 1 ? Icons.check_circle : Icons.check),
+                  label: Text(activeSet.isComplete == 1 ? 'Completed' : 'Complete Set'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: idx > 0 ? () => onChangeFocus(idx - 1) : null,
+                child: const Text('< Prev'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: idx < sets.length - 1 ? () => onChangeFocus(idx + 1) : null,
+                child: const Text('Next >'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _BigSplitStepper extends StatelessWidget {
+  const _BigSplitStepper({
+    required this.label,
+    required this.value,
+    required this.onDec,
+    required this.onInc,
+    required this.onTapValue,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onDec;
+  final VoidCallback onInc;
+  final VoidCallback onTapValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.remove),
+                onPressed: onDec,
+              ),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onTapValue,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Center(
+                      child: Text(
+                        value,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add),
+                onPressed: onInc,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

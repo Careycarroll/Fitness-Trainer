@@ -5,12 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'providers/app_providers.dart';
 import 'providers/settings_provider.dart';
 import 'ui/screens/catalog_placeholder.dart';
-import 'ui/screens/log_home_placeholder.dart';
+import 'ui/screens/log_home_screen.dart';
 import 'ui/screens/meals_placeholder.dart';
 import 'ui/screens/planner_placeholder.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/screens/templates_placeholder.dart';
 import 'ui/screens/trends_placeholder.dart';
+import 'ui/screens/workout_logger_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -24,7 +25,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
           child: child,
         ),
         routes: [
-          GoRoute(path: '/', builder: (_, __) => const LogHomePlaceholder()),
+          GoRoute(path: '/', builder: (_, __) => const LogHomeScreen()),
           GoRoute(path: '/plan', builder: (_, __) => const PlannerPlaceholder()),
           GoRoute(path: '/trends', builder: (_, __) => const TrendsPlaceholder()),
           GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
@@ -32,6 +33,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/templates', builder: (_, __) => const TemplatesPlaceholder()),
           GoRoute(path: '/meals', builder: (_, __) => const MealsPlaceholder()),
         ],
+      ),
+      GoRoute(
+        path: '/session/:sessionId',
+        builder: (_, state) => WorkoutLoggerScreen(
+          sessionId: state.pathParameters['sessionId']!,
+        ),
       ),
     ],
   );

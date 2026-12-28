@@ -1,0 +1,100 @@
+import 'package:flutter/material.dart';
+
+import '../../../data/db/app_database.dart';
+
+class SessionSummaryCard extends StatelessWidget {
+  const SessionSummaryCard({
+    super.key,
+    required this.session,
+    required this.onPrimaryAction,
+    required this.onReschedule,
+    required this.onDuplicateToToday,
+    required this.onDelete,
+  });
+
+  final WorkoutSession session;
+  final VoidCallback onPrimaryAction;
+  final VoidCallback onReschedule;
+  final VoidCallback onDuplicateToToday;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (statusLabel, statusColor, actionLabel) = switch (session.status) {
+      'completed' => ('Completed', const Color(0xFF3FB950), 'Open'),
+      'in_progress' => ('In Progress', scheme.primary, 'Resume'),
+      _ => ('Planned', scheme.onSurfaceVariant, 'Start'),
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session.title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: statusColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        session.source,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: onPrimaryAction,
+              child: Text(actionLabel),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (val) {
+                switch (val) {
+                  case 'reschedule':
+                    onReschedule();
+                  case 'duplicate':
+                    onDuplicateToToday();
+                  case 'delete':
+                    onDelete();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'reschedule', child: Text('Reschedule')),
+                PopupMenuItem(value: 'duplicate', child: Text('Duplicate to Today')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
