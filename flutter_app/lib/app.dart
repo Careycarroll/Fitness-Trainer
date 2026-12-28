@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import 'providers/app_providers.dart';
 import 'providers/settings_provider.dart';
-import 'ui/screens/catalog_placeholder.dart';
+import 'ui/screens/catalog_screen.dart';
 import 'ui/screens/log_home_screen.dart';
-import 'ui/screens/meals_placeholder.dart';
-import 'ui/screens/planner_placeholder.dart';
+import 'ui/screens/meals_screen.dart';
+import 'ui/screens/planner_screen.dart';
 import 'ui/screens/settings_screen.dart';
-import 'ui/screens/templates_placeholder.dart';
-import 'ui/screens/trends_placeholder.dart';
+import 'ui/screens/templates_screen.dart';
+import 'ui/screens/trends_screen.dart';
 import 'ui/screens/workout_logger_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
@@ -26,12 +26,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
         ),
         routes: [
           GoRoute(path: '/', builder: (_, __) => const LogHomeScreen()),
-          GoRoute(path: '/plan', builder: (_, __) => const PlannerPlaceholder()),
-          GoRoute(path: '/trends', builder: (_, __) => const TrendsPlaceholder()),
+          GoRoute(path: '/plan', builder: (_, __) => const PlannerScreen()),
+          GoRoute(path: '/trends', builder: (_, __) => const TrendsScreen()),
           GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
-          GoRoute(path: '/catalog', builder: (_, __) => const CatalogPlaceholder()),
-          GoRoute(path: '/templates', builder: (_, __) => const TemplatesPlaceholder()),
-          GoRoute(path: '/meals', builder: (_, __) => const MealsPlaceholder()),
+          GoRoute(path: '/catalog', builder: (_, __) => const CatalogScreen()),
+          GoRoute(path: '/templates', builder: (_, __) => const TemplatesScreen()),
+          GoRoute(path: '/meals', builder: (_, __) => const MealsScreen()),
         ],
       ),
       GoRoute(

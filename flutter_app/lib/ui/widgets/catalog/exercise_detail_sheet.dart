@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../data/assets/exercise_def.dart';
+import '../../../engine/workout_logic.dart';
+import '../../../providers/app_providers.dart';
+import '../../../providers/engine_providers.dart';
+import '../../../providers/feature_providers.dart';
+import '../../../providers/settings_provider.dart';
+
+Future<void> showExerciseDetailSheet(
+  BuildContext context,
+  ExerciseDef exercise,
+) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _ExerciseDetailSheetContent(exercise: exercise),
+  );
+}
+
+class _ExerciseDetailSheetContent extends ConsumerWidget {
+  const _ExerciseDetailSheetContent({required this.exercise});
+  final ExerciseDef exercise;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final instructions = ref.watch(instructionsProvider).valueOrNull ?? const {};
+    final exercises = ref.watch(exercisesProvider).valueOrNull ?? const {};
+    final activeEquip = ref.watch(activeEquipmentSetProvider);
+    final avoidJoints = ref.watch(appPreferencesProvider).avoidJoints.toSet();
+    final inst = instructions[exercise.id];
+    final subs = WorkoutLogic.rankSubstitutes(
+      target: exercise,
+      catalog: exercises.values,
+      availableEquipment: activeEquip,
+      avoidJoints: avoidJoints,
+      limit: 5,
+    );
+    final scheme = Theme.of(context).colorScheme;
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.72,
+      maxChildSize: 0.92,
+      minChildSize: 0.4,
+      builder: (_, scrollCtrl) => ListView(
+        controller: scrollCtrl,
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            exercise.name,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Chip(label: Text(exercise.trackingType.replaceAll('_', ' '))),
+              for (final eq in exercise.equipment)
+                Chip(label: Text(eq.replaceAll('_', ' '))),
+              for (final j in exercise.jointLoad)
+                Chip(label: Text('Joint: ${j.replaceAll('_', ' ')}')),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('Target Muscles', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final m in exercise.primaryMuscles)
+                Chip(
+                  backgroundColor: scheme.primary.withValues(alpha: 0.2),
+                  label: Text(m.replaceAll('_', ' ')),
+                ),
+              for (final m in exercise.secondaryMuscles)
+                Chip(label: Text(m.replaceAll('_', ' '))),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text('Form Instructions', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          if (inst == null || inst.steps.isEmpty)
+            const Text('No step-by-step instructions available for this exercise.')
+          else
+            for (var i = 0; i < inst.steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('${i + 1}. ${inst.steps[i]}'),
+              ),
+          const SizedBox(height: 14),
+          if (subs.isNotEmpty) ...[
+            Text('Smart Substitutes', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 6),
+            for (final sub in subs)
+              ListTile(
+                dense: true,
+                title: Text(sub.name),
+                subtitle: Text(sub.pattern),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showExerciseDetailSheet(context, sub);
+                },
+              ),
+          ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy YouTube Form Search URL'),
+            onPressed: () {
+              final url = WorkoutLogic.youtubeFormSearchUrl(exercise.name);
+              Clipboard.setData(ClipboardData(text: url));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Copied YouTube search URL')),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

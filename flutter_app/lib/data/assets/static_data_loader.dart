@@ -5,6 +5,21 @@ import 'package:flutter/services.dart';
 import '../models/backup_payload.dart';
 import 'exercise_def.dart';
 
+class ExerciseInstruction {
+  final List<String> steps;
+  final String source;
+
+  const ExerciseInstruction({required this.steps, required this.source});
+
+  factory ExerciseInstruction.fromJson(Map<String, dynamic> j) =>
+      ExerciseInstruction(
+        steps: (j['steps'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        source: (j['source'] as String?) ?? '',
+      );
+}
+
 class StaticDataLoader {
   StaticDataLoader({AssetBundle? bundle}) : _bundle = bundle ?? rootBundle;
 
@@ -19,6 +34,7 @@ class StaticDataLoader {
   Map<String, dynamic>? _substitutionWeights;
   Map<String, dynamic>? _staticPrograms;
   Map<String, dynamic>? _mobilityFlows;
+  Map<String, ExerciseInstruction>? _instructions;
 
   Future<Map<String, ExerciseDef>> loadExercises() async {
     if (_exercises != null) return _exercises!;
@@ -66,6 +82,16 @@ class StaticDataLoader {
 
   Future<Map<String, dynamic>> loadMobilityFlows() async =>
       _mobilityFlows ??= await _loadJsonMap('assets/data/mobility-flows.json');
+
+  Future<Map<String, ExerciseInstruction>> loadInstructions() async {
+    if (_instructions != null) return _instructions!;
+    final raw = await _loadJsonMap('assets/data/instructions.json');
+    final mapRaw = raw['instructions'] as Map<String, dynamic>? ?? const {};
+    _instructions = mapRaw.map(
+      (k, v) => MapEntry(k, ExerciseInstruction.fromJson(v as Map<String, dynamic>)),
+    );
+    return _instructions!;
+  }
 
   Future<Map<String, dynamic>> _loadJsonMap(String assetPath) async {
     final raw = await _bundle.loadString(assetPath);

@@ -470,4 +470,91 @@ class DriftDataRepository implements DataRepository {
       });
     });
   }
+
+  @override
+  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate() {
+    final query = db.select(db.loggedSets).join([
+      innerJoin(
+        db.workoutSessions,
+        db.workoutSessions.id.equalsExp(db.loggedSets.sessionId),
+      ),
+    ])
+      ..where(db.loggedSets.isComplete.equals(1))
+      ..orderBy([
+        OrderingTerm.asc(db.workoutSessions.date),
+        OrderingTerm.asc(db.loggedSets.orderIndex),
+      ]);
+
+    return query.watch().map((rows) {
+      return rows.map((row) {
+        final s = row.readTable(db.loggedSets);
+        final sess = row.readTable(db.workoutSessions);
+        return CompletedSetWithDate(
+          set: s,
+          sessionDate: sess.date,
+          sessionTitle: sess.title,
+        );
+      }).toList();
+    });
+  }
+
+  @override
+  Stream<List<WorkoutTemplate>> watchTemplates() {
+    return (db.select(db.workoutTemplates)
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .watch();
+  }
+
+  @override
+  Future<void> upsertTemplate(WorkoutTemplatesCompanion template) async {
+    await db.into(db.workoutTemplates).insertOnConflictUpdate(template);
+  }
+
+  @override
+  Future<void> deleteTemplate(String id) async {
+    await (db.delete(db.workoutTemplates)..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Stream<List<BodyMetric>> watchBodyMetrics() {
+    return (db.select(db.bodyMetrics)
+          ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+        .watch();
+  }
+
+  @override
+  Future<void> upsertBodyMetric(BodyMetricsCompanion metric) async {
+    await db.into(db.bodyMetrics).insertOnConflictUpdate(metric);
+  }
+
+  @override
+  Future<void> deleteBodyMetric(String id) async {
+    await (db.delete(db.bodyMetrics)..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Stream<List<MealLog>> watchMealsByDate(String isoDate) {
+    return (db.select(db.mealLogs)
+          ..where((t) => t.date.equals(isoDate))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .watch();
+  }
+
+  @override
+  Stream<List<MealLog>> watchRecentMeals({int limit = 50}) {
+    return (db.select(db.mealLogs)
+          ..orderBy([(t) => OrderingTerm.desc(t.date)])
+          ..limit(limit))
+        .watch();
+  }
+
+  @override
+  Future<void> upsertMeal(MealLogsCompanion meal) async {
+    await db.into(db.mealLogs).insertOnConflictUpdate(meal);
+  }
+
+  @override
+  Future<void> deleteMeal(String id) async {
+    await (db.delete(db.mealLogs)..where((t) => t.id.equals(id))).go();
+  }
 }

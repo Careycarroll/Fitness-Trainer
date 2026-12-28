@@ -1,0 +1,93 @@
+import 'package:fitness_trainer/data/assets/exercise_def.dart';
+import 'package:fitness_trainer/data/db/app_database.dart';
+import 'package:fitness_trainer/data/repositories/data_repository.dart';
+import 'package:fitness_trainer/engine/engine_models.dart';
+import 'package:fitness_trainer/engine/trends_analytics.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+CompletedSetWithDate _mkSet({
+  required String id,
+  required String date,
+  required String exId,
+  double weightKg = 100,
+  int reps = 5,
+  String setType = 'working',
+  double rir = 2,
+  int isPr = 0,
+}) {
+  return CompletedSetWithDate(
+    sessionDate: date,
+    sessionTitle: 'Session',
+    set: LoggedSet(
+      id: id,
+      sessionId: 's1',
+      blockId: 'b1',
+      exerciseId: exId,
+      orderIndex: 0,
+      setType: setType,
+      weightKg: weightKg,
+      reps: reps,
+      rir: rir,
+      isComplete: 1,
+      isPr: isPr,
+    ),
+  );
+}
+
+void main() {
+  test('computeMuscleRings counts primary 1.0x, secondary 0.5x, and classifies MEV/MRV', () {
+    final exercises = {
+      'bench': const ExerciseDef(
+        id: 'bench',
+        name: 'Bench',
+        primaryMuscles: ['chest'],
+        secondaryMuscles: ['triceps'],
+      ),
+    };
+    final landmarks = {
+      'chest': const VolumeLandmarkDef(mv: 4, mev: 8, mav: 14, mrv: 18),
+      'triceps': const VolumeLandmarkDef(mv: 4, mev: 6, mav: 12, mrv: 16),
+    };
+    final sets = List.generate(
+      10,
+      (i) => _mkSet(id: 's$i', date: '2026-12-28', exId: 'bench'),
+    );
+
+    final rings = TrendsAnalytics.computeMuscleRings(
+      sets: sets,
+      exercises: exercises,
+      landmarks: landmarks,
+      weeks: 1.0,
+    );
+    final chest = rings.firstWhere((r) => r.muscle == 'chest');
+    final triceps = rings.firstWhere((r) => r.muscle == 'triceps');
+
+    expect(chest.weeklySets, 10.0);
+    expect(chest.status, MuscleVolumeStatus.productive);
+    expect(triceps.weeklySets, 5.0);
+    expect(triceps.status, MuscleVolumeStatus.belowMev);
+  });
+
+  test('computeE1rmSeries caps high reps at 12 and picks best per date', () {
+    final sets = [
+      _mkSet(id: 's1', date: '2026-12-20', exId: 'squat', weightKg: 100, reps: 15),
+      _mkSet(id: 's2', date: '2026-12-20', exId: 'squat', weightKg: 100, reps: 12),
+      _mkSet(id: 's3', date: '2026-12-27', exId: 'squat', weightKg: 110, reps: 5),
+    ];
+
+    final series = TrendsAnalytics.computeE1rmSeries(sets: sets, exerciseId: 'squat');
+    expect(series.length, 2);
+    expect(series[0].e1rmKg, closeTo(140.0, 0.01));
+    expect(series[1].e1rmKg, closeTo(128.33, 0.01));
+  });
+
+  test('computeWeeklyPrs returns best set per exercise', () {
+    final sets = [
+      _mkSet(id: 's1', date: '2026-12-25', exId: 'bench', weightKg: 90, reps: 5),
+      _mkSet(id: 's2', date: '2026-12-28', exId: 'bench', weightKg: 100, reps: 5, isPr: 1),
+    ];
+    final prs = TrendsAnalytics.computeWeeklyPrs(sets);
+    expect(prs.length, 1);
+    expect(prs.first.weightKg, 100);
+  });
+}

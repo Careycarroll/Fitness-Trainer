@@ -470,12 +470,14 @@ class GeneratedProgram {
 class StaticProgramDef {
   final String id;
   final String name;
+  final String category;
   final String summary;
   final List<GeneratedWeek> weeks;
 
   const StaticProgramDef({
     required this.id,
     required this.name,
+    this.category = 'Classic',
     this.summary = '',
     this.weeks = const [],
   });
@@ -483,6 +485,7 @@ class StaticProgramDef {
   factory StaticProgramDef.fromJson(Map<String, dynamic> j) => StaticProgramDef(
         id: j['id'] as String,
         name: j['name'] as String,
+        category: (j['category'] as String?) ?? 'Classic',
         summary: (j['summary'] as String?) ?? '',
         weeks: (j['weeks'] as List<dynamic>? ?? [])
             .map((e) => GeneratedWeek.fromJson(e as Map<String, dynamic>))

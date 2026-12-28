@@ -1,6 +1,18 @@
 import '../db/app_database.dart';
 import '../models/backup_payload.dart';
 
+class CompletedSetWithDate {
+  final LoggedSet set;
+  final String sessionDate;
+  final String sessionTitle;
+
+  const CompletedSetWithDate({
+    required this.set,
+    required this.sessionDate,
+    required this.sessionTitle,
+  });
+}
+
 abstract class DataRepository {
   // Reactive streams
   Stream<List<WorkoutSession>> watchSessionsInRange(String startDate, String endDate);
@@ -39,4 +51,23 @@ abstract class DataRepository {
   // Backup v2
   Future<BackupPayload> exportSnapshot();
   Future<void> importSnapshot(BackupPayload payload);
+
+  // Trends
+  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate();
+
+  // Templates
+  Stream<List<WorkoutTemplate>> watchTemplates();
+  Future<void> upsertTemplate(WorkoutTemplatesCompanion template);
+  Future<void> deleteTemplate(String id);
+
+  // Body Metrics
+  Stream<List<BodyMetric>> watchBodyMetrics();
+  Future<void> upsertBodyMetric(BodyMetricsCompanion metric);
+  Future<void> deleteBodyMetric(String id);
+
+  // Meal Logs
+  Stream<List<MealLog>> watchMealsByDate(String isoDate);
+  Stream<List<MealLog>> watchRecentMeals({int limit = 50});
+  Future<void> upsertMeal(MealLogsCompanion meal);
+  Future<void> deleteMeal(String id);
 }
