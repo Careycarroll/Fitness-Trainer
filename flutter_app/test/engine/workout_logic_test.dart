@@ -1,0 +1,184 @@
+import 'package:fitness_trainer/data/assets/exercise_def.dart';
+import 'package:fitness_trainer/engine/workout_logic.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('Units & formatting', () {
+    test('kg <-> lb round-trip and formatNum', () {
+      expect(WorkoutLogic.kgToDisplay(100, 'kg'), 100.0);
+      expect(WorkoutLogic.kgToDisplay(100, 'lb'), closeTo(220.5, 0.1));
+      expect(WorkoutLogic.displayToKg(135, 'lb')!, closeTo(61.235, 0.01));
+      expect(WorkoutLogic.formatNum(100.0), '100');
+      expect(WorkoutLogic.formatNum(22.5), '22.5');
+    });
+  });
+
+  group('estimate1RmKg', () {
+    test('handles 1, 5, 10, 12, and caps 15 & 20 reps at 12-rep Epley', () {
+      expect(WorkoutLogic.estimate1RmKg(0, 5), 0.0);
+      expect(WorkoutLogic.estimate1RmKg(100, 0), 0.0);
+      expect(WorkoutLogic.estimate1RmKg(100, 1), 100.0);
+      expect(WorkoutLogic.estimate1RmKg(100, 5), closeTo(116.67, 0.01));
+      expect(WorkoutLogic.estimate1RmKg(100, 10), closeTo(133.33, 0.01));
+      final at12 = WorkoutLogic.estimate1RmKg(100, 12);
+      expect(at12, closeTo(140.0, 0.01));
+      expect(WorkoutLogic.estimate1RmKg(100, 15), at12);
+      expect(WorkoutLogic.estimate1RmKg(100, 20), at12);
+    });
+  });
+
+  group('Plate math', () {
+    test('matches equipment bar weight and returns null for non-plate-loaded implements', () {
+      expect(
+        WorkoutLogic.formatInlinePlates(135, 'lb', equipment: ['barbell']),
+        '45 per side on a 45 lb bar',
+      );
+      expect(
+        WorkoutLogic.formatInlinePlates(135, 'lb', equipment: ['trap_bar']),
+        '45 per side on a 45 lb bar',
+      );
+      expect(
+        WorkoutLogic.formatInlinePlates(65, 'lb', equipment: ['ez_bar']),
+        '10 + 10 per side on a 25 lb bar',
+      );
+      expect(
+        WorkoutLogic.formatInlinePlates(180, 'lb', equipment: ['leg_press']),
+        '45 + 45 per side',
+      );
+      expect(WorkoutLogic.formatInlinePlates(50, 'lb', equipment: ['dumbbell']), isNull);
+      expect(WorkoutLogic.formatInlinePlates(50, 'lb', equipment: ['kettlebell']), isNull);
+      expect(WorkoutLogic.formatInlinePlates(50, 'lb', equipment: ['cable']), isNull);
+      expect(WorkoutLogic.formatInlinePlates(0, 'lb', equipment: ['bodyweight']), isNull);
+    });
+  });
+
+  group('rankSubstitutes', () {
+    test('ranks same family+pattern first and filters avoidJoints & equipment', () {
+      const target = ExerciseDef(
+        id: 'back-squat',
+        name: 'Back Squat',
+        pattern: 'squat',
+        equipment: ['barbell'],
+        primaryMuscles: ['quads'],
+        exerciseFamily: 'squat_bilateral',
+        jointLoad: ['knee'],
+      );
+      const sameFamily = ExerciseDef(
+        id: 'front-squat',
+        name: 'Front Squat',
+        pattern: 'squat',
+        equipment: ['barbell'],
+        primaryMuscles: ['quads'],
+        exerciseFamily: 'squat_bilateral',
+        jointLoad: ['wrist'],
+      );
+      const samePattern = ExerciseDef(
+        id: 'goblet-squat',
+        name: 'Goblet Squat',
+        pattern: 'squat',
+        equipment: ['dumbbell'],
+        primaryMuscles: ['quads'],
+      );
+      const avoided = ExerciseDef(
+        id: 'split-squat',
+        name: 'Split Squat',
+        pattern: 'lunge',
+        equipment: ['dumbbell'],
+        primaryMuscles: ['quads'],
+        jointLoad: ['knee'],
+      );
+      const muscleOnly = ExerciseDef(
+        id: 'leg-ext',
+        name: 'Leg Extension',
+        pattern: 'isolation',
+        equipment: ['machine'],
+        primaryMuscles: ['quads'],
+      );
+
+      final ranked = WorkoutLogic.rankSubstitutes(
+        target: target,
+        catalog: const [target, muscleOnly, avoided, samePattern, sameFamily],
+        availableEquipment: const {'barbell', 'dumbbell', 'machine'},
+        avoidJoints: const {'knee'},
+      );
+      expect(ranked.map((e) => e.id).toList(), ['front-squat', 'goblet-squat', 'leg-ext']);
+    });
+  });
+
+  group('Conditioning state', () {
+    test('emom, amrap, tabata, circuit, for_time', () {
+      final emom = WorkoutLogic.computeConditioningState(
+        mode: 'emom',
+        elapsedSec: 65,
+        roundsTarget: 4,
+        movements: const ['A', 'B'],
+        roundLabels: const ['10 A', '15 B'],
+      );
+      expect(emom.currentRound, 2);
+      expect(emom.displayClock, '00:55');
+      expect(emom.currentMovement, '15 B');
+
+      final amrap = WorkoutLogic.computeConditioningState(
+        mode: 'amrap',
+        elapsedSec: 120,
+        timeCapSec: 600,
+        movements: const ['Run', 'Burpees'],
+        roundLabels: const [],
+      );
+      expect(amrap.displayClock, '08:00');
+      expect(amrap.completed, isFalse);
+
+      final tabata = WorkoutLogic.computeConditioningState(
+        mode: 'tabata',
+        elapsedSec: 22,
+        roundsTarget: 8,
+        movements: const ['Jump Squat'],
+        roundLabels: const [],
+      );
+      expect(tabata.phase, 'rest');
+      expect(tabata.displayClock, '00:08');
+
+      final circuit = WorkoutLogic.computeConditioningState(
+        mode: 'circuit',
+        elapsedSec: 35,
+        roundsTarget: 2,
+        movements: const ['S1', 'S2'],
+        roundLabels: const [],
+        intervalWorkSec: 30,
+        intervalRestSec: 15,
+      );
+      expect(circuit.phase, 'rest');
+      expect(circuit.currentRound, 1);
+
+      final forTime = WorkoutLogic.computeConditioningState(
+        mode: 'for_time',
+        elapsedSec: 90,
+        timeCapSec: 300,
+        movements: const ['Row'],
+        roundLabels: const [],
+      );
+      expect(forTime.displayClock, '01:30');
+      expect(forTime.completed, isFalse);
+    });
+  });
+
+  group('Set badges & ADR-040 effective weight', () {
+    test('setTypeBadge and effectiveSetWeight', () {
+      expect(WorkoutLogic.setTypeBadge('warmup', null, 1), 'W');
+      expect(WorkoutLogic.setTypeBadge('drop', 2, 1), 'D2');
+      expect(WorkoutLogic.setTypeBadge('myorep', 1, 1), 'M1');
+      expect(WorkoutLogic.setTypeBadge('rest_pause', 1, 1), 'RP1');
+      expect(WorkoutLogic.setTypeBadge('cluster', 1, 1), 'C1');
+      expect(WorkoutLogic.setTypeBadge('backoff', null, 1), 'B');
+      expect(WorkoutLogic.setTypeBadge('failure', null, 1), 'F');
+      expect(WorkoutLogic.setTypeBadge('amrap', null, 3), '3+');
+      expect(WorkoutLogic.setTypeBadge('working', null, 2), 'S2');
+
+      expect(WorkoutLogic.effectiveSetWeight('warmup', 2), 0.0);
+      expect(WorkoutLogic.effectiveSetWeight('drop', 0, hasParent: true), 0.5);
+      expect(WorkoutLogic.effectiveSetWeight('backoff', 2), 0.5);
+      expect(WorkoutLogic.effectiveSetWeight('working', 4.5), 0.5);
+      expect(WorkoutLogic.effectiveSetWeight('working', 2), 1.0);
+    });
+  });
+}

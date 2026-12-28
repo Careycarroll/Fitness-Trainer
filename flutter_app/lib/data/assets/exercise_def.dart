@@ -21,6 +21,7 @@ class ExerciseDef {
   final int? repLow;
   final int? repHigh;
   final String? sourceFile;
+  final String? position;
 
   const ExerciseDef({
     required this.id,
@@ -45,6 +46,7 @@ class ExerciseDef {
     this.repLow,
     this.repHigh,
     this.sourceFile,
+    this.position,
   });
 
   factory ExerciseDef.fromJson(Map<String, dynamic> j) => ExerciseDef(
@@ -70,6 +72,7 @@ class ExerciseDef {
         repLow: (j['repLow'] as num?)?.toInt(),
         repHigh: (j['repHigh'] as num?)?.toInt(),
         sourceFile: j['sourceFile'] as String?,
+        position: j['position'] as String?,
       );
 
   static List<String> _strList(dynamic v) =>

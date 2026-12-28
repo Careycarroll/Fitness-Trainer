@@ -18,6 +18,7 @@ class StaticDataLoader {
   Map<String, dynamic>? _benchmarks;
   Map<String, dynamic>? _substitutionWeights;
   Map<String, dynamic>? _staticPrograms;
+  Map<String, dynamic>? _mobilityFlows;
 
   Future<Map<String, ExerciseDef>> loadExercises() async {
     if (_exercises != null) return _exercises!;
@@ -62,6 +63,9 @@ class StaticDataLoader {
 
   Future<Map<String, dynamic>> loadStaticPrograms() async =>
       _staticPrograms ??= await _loadJsonMap('assets/data/static_programs.json');
+
+  Future<Map<String, dynamic>> loadMobilityFlows() async =>
+      _mobilityFlows ??= await _loadJsonMap('assets/data/mobility-flows.json');
 
   Future<Map<String, dynamic>> _loadJsonMap(String assetPath) async {
     final raw = await _bundle.loadString(assetPath);

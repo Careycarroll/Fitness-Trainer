@@ -1,0 +1,440 @@
+import 'dart:math' as math;
+
+import '../data/assets/exercise_def.dart';
+
+class PlateCount {
+  final double plate;
+  final int count;
+
+  const PlateCount(this.plate, this.count);
+}
+
+class PlateLoadResult {
+  final bool achievable;
+  final List<PlateCount> perSide;
+  final String formatted;
+  final String reason;
+
+  const PlateLoadResult({
+    required this.achievable,
+    required this.perSide,
+    required this.formatted,
+    this.reason = '',
+  });
+}
+
+class ConditioningState {
+  final String mode;
+  final bool completed;
+  final String displayClock;
+  final String totalClock;
+  final int? currentRound;
+  final int? totalRounds;
+  final String currentMovement;
+  final String nextMovement;
+  final String phase;
+  final int? phaseRemaining;
+
+  const ConditioningState({
+    required this.mode,
+    required this.completed,
+    required this.displayClock,
+    required this.totalClock,
+    this.currentRound,
+    this.totalRounds,
+    required this.currentMovement,
+    required this.nextMovement,
+    this.phase = 'work',
+    this.phaseRemaining,
+  });
+}
+
+class WorkoutLogic {
+  static const Set<String> condBlockTypes = {
+    'emom',
+    'amrap',
+    'for_time',
+    'circuit',
+    'tabata',
+  };
+
+  static bool isGroupedBlockType(String type) =>
+      type == 'superset' || condBlockTypes.contains(type);
+
+  static String blockLabel(String type) => switch (type) {
+        'straight' => 'Straight Set',
+        'superset' => 'Superset',
+        'circuit' => 'Circuit',
+        'emom' => 'EMOM',
+        'amrap' => 'AMRAP',
+        'for_time' => 'For Time',
+        'tabata' => 'Tabata',
+        _ => type.isEmpty ? type : '${type[0].toUpperCase()}${type.substring(1)}',
+      };
+
+  static double kgToDisplay(double? kg, String unit) {
+    if (kg == null || kg <= 0.0) return 0.0;
+    final raw = unit == 'kg' ? kg : kg / 0.45359237;
+    return (raw * 10.0).round() / 10.0;
+  }
+
+  static double? displayToKg(double? display, String unit) {
+    if (display == null || display < 0.0) return null;
+    return unit == 'kg' ? display : display * 0.45359237;
+  }
+
+  static String formatNum(double? value) {
+    if (value == null) return '';
+    final rounded = (value * 10.0).round() / 10.0;
+    return rounded % 1.0 == 0.0 ? rounded.toInt().toString() : rounded.toString();
+  }
+
+  /// Epley 1RM capped at 12 reps to avoid inflated PR estimates on high-rep sets.
+  static double estimate1RmKg(double weightKg, int reps) {
+    if (weightKg <= 0.0 || reps <= 0) return 0.0;
+    if (reps == 1) return weightKg;
+    final cappedReps = math.min(reps, 12);
+    return weightKg * (1.0 + cappedReps / 30.0);
+  }
+
+  static double? barWeightForEquipment(List<String> equipment, String unit) {
+    final eq = equipment.map((e) => e.toLowerCase()).toSet();
+    if (eq.contains('barbell') || eq.contains('trap_bar')) {
+      return unit == 'kg' ? 20.0 : 45.0;
+    }
+    if (eq.contains('ez_bar')) {
+      return unit == 'kg' ? 10.0 : 25.0;
+    }
+    if (eq.contains('leg_press') ||
+        eq.contains('hack_squat') ||
+        eq.contains('belt_squat') ||
+        eq.contains('t_bar_row')) {
+      return 0.0;
+    }
+    return null;
+  }
+
+  static PlateLoadResult computePlateLoad(
+    double targetWeight,
+    double barWeight,
+    List<double> plates,
+  ) {
+    if (targetWeight < barWeight) {
+      return PlateLoadResult(
+        achievable: false,
+        perSide: const [],
+        formatted: '',
+        reason: 'Below bar weight (${formatNum(barWeight)})',
+      );
+    }
+    var perSideRem = (targetWeight - barWeight) / 2.0;
+    if (perSideRem < 0.01) {
+      return const PlateLoadResult(
+        achievable: true,
+        perSide: [],
+        formatted: 'Bar only',
+      );
+    }
+    final sorted = plates.where((p) => p > 0).toList()
+      ..sort((a, b) => b.compareTo(a));
+    final picked = <PlateCount>[];
+    for (final p in sorted) {
+      final cnt = ((perSideRem + 1e-6) / p).floor();
+      if (cnt > 0) {
+        picked.add(PlateCount(p, cnt));
+        perSideRem -= cnt * p;
+      }
+    }
+    if (perSideRem > 0.25) {
+      return PlateLoadResult(
+        achievable: false,
+        perSide: picked,
+        formatted: '',
+        reason: 'Cannot make exact load with available plates',
+      );
+    }
+    final fmt = picked.map((p) => '${formatNum(p.plate)}×${p.count}').join(' + ');
+    return PlateLoadResult(achievable: true, perSide: picked, formatted: fmt);
+  }
+
+  static String? formatInlinePlates(
+    double targetWeight,
+    String unit, {
+    List<String>? equipment,
+  }) {
+    final double bar;
+    if (equipment != null) {
+      final matched = barWeightForEquipment(equipment, unit);
+      if (matched == null) return null;
+      bar = matched;
+    } else {
+      bar = unit == 'kg' ? 20.0 : 45.0;
+    }
+    if (targetWeight < bar) return null;
+    final plates = unit == 'kg'
+        ? const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25]
+        : const [45.0, 35.0, 25.0, 10.0, 5.0, 2.5];
+    final res = computePlateLoad(targetWeight, bar, plates);
+    if (!res.achievable) return null;
+    if (bar == 0.0) {
+      if (res.perSide.isEmpty) return null;
+      final sideText = res.perSide
+          .map((p) => p.count == 1
+              ? formatNum(p.plate)
+              : List.filled(p.count, formatNum(p.plate)).join(' + '))
+          .join(' + ');
+      return '$sideText per side';
+    }
+    if (res.perSide.isEmpty) return 'Bar only (${formatNum(bar)} $unit)';
+    final sideText = res.perSide
+        .map((p) => p.count == 1
+            ? formatNum(p.plate)
+            : List.filled(p.count, formatNum(p.plate)).join(' + '))
+        .join(' + ');
+    return '$sideText per side on a ${formatNum(bar)} $unit bar';
+  }
+
+  static List<ExerciseDef> rankSubstitutes({
+    required ExerciseDef target,
+    required Iterable<ExerciseDef> catalog,
+    Set<String> availableEquipment = const {},
+    Set<String> avoidJoints = const {},
+    int limit = 8,
+  }) {
+    final targetMuscles = target.primaryMuscles.toSet();
+    final safe = catalog
+        .where((c) =>
+            c.id != target.id &&
+            c.selectable &&
+            c.jointLoad.every((j) => !avoidJoints.contains(j)))
+        .toList();
+
+    final equipFiltered = availableEquipment.isNotEmpty
+        ? (() {
+            final match = safe
+                .where((c) =>
+                    c.equipment.every((e) => e == 'bodyweight' || availableEquipment.contains(e)))
+                .toList();
+            return match.isNotEmpty ? match : safe;
+          })()
+        : safe;
+
+    final scored = <MapEntry<ExerciseDef, int>>[];
+    for (final cand in equipFiltered) {
+      final sameFamilyAndPattern = target.exerciseFamily != null &&
+          cand.exerciseFamily == target.exerciseFamily &&
+          cand.pattern == target.pattern;
+      final samePattern = cand.pattern == target.pattern;
+      final overlap = cand.primaryMuscles.where(targetMuscles.contains).length;
+      final int score;
+      if (sameFamilyAndPattern) {
+        score = 100 + overlap;
+      } else if (samePattern && overlap > 0) {
+        score = 50 + overlap;
+      } else if (overlap > 0) {
+        score = 10 + overlap;
+      } else {
+        continue;
+      }
+      scored.add(MapEntry(cand, score));
+    }
+    scored.sort((a, b) {
+      final cmp = b.value.compareTo(a.value);
+      return cmp != 0 ? cmp : a.key.name.compareTo(b.key.name);
+    });
+    return scored.take(limit).map((e) => e.key).toList();
+  }
+
+  static Map<String, int> balanceGroupSetCounts(Map<String, int> countsByExercise) {
+    if (countsByExercise.length < 2) return const {};
+    final maxCount = countsByExercise.values.reduce(math.max);
+    final result = <String, int>{};
+    countsByExercise.forEach((k, v) {
+      final missing = maxCount - v;
+      if (missing > 0) result[k] = missing;
+    });
+    return result;
+  }
+
+  static String formatClock(int totalSeconds) {
+    final sec = math.max(0, totalSeconds);
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  static ConditioningState computeConditioningState({
+    required String mode,
+    required int elapsedSec,
+    int? roundsTarget,
+    int? timeCapSec,
+    required List<String> movements,
+    required List<String> roundLabels,
+    int? intervalWorkSec,
+    int intervalRestSec = 0,
+  }) {
+    final mvs = movements.isNotEmpty ? movements : const ['Work'];
+    final elapsed = math.max(0, elapsedSec);
+
+    if (mode == 'emom') {
+      const intervalSec = 60;
+      final totalRounds = math.max(
+        1,
+        roundsTarget ?? (roundLabels.isNotEmpty ? roundLabels.length : 10),
+      );
+      final totalSec = totalRounds * intervalSec;
+      final clamped = math.min(elapsed, totalSec);
+      final completed = elapsed >= totalSec;
+      final roundIdx = math.min(totalRounds - 1, clamped ~/ intervalSec);
+      final roundRem = completed ? 0 : intervalSec - (clamped % intervalSec);
+      final totalRem = math.max(0, totalSec - clamped);
+      final curMv = roundLabels.isNotEmpty
+          ? roundLabels[roundIdx % roundLabels.length]
+          : mvs[roundIdx % mvs.length];
+      final nextMv = completed
+          ? 'Finished'
+          : roundLabels.isNotEmpty
+              ? (roundIdx + 1 < totalRounds
+                  ? roundLabels[(roundIdx + 1) % roundLabels.length]
+                  : 'Final Round')
+              : (roundIdx + 1 < totalRounds
+                  ? mvs[(roundIdx + 1) % mvs.length]
+                  : 'Final Round');
+      return ConditioningState(
+        mode: mode,
+        completed: completed,
+        displayClock: formatClock(roundRem),
+        totalClock: formatClock(totalRem),
+        currentRound: roundIdx + 1,
+        totalRounds: totalRounds,
+        currentMovement: curMv,
+        nextMovement: nextMv,
+        phase: completed ? 'done' : 'work',
+        phaseRemaining: roundRem,
+      );
+    }
+
+    if (mode == 'amrap') {
+      final cap = math.max(60, timeCapSec ?? 600);
+      final remaining = math.max(0, cap - elapsed);
+      final completed = elapsed >= cap;
+      return ConditioningState(
+        mode: mode,
+        completed: completed,
+        displayClock: formatClock(remaining),
+        totalClock: formatClock(cap),
+        currentMovement: mvs.join(' → '),
+        nextMovement: completed ? 'Time Cap Reached' : 'Repeat until cap',
+        phase: completed ? 'done' : 'work',
+        phaseRemaining: remaining,
+      );
+    }
+
+    if (mode == 'tabata') {
+      const cycleSec = 30;
+      final totalRounds = math.max(1, roundsTarget ?? 8);
+      final totalSec = totalRounds * cycleSec;
+      final clamped = math.min(elapsed, totalSec);
+      final completed = elapsed >= totalSec;
+      final roundIdx = math.min(totalRounds - 1, clamped ~/ cycleSec);
+      final inCycle = clamped % cycleSec;
+      final isWork = !completed && inCycle < 20;
+      final rem = completed ? 0 : (isWork ? 20 - inCycle : 30 - inCycle);
+      return ConditioningState(
+        mode: mode,
+        completed: completed,
+        displayClock: formatClock(rem),
+        totalClock: formatClock(math.max(0, totalSec - clamped)),
+        currentRound: roundIdx + 1,
+        totalRounds: totalRounds,
+        currentMovement: mvs[roundIdx % mvs.length],
+        nextMovement: completed
+            ? 'Finished'
+            : (isWork ? 'Rest (10s)' : mvs[(roundIdx + 1) % mvs.length]),
+        phase: completed ? 'done' : (isWork ? 'work' : 'rest'),
+        phaseRemaining: rem,
+      );
+    }
+
+    if (mode == 'circuit' && intervalWorkSec != null && intervalWorkSec > 0) {
+      final workSec = intervalWorkSec;
+      final restSec = math.max(0, intervalRestSec);
+      final stepSec = workSec + restSec;
+      final stations = mvs.length;
+      final totalRounds = math.max(1, roundsTarget ?? 3);
+      final totalSteps = stations * totalRounds;
+      final totalSec = totalSteps * stepSec;
+      final clamped = math.min(elapsed, totalSec);
+      final completed = elapsed >= totalSec;
+      final stepIdx = math.min(totalSteps - 1, clamped ~/ stepSec);
+      final inStep = clamped % stepSec;
+      final isWork = !completed && inStep < workSec;
+      final rem = completed ? 0 : (isWork ? workSec - inStep : stepSec - inStep);
+      final curRound = (stepIdx ~/ stations) + 1;
+      final curStation = stepIdx % stations;
+      final nextStation = (stepIdx + 1) % stations;
+      return ConditioningState(
+        mode: mode,
+        completed: completed,
+        displayClock: formatClock(rem),
+        totalClock: formatClock(math.max(0, totalSec - clamped)),
+        currentRound: curRound,
+        totalRounds: totalRounds,
+        currentMovement: isWork ? mvs[curStation] : 'Rest · Next: ${mvs[nextStation]}',
+        nextMovement: completed
+            ? 'Finished'
+            : (isWork && restSec > 0
+                ? 'Rest (${restSec}s) → ${mvs[nextStation]}'
+                : (stepIdx + 1 < totalSteps ? mvs[nextStation] : 'Final Station')),
+        phase: completed ? 'done' : (isWork ? 'work' : 'rest'),
+        phaseRemaining: rem,
+      );
+    }
+
+    final cap = timeCapSec ?? 0;
+    final done = cap > 0 && elapsed >= cap;
+    return ConditioningState(
+      mode: mode,
+      completed: done,
+      displayClock: formatClock(elapsed),
+      totalClock: cap > 0 ? formatClock(cap) : 'Stopwatch',
+      currentMovement: mvs.join(' · '),
+      nextMovement: cap > 0 ? 'Cap ${formatClock(cap)}' : 'Log time when done',
+      phase: done ? 'done' : 'work',
+      phaseRemaining: cap > 0 ? math.max(0, cap - elapsed) : null,
+    );
+  }
+
+  static String youtubeFormSearchUrl(String exerciseName) {
+    final encoded = Uri.encodeQueryComponent('$exerciseName exercise form'.trim());
+    return 'https://www.youtube.com/results?search_query=$encoded';
+  }
+
+  static String setTypeBadge(String setType, int? dropIndex, int workingIndex) =>
+      switch (setType) {
+        'myorep' => 'M${dropIndex ?? ''}',
+        'drop' => 'D${dropIndex ?? ''}',
+        'rest_pause' => 'RP${dropIndex ?? ''}',
+        'cluster' => 'C${dropIndex ?? ''}',
+        'warmup' => 'W',
+        'backoff' => 'B',
+        'failure' => 'F',
+        'amrap' => '$workingIndex+',
+        _ => 'S$workingIndex',
+      };
+
+  static double effectiveSetWeight(
+    String setType,
+    double? rir, {
+    bool hasParent = false,
+  }) {
+    if (setType == 'warmup') return 0.0;
+    if (hasParent &&
+        const {'drop', 'myorep', 'rest_pause', 'cluster'}.contains(setType)) {
+      return 0.5;
+    }
+    if (setType == 'backoff') return 0.5;
+    if (rir != null && rir >= 4.0) return 0.5;
+    return 1.0;
+  }
+}
