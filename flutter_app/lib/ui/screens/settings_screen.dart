@@ -10,6 +10,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../services/ai/ai_models.dart';
 import '../theme/app_theme.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/settings/my_profile_header_card.dart';
 import '../widgets/settings/settings_ai_section.dart';
 import '../widgets/settings/settings_appearance_section.dart';
@@ -34,8 +35,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  static const double _wideBreakpoint = 840;
-
   late SettingsCategory _selectedCategory =
       widget.initialCategory ?? SettingsCategory.gyms;
   final _searchCtrl = TextEditingController();
@@ -250,104 +249,114 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final subtitles = _buildLiveSubtitles();
     final searchResults = searchSettings(_searchQuery);
     final isSearching = _searchQuery.trim().isNotEmpty;
-    final isWide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
+    final layout = LayoutBreakpoints.of(context);
+    final isShortLandscape = layout == AppLayoutClass.shortLandscape;
+    final isWide = layout != AppLayoutClass.portrait;
     final scheme = Theme.of(context).colorScheme;
 
     if (isWide) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Settings')),
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 280,
-              child: ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  _buildSearchField(),
-                  const SizedBox(height: 12),
-                  const MyProfileHeaderCard(compact: true),
-                  const SizedBox(height: 12),
-                  if (isSearching)
-                    _buildSearchResultsList(searchResults, isWide: true)
-                  else
-                    for (final cat in SettingsCategory.values)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Material(
-                          color: _selectedCategory == cat
-                              ? scheme.primaryContainer.withValues(alpha: 0.55)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          child: ListTile(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+        appBar: AppBar(
+          toolbarHeight: LayoutBreakpoints.appBarHeight(context),
+          title: const Text('Settings'),
+        ),
+        body: SafeArea(
+          top: false,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: isShortLandscape ? 220 : 280,
+                child: ListView(
+                  padding: EdgeInsets.all(isShortLandscape ? 8 : 12),
+                  children: [
+                    _buildSearchField(),
+                    SizedBox(height: isShortLandscape ? 8 : 12),
+                    const MyProfileHeaderCard(compact: true),
+                    SizedBox(height: isShortLandscape ? 8 : 12),
+                    if (isSearching)
+                      _buildSearchResultsList(searchResults, isWide: true)
+                    else
+                      for (final cat in SettingsCategory.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Material(
+                            color: _selectedCategory == cat
+                                ? scheme.primaryContainer.withValues(alpha: 0.55)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            child: ListTile(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              dense: true,
+                              selected: _selectedCategory == cat,
+                              leading: Icon(
+                                cat.icon,
+                                size: 20,
+                                color: _selectedCategory == cat
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              title: Text(
+                                cat.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      fontWeight: _selectedCategory == cat
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                              ),
+                              subtitle: isShortLandscape
+                                  ? null
+                                  : Text(
+                                      subtitles[cat] ?? '',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                              onTap: () {
+                                setState(() {
+                                  _selectedCategory = cat;
+                                  _highlightedSectionId = null;
+                                });
+                                if (_detailScrollCtrl.hasClients) {
+                                  _detailScrollCtrl.jumpTo(0);
+                                }
+                              },
                             ),
-                            dense: true,
-                            selected: _selectedCategory == cat,
-                            leading: Icon(
-                              cat.icon,
-                              size: 20,
-                              color: _selectedCategory == cat
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                            ),
-                            title: Text(
-                              cat.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    fontWeight: _selectedCategory == cat
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
-                            ),
-                            subtitle: Text(
-                              subtitles[cat] ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                            ),
-                            onTap: () {
-                              setState(() {
-                                _selectedCategory = cat;
-                                _highlightedSectionId = null;
-                              });
-                              if (_detailScrollCtrl.hasClients) {
-                                _detailScrollCtrl.jumpTo(0);
-                              }
-                            },
                           ),
                         ),
-                      ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 820),
-                  child: ListView(
-                    controller: _detailScrollCtrl,
-                    padding: const EdgeInsets.all(20),
-                    children: [
-                      SettingsDetailHeader(category: _selectedCategory),
-                      _buildCategoryBody(
-                        _selectedCategory,
-                        highlightedSectionId: _highlightedSectionId,
-                        sectionKeys: _sectionKeys,
-                      ),
-                      const SizedBox(height: 24),
-                    ],
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 820),
+                    child: ListView(
+                      controller: _detailScrollCtrl,
+                      padding: EdgeInsets.all(isShortLandscape ? 12 : 20),
+                      children: [
+                        SettingsDetailHeader(category: _selectedCategory),
+                        _buildCategoryBody(
+                          _selectedCategory,
+                          highlightedSectionId: _highlightedSectionId,
+                          sectionKeys: _sectionKeys,
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }

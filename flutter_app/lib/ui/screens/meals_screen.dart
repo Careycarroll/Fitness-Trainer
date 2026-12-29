@@ -17,6 +17,7 @@ import '../../providers/nutrition_providers.dart';
 import '../../providers/saved_foods_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/quick_log/quick_log_sheet.dart';
 
 const _uuid = Uuid();
@@ -225,8 +226,10 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
     final totalF = meals.fold<int>(0, (s, m) => s + m.fatG);
 
     final width = MediaQuery.sizeOf(context).width;
-    final isWide = width >= 840;
-    final isTwoColSlots = width >= 1080;
+    final layout = LayoutBreakpoints.of(context);
+    final isShortLandscape = layout == AppLayoutClass.shortLandscape;
+    final isWide = layout != AppLayoutClass.portrait;
+    final isTwoColSlots = layout == AppLayoutClass.wideTabletOrDesktop && width >= 1080;
 
     final dateAndToggle = Row(
       children: [
@@ -576,6 +579,7 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: const Text('Meal Tracker'),
         actions: [
           IconButton(
@@ -600,57 +604,69 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
         onPressed: () => _showMealSheet(context, iso),
       ),
       body: isWide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 390,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      dateAndToggle,
-                      const SizedBox(height: 12),
-                      dailyMacrosCard,
-                      const SizedBox(height: 12),
-                      adaptiveTdeeCard,
-                      const SizedBox(height: 10),
-                      savedFoodsCard,
-                      ...presetsWidgets,
-                    ],
-                  ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
-                    children: [
-                      if (isTwoColSlots)
-                        for (var i = 0; i < _mealSlots.length; i += 2)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: buildSlotCard(_mealSlots[i])),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: i + 1 < _mealSlots.length
-                                      ? buildSlotCard(_mealSlots[i + 1])
-                                      : const SizedBox.shrink(),
+          ? SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: isShortLandscape
+                          ? (constraints.maxWidth * 0.44).clamp(240.0, 390.0)
+                          : 390,
+                      child: ListView(
+                        padding: EdgeInsets.all(isShortLandscape ? 10 : 16),
+                        children: [
+                          dateAndToggle,
+                          const SizedBox(height: 12),
+                          dailyMacrosCard,
+                          const SizedBox(height: 12),
+                          adaptiveTdeeCard,
+                          const SizedBox(height: 10),
+                          savedFoodsCard,
+                          ...presetsWidgets,
+                        ],
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          isShortLandscape ? 10 : 16,
+                          isShortLandscape ? 10 : 16,
+                          isShortLandscape ? 10 : 16,
+                          84,
+                        ),
+                        children: [
+                          if (isTwoColSlots)
+                            for (var i = 0; i < _mealSlots.length; i += 2)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: buildSlotCard(_mealSlots[i])),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: i + 1 < _mealSlots.length
+                                          ? buildSlotCard(_mealSlots[i + 1])
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          )
-                      else
-                        for (final slot in _mealSlots)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: buildSlotCard(slot),
-                          ),
-                    ],
-                  ),
+                              )
+                          else
+                            for (final slot in _mealSlots)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: buildSlotCard(slot),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             )
           : ListView(
               padding: const EdgeInsets.all(14),

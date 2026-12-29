@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/assets/exercise_def.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/feature_providers.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/catalog/custom_exercise_sheet.dart';
 import '../widgets/catalog/exercise_detail_sheet.dart';
 import '../widgets/guide/guide_glossary_sheet.dart';
@@ -276,6 +277,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: const Text('Exercise Catalog'),
         actions: [
           IconButton(

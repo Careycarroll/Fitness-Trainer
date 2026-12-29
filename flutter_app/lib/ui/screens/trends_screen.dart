@@ -18,6 +18,7 @@ import '../../providers/progression_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/trends_provider.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/a11y/status_glyphs.dart';
 import '../widgets/anatomy/anatomical_muscle_map.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
@@ -410,6 +411,7 @@ class TrendsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: const Text('Trends'),
         actions: [
           IconButton(

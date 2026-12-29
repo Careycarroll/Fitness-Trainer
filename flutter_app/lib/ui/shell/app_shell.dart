@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../theme/layout_breakpoints.dart';
 import '../widgets/active_timer_mini_bar.dart';
 import '../widgets/ai/ai_coach_drawer.dart';
 import '../widgets/command_palette_dialog.dart';
@@ -63,29 +64,41 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final isWide = MediaQuery.sizeOf(context).width >= 840;
+    final layout = LayoutBreakpoints.of(context);
+    final isShortLandscape = layout == AppLayoutClass.shortLandscape;
+    final useRail = layout != AppLayoutClass.portrait;
     final mod = shortcutPrefix();
-    if (isWide) {
-      return Scaffold(
-        key: AppShell.scaffoldKey,
-        endDrawer: const AiCoachDrawer(),
-        body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _railSelectedIndex,
-              labelType: NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 8),
-                child: IconButton.filledTonal(
-                  tooltip: 'Command Palette (${mod}K)',
-                  icon: const Icon(Icons.search),
-                  onPressed: () => showCommandPalette(
-                    context,
-                    router: GoRouter.of(context),
-                  ),
-                ),
-              ),
-              trailing: Expanded(
+    if (useRail) {
+      final rail = NavigationRail(
+        minWidth: isShortLandscape ? 56 : 72,
+        scrollable: isShortLandscape,
+        selectedIndex: _railSelectedIndex,
+        labelType: isShortLandscape
+            ? NavigationRailLabelType.none
+            : NavigationRailLabelType.all,
+        leading: Padding(
+          padding: EdgeInsets.only(
+            top: isShortLandscape ? 4 : 8,
+            bottom: isShortLandscape ? 4 : 8,
+          ),
+          child: IconButton.filledTonal(
+            visualDensity: isShortLandscape ? VisualDensity.compact : null,
+            tooltip: 'Command Palette (${mod}K)',
+            icon: Icon(Icons.search, size: isShortLandscape ? 20 : 24),
+            onPressed: () => showCommandPalette(
+              context,
+              router: GoRouter.of(context),
+            ),
+          ),
+        ),
+        trailing: isShortLandscape
+            ? IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'AI Coach',
+                icon: const Icon(Icons.auto_awesome_outlined, size: 20),
+                onPressed: () => AppShell.openAiCoach(context),
+              )
+            : Expanded(
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: Padding(
@@ -98,83 +111,100 @@ class _AppShellState extends State<AppShell> {
                   ),
                 ),
               ),
-              onDestinationSelected: (index) {
-                switch (index) {
-                  case 0:
-                    context.go('/');
-                  case 1:
-                    context.go('/plan');
-                  case 2:
-                    context.go('/trends');
-                  case 3:
-                    context.go('/catalog');
-                  case 4:
-                    context.go('/templates');
-                  case 5:
-                    context.go('/meals');
-                  case 6:
-                    context.go('/settings');
-                }
-              },
-              destinations: [
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Log (${mod}1)',
-                    child: const Icon(Icons.calendar_today_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.calendar_today),
-                  label: const Text('Log'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Plan (${mod}2)',
-                    child: const Icon(Icons.event_note_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.event_note),
-                  label: const Text('Plan'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Trends (${mod}3)',
-                    child: const Icon(Icons.show_chart_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.show_chart),
-                  label: const Text('Trends'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Catalog (${mod}4)',
-                    child: const Icon(Icons.fitness_center_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.fitness_center),
-                  label: const Text('Catalog'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Templates (${mod}5)',
-                    child: const Icon(Icons.bookmarks_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.bookmarks),
-                  label: const Text('Templates'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Meals (${mod}6)',
-                    child: const Icon(Icons.restaurant_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.restaurant),
-                  label: const Text('Meals'),
-                ),
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: 'Settings (${mod}7)',
-                    child: const Icon(Icons.settings_outlined),
-                  ),
-                  selectedIcon: const Icon(Icons.settings),
-                  label: const Text('Settings'),
-                ),
-              ],
+        onDestinationSelected: (index) {
+          switch (index) {
+            case 0:
+              context.go('/');
+            case 1:
+              context.go('/plan');
+            case 2:
+              context.go('/trends');
+            case 3:
+              context.go('/catalog');
+            case 4:
+              context.go('/templates');
+            case 5:
+              context.go('/meals');
+            case 6:
+              context.go('/settings');
+          }
+        },
+        destinations: [
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Log (${mod}1)',
+              child: const Icon(Icons.calendar_today_outlined),
             ),
+            selectedIcon: const Icon(Icons.calendar_today),
+            label: const Text('Log'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Plan (${mod}2)',
+              child: const Icon(Icons.event_note_outlined),
+            ),
+            selectedIcon: const Icon(Icons.event_note),
+            label: const Text('Plan'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Trends (${mod}3)',
+              child: const Icon(Icons.show_chart_outlined),
+            ),
+            selectedIcon: const Icon(Icons.show_chart),
+            label: const Text('Trends'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Catalog (${mod}4)',
+              child: const Icon(Icons.fitness_center_outlined),
+            ),
+            selectedIcon: const Icon(Icons.fitness_center),
+            label: const Text('Catalog'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Templates (${mod}5)',
+              child: const Icon(Icons.bookmarks_outlined),
+            ),
+            selectedIcon: const Icon(Icons.bookmarks),
+            label: const Text('Templates'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Meals (${mod}6)',
+              child: const Icon(Icons.restaurant_outlined),
+            ),
+            selectedIcon: const Icon(Icons.restaurant),
+            label: const Text('Meals'),
+          ),
+          NavigationRailDestination(
+            padding: isShortLandscape ? EdgeInsets.zero : null,
+            icon: Tooltip(
+              message: 'Settings (${mod}7)',
+              child: const Icon(Icons.settings_outlined),
+            ),
+            selectedIcon: const Icon(Icons.settings),
+            label: const Text('Settings'),
+          ),
+        ],
+      );
+
+      return Scaffold(
+        key: AppShell.scaffoldKey,
+        endDrawer: const AiCoachDrawer(),
+        body: Row(
+          children: [
+            if (isShortLandscape)
+              SafeArea(right: false, top: false, bottom: false, child: rail)
+            else
+              rail,
             const VerticalDivider(width: 1),
             Expanded(
               child: Column(

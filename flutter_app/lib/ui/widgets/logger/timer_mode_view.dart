@@ -10,6 +10,7 @@ import '../../../providers/app_providers.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
+import '../../theme/layout_breakpoints.dart';
 
 /// Full-screen Timer view replicating Kotlin's TimerTrackView:
 /// - Conditioning blocks (EMOM, AMRAP, For Time, Tabata, RFT, Intervals):
@@ -157,6 +158,172 @@ class TimerModeView extends ConsumerWidget {
     final clockColor = isPrep
         ? const Color(0xFFD29922)
         : (wst.completed ? const Color(0xFF3FB950) : scheme.primary);
+
+    if (LayoutBreakpoints.isShortLandscape(context)) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 11,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: scheme.primary.withValues(alpha: 0.65), width: 1.5),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                isPrep
+                                    ? 'GET READY'
+                                    : (wst.totalRounds != null
+                                        ? '${WorkoutLogic.blockLabel(blk.blockType).toUpperCase()} · R${wst.currentRound}/${wst.totalRounds}'
+                                        : WorkoutLogic.blockLabel(blk.blockType).toUpperCase()),
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: clockColor,
+                                    ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              cycleText,
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                isPrep ? '${wodState.prepRemainingSec}' : wst.displayClock,
+                                style: TextStyle(
+                                  fontSize: 96,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0,
+                                  color: clockColor,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Total ${wst.totalClock}',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 9,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'NOW',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    letterSpacing: 1.0,
+                                  ),
+                            ),
+                            Text(
+                              wst.currentMovement,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'NEXT: ${wst.nextMovement}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: () => wodNotifier.toggleStartPause(
+                              blk.id,
+                              sessionId: blk.sessionId,
+                              prepSec: prepSec,
+                              cueContext: cueContext,
+                            ),
+                            child: Text(
+                              running ? '⏸ Pause' : (elapsed > 0 ? '▶ Resume' : '▶ Start'),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: wodNotifier.reset,
+                          child: const Text('Reset'),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: voiceEnabled ? 'Mute Voiceover' : 'Unmute Voiceover',
+                          icon: Icon(
+                            voiceEnabled
+                                ? Icons.volume_up_outlined
+                                : Icons.volume_off_outlined,
+                            color: voiceEnabled ? scheme.primary : scheme.onSurfaceVariant,
+                          ),
+                          onPressed: () => prefsNotifier.setTimerVoiceEnabled(!voiceEnabled),
+                        ),
+                      ],
+                    ),
+                    _buildNavRow(idx),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -523,6 +690,185 @@ class TimerModeView extends ConsumerWidget {
     final clockText = restState.isVisible
         ? WorkoutLogic.formatClock(restState.remainingSec)
         : WorkoutLogic.formatClock(workSec ?? restSec);
+
+    if (LayoutBreakpoints.isShortLandscape(context)) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 11,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: scheme.primary.withValues(alpha: 0.65), width: 1.5),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'REST TIMER · Set ${idx + 1}/${sets.length}',
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: scheme.primary,
+                                    ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              restState.isVisible
+                                  ? (restState.isRunning ? 'Resting' : 'Paused')
+                                  : 'Ready',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                clockText,
+                                style: TextStyle(
+                                  fontSize: 96,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0,
+                                  color: restState.isVisible ? scheme.primary : scheme.onSurface,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (restState.isVisible)
+                          Wrap(
+                            spacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => restNotifier.adjust(-15),
+                                child: const Text('-15s'),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: restNotifier.togglePause,
+                                child: Text(restState.isRunning ? 'Pause' : 'Resume'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => restNotifier.adjust(15),
+                                child: const Text('+15s'),
+                              ),
+                            ],
+                          )
+                        else
+                          Text(
+                            'Rest ${restSec}s',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 9,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ex.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                            Text(
+                              '$setSummary · Next: $nextLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: () => onToggleComplete(activeSet),
+                            child: Text(
+                              activeSet.isComplete == 1 ? '✓ Done' : '✓ Complete',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: () {
+                            if (restState.isVisible) {
+                              restNotifier.skip();
+                            } else {
+                              restNotifier.start(
+                                restSec,
+                                nextLabel: nextLabel != 'Workout Complete' ? nextLabel : ex.name,
+                                sessionId: activeSet.sessionId,
+                              );
+                            }
+                          },
+                          child: Text(restState.isVisible ? 'Skip' : '▶ Rest'),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: voiceEnabled ? 'Mute Voiceover' : 'Unmute Voiceover',
+                          icon: Icon(
+                            voiceEnabled
+                                ? Icons.volume_up_outlined
+                                : Icons.volume_off_outlined,
+                            color: voiceEnabled ? scheme.primary : scheme.onSurfaceVariant,
+                          ),
+                          onPressed: () => prefsNotifier.setTimerVoiceEnabled(!voiceEnabled),
+                        ),
+                      ],
+                    ),
+                    _buildNavRow(idx),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),

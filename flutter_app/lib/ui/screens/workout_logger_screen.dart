@@ -16,6 +16,7 @@ import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/gym_hud_service.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 import '../widgets/logger/busy_gym_sheet.dart';
 import '../widgets/logger/card_mode_view.dart';
@@ -210,7 +211,9 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     final ctrl = ref.read(loggerControllerProvider(widget.sessionId));
 
     final scheme = Theme.of(context).colorScheme;
-    final isWideScreen = MediaQuery.sizeOf(context).width >= kWallboardBreakpointDp;
+    final layout = LayoutBreakpoints.of(context);
+    final isShortLandscape = layout == AppLayoutClass.shortLandscape;
+    final isWideScreen = layout == AppLayoutClass.wideTabletOrDesktop;
     final showWallboard = isWideScreen && _useWallboard;
     final isDistanceMode = !showWallboard && _mode == LoggerViewMode.distance;
     final focusedSet = sets.isNotEmpty ? sets[_focusedIndex.clamp(0, sets.length - 1)] : null;
@@ -219,6 +222,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => showRenameWorkoutDialog(context, ctrl, session?.title ?? 'Workout'),
@@ -383,6 +387,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
             FatigueBudgetStrip(
               snapshot: fatigueSnapshot,
               showStatusIcons: loggerPrefs.colorblindStatusIconsEnabled,
+              compact: isShortLandscape,
               onTap: () => _openFatigueSheet(
                 context,
                 ctrl,
@@ -533,6 +538,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         onStepReps: ctrl.stepReps,
                         onSetReps: ctrl.setRepsDirect,
                         onSetDuration: ctrl.setDurationSec,
+                        onSetRir: ctrl.setRir,
                         onToggleComplete: ctrl.toggleComplete,
                         onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
                         onOpenSetSettings: (s, ex) => _openSetSettings(
@@ -549,7 +555,9 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         onAddExercise: () =>
                             _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
-                    LoggerViewMode.list => ListModeView(
+                    LoggerViewMode.list => SafeArea(
+                        top: false,
+                        child: ListModeView(
                         blocks: blocks,
                         sets: sets,
                         exercises: exercises,
@@ -589,8 +597,11 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         ),
                         onAddExercise: () =>
                             _openAddExercise(context, ctrl, blocks, sets, exercises),
+                        ),
                       ),
-                    LoggerViewMode.card => CardModeView(
+                    LoggerViewMode.card => SafeArea(
+                        top: false,
+                        child: CardModeView(
                         blocks: blocks,
                         sets: sets,
                         exercises: exercises,
@@ -700,6 +711,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         },
                         onAddExercise: () =>
                             _openAddExercise(context, ctrl, blocks, sets, exercises),
+                        ),
                       ),
                     LoggerViewMode.timer => TimerModeView(
                         blocks: blocks,
@@ -742,7 +754,10 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                       ),
                   },
           ),
-          if (!showWallboard && _mode != LoggerViewMode.timer && !isDistanceMode)
+          if (!showWallboard &&
+              _mode != LoggerViewMode.timer &&
+              !isDistanceMode &&
+              !(isShortLandscape && _mode == LoggerViewMode.focus))
             const RestTimerBar(),
         ],
       ),

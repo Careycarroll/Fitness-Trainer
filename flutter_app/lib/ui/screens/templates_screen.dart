@@ -12,6 +12,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 
 const _uuid = Uuid();
@@ -25,7 +26,10 @@ class TemplatesScreen extends ConsumerWidget {
     final exercises = ref.watch(exercisesProvider).valueOrNull ?? const <String, ExerciseDef>{};
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved Templates')),
+      appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
+        title: const Text('Saved Templates'),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
         label: const Text('New Template'),

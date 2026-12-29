@@ -357,5 +357,22 @@
   - Confirm **Weekly Digest** appears on **Log Home** when the most recent completed week has `>= 1` completed workout or logged meals, displaying Sessions, Tonnage delta, PRs, and Protein/Readiness pills plus top focus bullets.
   - Tap the card to open the detail sheet and inspect full **Key Takeaways**, **Personal Records**, **Volume Alerts** (`MRV`/`MEV`), and **Nutrition Summary**; when BYOK is enabled, confirm **Generate AI Coach Summary** is strictly opt-in and caches per `weekKey` (retaining last 4 weeks).
   - Tap **Dismiss (`×`)** on the card and verify it stays hidden for that `weekKey` across restarts.
-  - Verify **Weekly Digest Notification** toggle in **Settings → Preferences** defaults **ON** and triggers at most one alert notification per completed ISO week.
+  - Verify **Weekly Digest Notification** toggle in **Settings → Coaching, 1RMs & Landmarks** defaults **ON** and triggers at most one alert notification per completed ISO week.
   - Run `flutter test test/services/byok_ai_client_test.dart test/engine/quick_log_parser_test.dart test/engine/weekly_digest_engine_test.dart test/ui/wave_d_widgets_test.dart`.
+
+## Settings UX Redesign (6-Category Master-Detail & Instant Search)
+- [ ] **Wide Master-Detail (`>= 840dp` — Tablet & macOS):**
+  - Open **Settings** and confirm the left sidebar (`280dp`) shows the **Search Settings** box, compact **My Profile** card (`Log Wt` + Workouts/BW/1RMs), and all 6 categories (`Gyms & Equipment`, `Training & Logger`, `Coaching, 1RMs & Landmarks`, `AI Coach (BYOK)`, `Appearance & Accessibility`, `Data, Sync & Security`) with live subtitles.
+  - Click each category and confirm the right detail pane (`maxWidth: 820dp`) updates cleanly with category header icon/description and zero overflow.
+- [ ] **Compact Phone Hub (`< 840dp`):**
+  - On a phone screen (`390×844` or narrower), confirm **Settings** renders as a hub list with Search, **My Profile**, and 6 category rows with chevrons.
+  - Tap **Training & Logger** and confirm it pushes a dedicated sub-page with back navigation and all 4 focused cards (`Units & Bar Math`, `Timers & Audio Cues`, `Logger HUD & Ergonomics`, `Joint Safety & Planner Defaults`) without horizontal overflow.
+- [ ] **Instant Settings Search & Highlight:**
+  - Type `"ollama"`, `"twinge"`, `"trash"`, `"plates"`, or `"rir"` in Search Settings; confirm matching entries show `Category · Subtitle`.
+  - Tap a result and verify it clears the search box, switches/pushes into the matching category, scrolls the target card into view, and briefly highlights its border/tint.
+- [ ] **Per-Gym Auto-Switch Sync & Searchable 1RM Picker:**
+  - In **Gyms & Equipment**, confirm **Auto-Switch Theme by Gym** appears right beside **Per-Gym Theme Preset** and stays synchronized with **Appearance & Accessibility**.
+  - In **Coaching, 1RMs & Landmarks → Known 1RM Maxes → + Add**, search for an exercise past the first 50 alphabetically (e.g., `"Romanian Deadlift"`), confirm it filters across the full catalog (including custom exercises), enter a weight, save, and verify it persists after restart.
+- [ ] **Deep-Link from AI Coach Drawer:**
+  - With AI Coach set to `Off`, open the **AI Coach** drawer and tap **Configure in Settings**; confirm it opens **Settings** directly on **AI Coach (BYOK)** (`/settings?section=aiCoach`).
+  - Run `flutter test test/ui/settings_redesign_test.dart test/ui/app_shell_test.dart`.

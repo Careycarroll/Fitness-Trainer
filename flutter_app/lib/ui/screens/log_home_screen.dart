@@ -22,6 +22,7 @@ import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/weekly_digest_provider.dart';
 import '../../services/audio_cue_service.dart';
+import '../theme/layout_breakpoints.dart';
 import '../widgets/calendar/month_calendar_card.dart';
 import '../widgets/calendar/session_summary_card.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
@@ -77,6 +78,7 @@ class LogHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: const Text('Workout Log'),
         actions: [
           IconButton(
@@ -113,7 +115,9 @@ class LogHomeScreen extends ConsumerWidget {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 840;
+          final layout = LayoutBreakpoints.of(context);
+          final isShortLandscape = layout == AppLayoutClass.shortLandscape;
+          final isWide = layout != AppLayoutClass.portrait;
           final resumeBanner = activeSession != null
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -412,36 +416,41 @@ class LogHomeScreen extends ConsumerWidget {
           final macrosCard = const TodayMacrosCard();
 
           if (isWide) {
-            return Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 400,
-                    child: ListView(
-                      children: [
-                        if (resumeBanner != null) resumeBanner,
-                        consistencyCard,
-                        const SizedBox(height: 12),
-                        calendar,
-                        const SizedBox(height: 12),
-                        macrosCard,
-                      ],
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(isShortLandscape ? 10 : 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: isShortLandscape
+                          ? (constraints.maxWidth * 0.44).clamp(240.0, 400.0)
+                          : 400,
+                      child: ListView(
+                        children: [
+                          if (resumeBanner != null) resumeBanner,
+                          consistencyCard,
+                          const SizedBox(height: 12),
+                          calendar,
+                          const SizedBox(height: 12),
+                          macrosCard,
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: ListView(
-                      children: [
-                        if (welcomeBackCard != null) welcomeBackCard,
-                        digestCard,
-                        goalsStrip,
-                        ...dayWidgets,
-                      ],
+                    SizedBox(width: isShortLandscape ? 12 : 20),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          if (welcomeBackCard != null) welcomeBackCard,
+                          digestCard,
+                          goalsStrip,
+                          ...dayWidgets,
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           }

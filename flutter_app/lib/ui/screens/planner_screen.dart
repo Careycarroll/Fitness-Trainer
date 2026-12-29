@@ -14,6 +14,7 @@ import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../theme/layout_breakpoints.dart';
 
 const _uuid = Uuid();
 
@@ -132,6 +133,7 @@ class PlannerScreen extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: LayoutBreakpoints.appBarHeight(context),
           title: const Text('Plan'),
           bottom: const TabBar(
             tabs: [

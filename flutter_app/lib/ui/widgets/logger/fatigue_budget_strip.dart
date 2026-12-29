@@ -49,11 +49,13 @@ class FatigueBudgetStrip extends StatelessWidget {
     required this.snapshot,
     required this.onTap,
     this.showStatusIcons = false,
+    this.compact = false,
   });
 
   final LiveFatigueSnapshot snapshot;
   final VoidCallback onTap;
   final bool showStatusIcons;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -95,8 +97,11 @@ class FatigueBudgetStrip extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            constraints: BoxConstraints(minHeight: compact ? 28 : 48),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 12,
+              vertical: compact ? 2 : 0,
+            ),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(color: scheme.outlineVariant),

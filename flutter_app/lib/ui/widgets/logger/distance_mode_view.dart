@@ -9,6 +9,7 @@ import '../../../providers/app_providers.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
+import '../../theme/layout_breakpoints.dart';
 import 'animated_complete_button.dart';
 import 'gym_setup_pill.dart';
 import 'plate_stack_graphic.dart';
@@ -95,6 +96,161 @@ class DistanceModeView extends ConsumerWidget {
     final wodState = ref.watch(wodTimerProvider);
     final isCond = blk != null && WorkoutLogic.condBlockTypes.contains(blk.blockType);
     final isWodActive = isCond && wodState.activeBlockId == blk.id;
+    final heroWidget = isWodActive
+        ? _buildWodHero(context, blk, wodState)
+        : (restState.isVisible
+            ? _buildRestHero(context, restState)
+            : _buildLoadHero(
+                context,
+                ex: ex,
+                activeSet: activeSet,
+                isTime: isTime,
+                wtDisp: wtDisp,
+                wtStr: wtStr,
+                header: header,
+              ));
+
+    if (LayoutBreakpoints.isShortLandscape(context)) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            ex.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'SET ${idx + 1}/${sets.length}',
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: scheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: heroWidget,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 40),
+                        ),
+                        onPressed: onExit,
+                        icon: const Icon(Icons.fullscreen_exit, size: 18),
+                        label: const Text('Exit'),
+                      ),
+                    ),
+                    if (restState.isVisible && !isWodActive)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                            ),
+                            onPressed: () => restNotifier.adjust(15),
+                            child: const Text(
+                              '+15s',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            onPressed: restNotifier.skip,
+                            child: const Text(
+                              'SKIP REST',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      AnimatedCompleteButton(
+                        isComplete: activeSet.isComplete == 1,
+                        isPr: activeSet.isPr == 1,
+                        minHeight: 68,
+                        completeLabel: 'COMPLETED',
+                        incompleteLabel: 'COMPLETE',
+                        fontSize: 18,
+                        onPressed: () => onToggleComplete(activeSet),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: idx > 0 ? () => onChangeFocus(idx - 1) : null,
+                            child: const Text('< Prev'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed:
+                                idx < sets.length - 1 ? () => onChangeFocus(idx + 1) : null,
+                            child: const Text('Next >'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),

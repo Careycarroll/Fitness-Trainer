@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/wod_timer_provider.dart';
+import '../theme/layout_breakpoints.dart';
 
 /// Persistent in-app mini-timer bar shown in [AppShell] whenever a Rest or WOD
 /// timer is active while the user browses non-logger screens (#262).
@@ -27,6 +28,9 @@ class ActiveTimerMiniBar extends ConsumerWidget {
     }
 
     final scheme = Theme.of(context).colorScheme;
+    final isShort = LayoutBreakpoints.isShortLandscape(context);
+    final barMinHeight = isShort ? 40.0 : 48.0;
+    final btnMinSize = isShort ? 40.0 : 48.0;
     final targetSessionId = activeRest
         ? (rest.sessionId ?? inProgress?.id)
         : (wod.sessionId ?? inProgress?.id);
@@ -58,9 +62,12 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                     minHeight: 3,
                   ),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
+                    constraints: BoxConstraints(minHeight: barMinHeight),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: isShort ? 0 : 4,
+                      ),
                       child: Row(
                         children: [
                           Expanded(
@@ -68,7 +75,10 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(8),
                               onTap: targetSessionId != null ? navigateToSession : null,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                                padding: EdgeInsets.symmetric(
+                                  vertical: isShort ? 2 : 6,
+                                  horizontal: 4,
+                                ),
                                 child: Row(
                                   children: [
                                     Semantics(
@@ -117,9 +127,11 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                             excludeSemantics: true,
                             child: TextButton(
                               style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
+                                minimumSize: Size(btnMinSize, btnMinSize),
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                                tapTargetSize: MaterialTapTargetSize.padded,
+                                tapTargetSize: isShort
+                                    ? MaterialTapTargetSize.shrinkWrap
+                                    : MaterialTapTargetSize.padded,
                               ),
                               onPressed: () => restNotifier.adjust(15),
                               child: const Text('+15s'),
@@ -127,7 +139,11 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                           ),
                           IconButton(
                             tooltip: rest.isRunning ? 'Pause Rest' : 'Resume Rest',
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            constraints: BoxConstraints(
+                              minWidth: btnMinSize,
+                              minHeight: btnMinSize,
+                            ),
+                            visualDensity: isShort ? VisualDensity.compact : null,
                             icon: Icon(
                               rest.isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
                             ),
@@ -135,7 +151,11 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                           ),
                           IconButton(
                             tooltip: 'Skip Rest',
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            constraints: BoxConstraints(
+                              minWidth: btnMinSize,
+                              minHeight: btnMinSize,
+                            ),
+                            visualDensity: isShort ? VisualDensity.compact : null,
                             icon: const Icon(Icons.close_rounded),
                             onPressed: restNotifier.skip,
                           ),
@@ -167,9 +187,12 @@ class ActiveTimerMiniBar extends ConsumerWidget {
               border: Border(top: BorderSide(color: scheme.outlineVariant)),
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints: BoxConstraints(minHeight: barMinHeight),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: isShort ? 0 : 4,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -177,7 +200,10 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                         onTap: targetSessionId != null ? navigateToSession : null,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          padding: EdgeInsets.symmetric(
+                            vertical: isShort ? 2 : 6,
+                            horizontal: 4,
+                          ),
                           child: Row(
                             children: [
                               Semantics(
@@ -218,7 +244,11 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                     const SizedBox(width: 4),
                     IconButton(
                       tooltip: wod.running ? 'Pause WOD' : 'Resume WOD',
-                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      constraints: BoxConstraints(
+                        minWidth: btnMinSize,
+                        minHeight: btnMinSize,
+                      ),
+                      visualDensity: isShort ? VisualDensity.compact : null,
                       icon: Icon(
                         wod.running ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       ),
@@ -226,7 +256,11 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                     ),
                     IconButton(
                       tooltip: 'Reset WOD',
-                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      constraints: BoxConstraints(
+                        minWidth: btnMinSize,
+                        minHeight: btnMinSize,
+                      ),
+                      visualDensity: isShort ? VisualDensity.compact : null,
                       icon: const Icon(Icons.stop_rounded),
                       onPressed: wodNotifier.reset,
                     ),
