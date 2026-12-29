@@ -1,14 +1,14 @@
 # Fitness Trainer
 
-Local-first workout planner, logger, and analytics app built with **Flutter/Dart** (`flutter_app/`) targeting **macOS** and **Android** from a single codebase.
+Local-first workout planner, logger, and analytics app built with **Flutter/Dart** (`flutter_app/`) targeting **Android** (tablet-first Gym Wallboard + phone) and **macOS desktop** from a single codebase (see [`ADR-041`](docs/adr/ADR-041-unified-flutter-dart-app.md)).
 
 ## Architecture
 
 - **UI & Navigation:** Flutter Material 3, `flutter_riverpod`, `go_router`
-- **Persistence:** Local-only **Drift (SQLite)** with lossless v2 JSON backup export/import (`SharedBackupPayload` compatible)
-- **Engine (`lib/engine/`):** Deterministic pure-Dart `WorkoutLogic`, `PlannerEngine`, and `TrendsAnalytics`
+- **Persistence:** Local-only **Drift (SQLite)** (`fitness_trainer.sqlite`, `schemaVersion = 2`) with lossless JSON v2 backup/merge export and SAF daily auto-backup
+- **Engine (`flutter_app/lib/engine/`):** Deterministic pure-Dart `WorkoutLogic`, `PlannerEngine`, `ProgressionEngine`, `FatigueBudgetEngine`, `ReadinessEngine`, `BusyGymRerouter`, `PresetExpander`, `TrendsAnalytics`, and `WorkoutReplay`
 - **Data (`flutter_app/assets/data/`):** Bundled offline JSON datasets sourced from `data/` and `tools/`
-- **Privacy:** Zero accounts, zero cloud sync, zero telemetry, zero AI bloat
+- **Privacy:** Zero accounts, zero cloud sync, zero telemetry, zero `INTERNET` permission
 
 ## Quick Start
 
@@ -28,8 +28,8 @@ flutter run -d android
 
 ## Key Features
 
-- **Calendar Home & Logger (`/`, `/session/:id`):** Month calendar with status dots, Focus/List/Card modes, split `−`/`+` steppers + tap-to-type numeric entry, barbell-only inline plate math, floating rest timer, ADR-037 swap ranking, and Undo snackbars.
-- **Planner (`/plan`):** Program Builder (with deloads & secondary-muscle MRV guard), Daily WOD (HIIT & CrossFit benchmarks respecting `avoidJoints`), and Classic Presets.
-- **Trends (`/trends`):** Weekly activity strip, 15-muscle MEV/MRV ring grid, weekly PRs, `fl_chart` e1RM progression (12-rep capped Epley), and bodyweight tracker.
-- **Catalog, Templates & Meals (`/catalog`, `/templates`, `/meals`):** Filterable exercise catalog with instructions & smart substitutes, reusable workout templates, and slot-grouped macro tracker.
-- **Settings (`/settings`):** Gym equipment profiles, training defaults (`avoidJoints`, RIR, rest timer), themes/accents/UI scaling, and JSON v2 backup export/import.
+- **Calendar Home & Gym Logger (`/`, `/session/:id`):** Month calendar with status dots, responsive **Tablet Gym Wallboard** (`>= 840dp`) plus Focus/List/Card/Timer modes, Pre-Workout Readiness Check-In, Live Fatigue Budget & 7-Day MRV gauge, Busy Gym one-tap equipment-lockout re-router, Gym HUD ergonomics (Keep Awake, OLED Blackout, Volume-Down set completion, voiceover timers), and Post-Workout Replay.
+- **Planner (`/plan`):** Closed-loop Program Builder (MEV → MAV/MRV mesocycle volume ramp, double progression, reactive deload detection), Daily WOD (HIIT & CrossFit benchmarks respecting `avoidJoints`), and Top 12 Classic Strength & Hypertrophy Presets with Training Max percentage ramps and AMRAP sets.
+- **Trends (`/trends`):** Composable analytics dashboard with weekly activity strip, 15-muscle MEV/MRV ring grid, weekly PRs, `fl_chart` e1RM progression (12-rep capped Epley), and bodyweight tracker.
+- **Catalog, Templates & Meals (`/catalog`, `/templates`, `/meals`):** 557-exercise catalog with custom exercises, reusable workout templates, and slot-grouped macro tracker.
+- **Settings (`/settings`):** Gym equipment profiles, training defaults (`avoidJoints`, RIR, rest timer, per-exercise increments), themes/accents/UI scaling, and JSON v2 backup export/import.

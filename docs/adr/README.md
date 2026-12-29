@@ -20,7 +20,7 @@ That history is the point: it shows what was believed and why it changed.
 Nobody reads these front to back. You arrive with a question — start here.
 
 **Platform, storage, and process**
-[001](ADR-001-platform-web-pwa.md) · [004](ADR-004-storage-indexeddb-export.md) · [005](ADR-005-fork-scaffolding.md) · [007](ADR-007-no-deadline-quality-gates.md) · [011](ADR-011-persistence-gate.md) · [031](ADR-031-planner-not-logger.md) · [033](ADR-033-capacitor-android-logger-then-kotlin.md) · [039](ADR-039-kotlin-compose-multiplatform.md)
+[001](ADR-001-platform-web-pwa.md) · [004](ADR-004-storage-indexeddb-export.md) · [005](ADR-005-fork-scaffolding.md) · [007](ADR-007-no-deadline-quality-gates.md) · [011](ADR-011-persistence-gate.md) · [031](ADR-031-planner-not-logger.md) · [033](ADR-033-capacitor-android-logger-then-kotlin.md) · [039](ADR-039-kotlin-compose-multiplatform.md) · [041](ADR-041-unified-flutter-dart-app.md)
 
 **Engine and generation**
 [002](ADR-002-deterministic-rules-engine.md) · [010](ADR-010-styles-as-data.md) · [013](ADR-013-equipment-profiles-and-first-style.md) · [014](ADR-014-editable-profiles-and-whole-session-conditioning.md) · [015](ADR-015-arbitrary-training-days.md) · [027](ADR-027-block-setgroup-nesting.md) · [032](ADR-032-workout-of-the-day-and-benchmark-presets.md) · [034](ADR-034-injury-contraindication-filtering.md) · [035](ADR-035-periodization-model-ownership.md) · [037](ADR-037-movement-equivalence-classes.md)
@@ -40,7 +40,7 @@ Nobody reads these front to back. You arrive with a question — start here.
 
 | # | Title | Status | Refines | In one line |
 |---|---|---|---|---|
-| [001](ADR-001-platform-web-pwa.md) | Platform: Vite + vanilla JS PWA, phone-first | ACCEPTED | — | The gym has bad signal and a phone in your hand. |
+| [001](ADR-001-platform-web-pwa.md) | Platform: Vite + vanilla JS PWA, phone-first | SUPERSEDED | — | Superseded by 041. The gym has bad signal and a phone in your hand. |
 | [002](ADR-002-deterministic-rules-engine.md) | Planner is a deterministic rules engine, not an LLM | ACCEPTED | 003 | If a session is wrong we can find the rule and fix it. |
 | [003](ADR-003-content-as-data.md) | Content as data | ACCEPTED | 010, 012 | Exercises, styles, and progressions are definition files, not code. |
 | [004](ADR-004-storage-indexeddb-export.md) | Storage: IndexedDB with JSON export/import | ACCEPTED | 011 | Local-first. Export is the backup story. |
@@ -72,14 +72,15 @@ Nobody reads these front to back. You arrive with a question — start here.
 | [030](ADR-030-defer-distance-and-pace.md) | Duration and intensity remain the whole conditioning prescription | ACCEPTED | 028, 009 | The app plans how long and how hard, not how far and how fast. |
 | [031](ADR-031-planner-not-logger.md) | Trainer is a planner; FitNotes is the system of record for performed work | SUPERSEDED | 011, 004, 023 | Two systems of record disagree, and nothing resolves the disagreement. |
 | [032](ADR-032-workout-of-the-day-and-benchmark-presets.md) | Workout of the Day as date-seeded generation and preset benchmarks | ACCEPTED | 002, 010, 012 | Daily training splits into date-seeded HIIT and authored CrossFit benchmarks. |
-| [033](ADR-033-capacitor-android-logger-then-kotlin.md) | Capacitor Android shell and in-app logger first, native Kotlin later | ACCEPTED | 001, 004, 011 | Ship logger and `.apk` via Capacitor now; port to Kotlin once stable. |
+| [033](ADR-033-capacitor-android-logger-then-kotlin.md) | Capacitor Android shell and in-app logger first, native Kotlin later | SUPERSEDED | 001, 004, 011 | Superseded by 041. Ship logger via Capacitor; port to Kotlin once stable. |
 | [034](ADR-034-injury-contraindication-filtering.md) | Joint-load tags may filter exercise selection when athlete constraints are present | ACCEPTED | 020, 012 | `avoidJoints` filters `joint_load` and fails closed on unknown tokens. |
 | [035](ADR-035-periodization-model-ownership.md) | Periodization model ownership and scope | ACCEPTED | 002, 010, 012, 023 | Linear ramp + planned deload within style bands; no macrocycle layer yet. |
 | [036](ADR-036-bulk-catalog-source-and-licence.md) | Bulk catalog import source, licence, and column policy | ACCEPTED | 006, 012, 016, 026 | `free-exercise-db` (Unlicense) is the sole approved import source; no silent defaults. |
 | [037](ADR-037-movement-equivalence-classes.md) | Movement equivalence classes and implement variations | ACCEPTED | 002, 012, 023, 026 | Derived from `(exerciseFamily, pattern)`; e1RM stays per `exerciseId`. |
 | [038](ADR-038-mobility-third-domain.md) | Mobility as a third domain: yoga, pilates, and flexibility | ACCEPTED | 002, 009, 010, 012, 027 | `mobility` domain uses `flow` blocks, `holdSeconds`, and feasible `position` transitions. |
-| [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | SUPERSEDED | 001, 033 | Single `:shared` KMP/CMP codebase for engine and UI across all targets. |
+| [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | SUPERSEDED | 001, 033 | Superseded by 041. Single `:shared` KMP/CMP codebase across targets. |
 | [040](ADR-040-set-types-rep-maxes-and-effective-volume.md) | Set types (`rest_pause`, `cluster`, `backoff`, `failure`), `atReps`, and RIR-weighted volume | ACCEPTED | 023, 035 | Extends set types, adds `atReps` rep-maxes, and weights weekly volume by stimulus. |
+| [041](ADR-041-unified-flutter-dart-app.md) | Unify Android Tablet and macOS Desktop under Flutter/Dart | ACCEPTED | 004, 011 | Single Flutter/Dart + Drift SQLite app for Android tablets and macOS desktop. |
 
 ---
 
