@@ -58,7 +58,7 @@ class SyncState {
 class SyncNotifier extends StateNotifier<SyncState> {
   SyncNotifier(this._repo, this._service, this._autoBackupService)
       : super(const SyncState()) {
-    _load();
+    _ready = _load();
   }
 
   static const String _uriKey = 'sync_folder_uri_v1';
@@ -68,6 +68,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
   final DataRepository _repo;
   final FolderSyncService _service;
   final AutoBackupService _autoBackupService;
+  late final Future<void> _ready;
   DateTime? _lastAutoAttempt;
 
   Future<void> _load() async {
@@ -151,7 +152,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
   }
 
   Future<void> syncIfDue({Duration throttle = const Duration(seconds: 60)}) async {
-    if (!state.enabled || state.folderUri == null || state.isSyncing) return;
+    await _ready;
+    if (!mounted || !state.enabled || state.folderUri == null || state.isSyncing) return;
     final now = DateTime.now();
     if (_lastAutoAttempt != null && now.difference(_lastAutoAttempt!) < throttle) {
       return;
@@ -161,6 +163,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
   }
 
   Future<SyncRunReport?> syncNow() async {
+    await _ready;
+    if (!mounted) return null;
     final uri = state.folderUri;
     if (uri == null || uri.isEmpty || state.isSyncing) return null;
 
