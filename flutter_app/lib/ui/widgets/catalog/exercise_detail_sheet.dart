@@ -51,8 +51,14 @@ class ExerciseDetailBody extends ConsumerWidget {
     final instructions = ref.watch(instructionsProvider).valueOrNull ?? const {};
     final exercises = ref.watch(exercisesProvider).valueOrNull ?? const {};
     final activeEquip = ref.watch(activeEquipmentSetProvider);
-    final avoidJoints = ref.watch(
-      appPreferencesProvider.select((p) => p.effectiveAvoidJoints),
+    final avoidPrefs = ref.watch(
+      appPreferencesProvider.select(
+        (p) => (avoidJoints: p.avoidJoints, timedAvoidJoints: p.timedAvoidJoints),
+      ),
+    );
+    final avoidJoints = computeEffectiveAvoidJoints(
+      avoidPrefs.avoidJoints,
+      avoidPrefs.timedAvoidJoints,
     );
     final inst = instructions[exercise.id];
     final subs = WorkoutLogic.rankSubstitutes(
