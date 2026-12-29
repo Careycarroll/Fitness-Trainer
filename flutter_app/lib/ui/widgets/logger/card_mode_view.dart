@@ -6,6 +6,7 @@ import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
+import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
 import 'wod_group_panel.dart';
 
@@ -263,6 +264,12 @@ class CardModeView extends StatelessWidget {
                     ],
                   ],
                 ),
+                if (!isMultiExerciseBlock && firstEx != null)
+                  GymSetupNotePill(
+                    exerciseId: firstEx.id,
+                    exerciseName: firstEx.name,
+                    padding: const EdgeInsets.only(top: 4),
+                  ),
                 if (isCond) ...[
                   const SizedBox(height: 6),
                   WodGroupPanel(
@@ -395,6 +402,11 @@ class CardModeView extends StatelessWidget {
                 ),
               ],
             ],
+          ),
+          GymSetupNotePill(
+            exerciseId: ex.id,
+            exerciseName: ex.name,
+            padding: const EdgeInsets.only(top: 4),
           ),
           if (!editOrder) ...[
             const SizedBox(height: 6),

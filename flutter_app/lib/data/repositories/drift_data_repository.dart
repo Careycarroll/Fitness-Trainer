@@ -410,6 +410,23 @@ class DriftDataRepository implements DataRepository {
       await db.delete(db.mealLogs).go();
       await db.delete(db.customExercises).go();
 
+      // Filter child rows against parent IDs so legacy/edited backup JSONs
+      // with dangling references never violate SQLite FK constraints.
+      final validSessionIds = payload.sessions.map((s) => s.id).toSet();
+      final validBlocks = payload.blocks
+          .where((bl) => validSessionIds.contains(bl.sessionId))
+          .toList();
+      final validBlockIds = validBlocks.map((bl) => bl.id).toSet();
+      final validSets = payload.sets
+          .where((st) =>
+              validSessionIds.contains(st.sessionId) &&
+              validBlockIds.contains(st.blockId))
+          .toList();
+      final validProfileIds = payload.profiles.map((p) => p.id).toSet();
+      final validGymSetups = payload.exerciseGymSetups
+          .where((g) => validProfileIds.contains(g.equipmentProfileId))
+          .toList();
+
       await db.batch((b) {
         if (payload.sessions.isNotEmpty) {
           b.insertAll(
@@ -433,10 +450,10 @@ class DriftDataRepository implements DataRepository {
                 )),
           );
         }
-        if (payload.blocks.isNotEmpty) {
+        if (validBlocks.isNotEmpty) {
           b.insertAll(
             db.workoutBlocks,
-            payload.blocks.map((bl) => WorkoutBlocksCompanion.insert(
+            validBlocks.map((bl) => WorkoutBlocksCompanion.insert(
                   id: bl.id,
                   sessionId: bl.sessionId,
                   orderIndex: bl.orderIndex,
@@ -452,10 +469,10 @@ class DriftDataRepository implements DataRepository {
                 )),
           );
         }
-        if (payload.sets.isNotEmpty) {
+        if (validSets.isNotEmpty) {
           b.insertAll(
             db.loggedSets,
-            payload.sets.map((st) => LoggedSetsCompanion.insert(
+            validSets.map((st) => LoggedSetsCompanion.insert(
                   id: st.id,
                   sessionId: st.sessionId,
                   blockId: st.blockId,
@@ -557,10 +574,10 @@ class DriftDataRepository implements DataRepository {
                 )),
           );
         }
-        if (payload.exerciseGymSetups.isNotEmpty) {
+        if (validGymSetups.isNotEmpty) {
           b.insertAll(
             db.exerciseGymSetups,
-            payload.exerciseGymSetups.map((g) => ExerciseGymSetupsCompanion.insert(
+            validGymSetups.map((g) => ExerciseGymSetupsCompanion.insert(
                   exerciseId: g.exerciseId,
                   equipmentProfileId: g.equipmentProfileId,
                   setupNote: g.setupNote,

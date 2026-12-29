@@ -12,6 +12,7 @@ import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
 import 'fatigue_budget_strip.dart';
+import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
 
 /// Adaptive two-pane Tablet / Desktop Gym Wallboard (#216):
@@ -249,6 +250,11 @@ class WallboardModeView extends ConsumerWidget {
                         ),
                   ),
                 ],
+                GymSetupNotePill(
+                  exerciseId: ex.id,
+                  exerciseName: ex.name,
+                  padding: const EdgeInsets.only(top: 8),
+                ),
                 const SizedBox(height: 18),
 
                 // Giant Side-by-Side Steppers

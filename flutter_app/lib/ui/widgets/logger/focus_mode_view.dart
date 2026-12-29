@@ -6,6 +6,7 @@ import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
+import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
 
 class FocusModeView extends StatelessWidget {
@@ -145,6 +146,11 @@ class FocusModeView extends StatelessWidget {
                             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                                   color: scheme.primary,
                                 ),
+                          ),
+                          GymSetupNotePill(
+                            exerciseId: ex.id,
+                            exerciseName: ex.name,
+                            padding: const EdgeInsets.only(top: 4),
                           ),
                         ],
                       ),

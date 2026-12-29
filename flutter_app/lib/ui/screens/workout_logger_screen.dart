@@ -29,6 +29,7 @@ import '../widgets/logger/exercise_settings_sheet.dart';
 import '../widgets/logger/fatigue_budget_strip.dart';
 import '../widgets/logger/focus_mode_view.dart';
 import '../widgets/logger/group_settings_sheet.dart';
+import '../widgets/logger/gym_setup_pill.dart';
 import '../widgets/logger/list_mode_view.dart';
 import '../widgets/logger/plate_calculator_dialog.dart';
 import '../widgets/logger/post_workout_replay_dialog.dart';
@@ -1392,6 +1393,12 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         messenger.showSnackBar(const SnackBar(content: Text('Added 3 warm-up sets.')));
       },
       onEditSetNote: () => _editSetNoteDialog(context, ctrl, set),
+      onEditGymSetup: () => showGymSetupNoteDialog(
+        context,
+        ref,
+        exerciseId: set.exerciseId,
+        exerciseName: resolved.name,
+      ),
       onOpenPlateCalculator: () => _openPlateCalc(context, ctrl, set, prefs),
       onSwap: () async {
         final replacement = await showSwapExerciseSheet(

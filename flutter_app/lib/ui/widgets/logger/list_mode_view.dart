@@ -6,6 +6,7 @@ import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
+import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
 import 'wod_group_panel.dart';
 
@@ -261,6 +262,11 @@ class ListModeView extends StatelessWidget {
                   onPressed: () => onAddSet(blk.id, exId),
                 ),
               ],
+            ),
+            GymSetupNotePill(
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              padding: const EdgeInsets.only(top: 2, bottom: 2),
             ),
             if (!isTime) ...[
               const SizedBox(height: 4),

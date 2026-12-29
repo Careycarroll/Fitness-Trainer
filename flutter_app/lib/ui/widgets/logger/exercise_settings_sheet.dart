@@ -25,6 +25,7 @@ Future<void> showExerciseSettingsSheet(
   VoidCallback? onCopyLastSession,
   VoidCallback? onAddWarmupSets,
   VoidCallback? onEditSetNote,
+  VoidCallback? onEditGymSetup,
   VoidCallback? onOpenPlateCalculator,
   VoidCallback? onSwap,
   VoidCallback? onDeleteSet,
@@ -50,6 +51,7 @@ Future<void> showExerciseSettingsSheet(
       onCopyLastSession: onCopyLastSession,
       onAddWarmupSets: onAddWarmupSets,
       onEditSetNote: onEditSetNote,
+      onEditGymSetup: onEditGymSetup,
       onOpenPlateCalculator: onOpenPlateCalculator,
       onSwap: onSwap,
       onDeleteSet: onDeleteSet,
@@ -75,6 +77,7 @@ class _ExerciseSettingsContent extends StatefulWidget {
     this.onCopyLastSession,
     this.onAddWarmupSets,
     this.onEditSetNote,
+    this.onEditGymSetup,
     this.onOpenPlateCalculator,
     this.onSwap,
     this.onDeleteSet,
@@ -96,6 +99,7 @@ class _ExerciseSettingsContent extends StatefulWidget {
   final VoidCallback? onCopyLastSession;
   final VoidCallback? onAddWarmupSets;
   final VoidCallback? onEditSetNote;
+  final VoidCallback? onEditGymSetup;
   final VoidCallback? onOpenPlateCalculator;
   final VoidCallback? onSwap;
   final VoidCallback? onDeleteSet;
@@ -287,6 +291,15 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                     onPressed: () {
                       Navigator.of(context).pop();
                       widget.onEditSetNote!();
+                    },
+                  ),
+                if (widget.onEditGymSetup != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: const Text('Gym Setup'),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onEditGymSetup!();
                     },
                   ),
                 if (widget.onOpenPlateCalculator != null)
