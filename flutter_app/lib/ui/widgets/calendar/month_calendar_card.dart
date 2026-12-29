@@ -13,6 +13,7 @@ class MonthCalendarCard extends StatelessWidget {
     required this.onSelectDate,
     required this.onChangeMonth,
     required this.onGoToday,
+    this.onDropSession,
   });
 
   final DateTime displayedMonth;
@@ -21,6 +22,7 @@ class MonthCalendarCard extends StatelessWidget {
   final ValueChanged<DateTime> onSelectDate;
   final ValueChanged<int> onChangeMonth;
   final VoidCallback onGoToday;
+  final void Function(WorkoutSession session, DateTime targetDate)? onDropSession;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +49,7 @@ class MonthCalendarCard extends StatelessWidget {
             Row(
               children: [
                 IconButton(
+                  tooltip: 'Previous month',
                   icon: const Icon(Icons.chevron_left),
                   onPressed: () => onChangeMonth(-1),
                 ),
@@ -65,6 +68,7 @@ class MonthCalendarCard extends StatelessWidget {
                   child: const Text('Today'),
                 ),
                 IconButton(
+                  tooltip: 'Next month',
                   icon: const Icon(Icons.chevron_right),
                   onPressed: () => onChangeMonth(1),
                 ),
@@ -93,7 +97,7 @@ class MonthCalendarCard extends StatelessWidget {
               itemCount: totalCells,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                mainAxisExtent: 46,
+                mainAxisExtent: 48,
               ),
               itemBuilder: (_, idx) {
                 final dayNum = idx - leadingBlanks + 1;
@@ -105,59 +109,84 @@ class MonthCalendarCard extends StatelessWidget {
                 final isSelected = iso == selectedIso;
                 final isToday = iso == todayIso;
                 final daySessions = sessionsByDay[iso] ?? const [];
+                final semanticLabel =
+                    '${DateFormat.yMMMMEEEEd().format(date)}, ${daySessions.length} ${daySessions.length == 1 ? 'workout' : 'workouts'}';
 
-                return InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => onSelectDate(date),
-                  child: Container(
-                    margin: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? scheme.primary.withValues(alpha: 0.2)
-                          : null,
-                      border: isToday
-                          ? Border.all(color: scheme.primary, width: 1.2)
-                          : null,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '$dayNum',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontWeight: isSelected || isToday
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSelected ? scheme.primary : scheme.onSurface,
-                              ),
-                        ),
-                        if (daySessions.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: daySessions.take(3).map((s) {
-                                final color = switch (s.status) {
-                                  'completed' => const Color(0xFF3FB950),
-                                  'in_progress' => scheme.primary,
-                                  _ => scheme.onSurfaceVariant,
-                                };
-                                return Container(
-                                  width: 5,
-                                  height: 5,
-                                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    shape: BoxShape.circle,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
+                return DragTarget<WorkoutSession>(
+                  key: ValueKey('calendar_day_$iso'),
+                  onWillAcceptWithDetails: (d) =>
+                      onDropSession != null && d.data.date != iso,
+                  onAcceptWithDetails: (d) => onDropSession?.call(d.data, date),
+                  builder: (_, candidateData, __) {
+                    final isDragHover = candidateData.isNotEmpty;
+                    return Semantics(
+                      button: true,
+                      selected: isSelected,
+                      label: semanticLabel,
+                      excludeSemantics: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => onSelectDate(date),
+                        child: Container(
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: isDragHover
+                                ? scheme.primaryContainer
+                                : isSelected
+                                    ? scheme.primary.withValues(alpha: 0.2)
+                                    : null,
+                            border: isDragHover
+                                ? Border.all(color: scheme.primary, width: 2)
+                                : isToday
+                                    ? Border.all(color: scheme.primary, width: 1.2)
+                                    : null,
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                      ],
-                    ),
-                  ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '$dayNum',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      fontWeight: isSelected || isToday
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color: isDragHover
+                                          ? scheme.onPrimaryContainer
+                                          : isSelected
+                                              ? scheme.primary
+                                              : scheme.onSurface,
+                                    ),
+                              ),
+                              if (daySessions.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: daySessions.take(3).map((s) {
+                                      final color = switch (s.status) {
+                                        'completed' => const Color(0xFF3FB950),
+                                        'in_progress' => scheme.primary,
+                                        _ => scheme.onSurfaceVariant,
+                                      };
+                                      return Container(
+                                        width: 5,
+                                        height: 5,
+                                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                                        decoration: BoxDecoration(
+                                          color: color,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
             ),

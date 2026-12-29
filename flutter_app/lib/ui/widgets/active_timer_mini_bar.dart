@@ -57,76 +57,90 @@ class ActiveTimerMiniBar extends ConsumerWidget {
                     value: rest.progress.clamp(0.0, 1.0),
                     minHeight: 3,
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: targetSessionId != null ? navigateToSession : null,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: scheme.primaryContainer,
-                                      borderRadius: BorderRadius.circular(999),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: targetSessionId != null ? navigateToSession : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                                child: Row(
+                                  children: [
+                                    Semantics(
+                                      liveRegion: true,
+                                      label:
+                                          'Rest timer ${WorkoutLogic.formatClock(rest.remainingSec)} remaining',
+                                      excludeSemantics: true,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: scheme.primaryContainer,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'REST ${WorkoutLogic.formatClock(rest.remainingSec)}',
+                                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                                color: scheme.onPrimaryContainer,
+                                                fontWeight: FontWeight.w800,
+                                                fontFeatures: const [FontFeature.tabularFigures()],
+                                              ),
+                                        ),
+                                      ),
                                     ),
-                                    child: Text(
-                                      'REST ${WorkoutLogic.formatClock(rest.remainingSec)}',
-                                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                            color: scheme.onPrimaryContainer,
-                                            fontWeight: FontWeight.w800,
-                                            fontFeatures: const [FontFeature.tabularFigures()],
-                                          ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        next != null && next.isNotEmpty
+                                            ? 'Next: $next'
+                                            : 'Return to workout',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      next != null && next.isNotEmpty
-                                          ? 'Next: $next'
-                                          : 'Return to workout',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(44, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            visualDensity: VisualDensity.compact,
+                          const SizedBox(width: 4),
+                          Semantics(
+                            button: true,
+                            label: 'Add 15 seconds',
+                            excludeSemantics: true,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
+                              onPressed: () => restNotifier.adjust(15),
+                              child: const Text('+15s'),
+                            ),
                           ),
-                          onPressed: () => restNotifier.adjust(15),
-                          child: const Text('+15s'),
-                        ),
-                        IconButton(
-                          tooltip: rest.isRunning ? 'Pause Rest' : 'Resume Rest',
-                          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                          icon: Icon(
-                            rest.isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          IconButton(
+                            tooltip: rest.isRunning ? 'Pause Rest' : 'Resume Rest',
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            icon: Icon(
+                              rest.isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            ),
+                            onPressed: restNotifier.togglePause,
                           ),
-                          onPressed: restNotifier.togglePause,
-                        ),
-                        IconButton(
-                          tooltip: 'Skip Rest',
-                          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: restNotifier.skip,
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: 'Skip Rest',
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: restNotifier.skip,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -152,65 +166,72 @@ class ActiveTimerMiniBar extends ConsumerWidget {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: scheme.outlineVariant)),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: targetSessionId != null ? navigateToSession : null,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: scheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: targetSessionId != null ? navigateToSession : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          child: Row(
+                            children: [
+                              Semantics(
+                                label: 'Conditioning timer $clockLabel',
+                                excludeSemantics: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'WOD $clockLabel',
+                                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                          color: scheme.onPrimaryContainer,
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: const [FontFeature.tabularFigures()],
+                                        ),
+                                  ),
+                                ),
                               ),
-                              child: Text(
-                                'WOD $clockLabel',
-                                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                      color: scheme.onPrimaryContainer,
-                                      fontWeight: FontWeight.w800,
-                                      fontFeatures: const [FontFeature.tabularFigures()],
-                                    ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  wod.blockTitle ?? 'Conditioning',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                wod.blockTitle ?? 'Conditioning',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    tooltip: wod.running ? 'Pause WOD' : 'Resume WOD',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                    icon: Icon(
-                      wod.running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: wod.running ? 'Pause WOD' : 'Resume WOD',
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      icon: Icon(
+                        wod.running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      ),
+                      onPressed: () => wodNotifier.toggleStartPause(wod.activeBlockId!),
                     ),
-                    onPressed: () => wodNotifier.toggleStartPause(wod.activeBlockId!),
-                  ),
-                  IconButton(
-                    tooltip: 'Reset WOD',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                    icon: const Icon(Icons.stop_rounded),
-                    onPressed: wodNotifier.reset,
-                  ),
-                ],
+                    IconButton(
+                      tooltip: 'Reset WOD',
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      icon: const Icon(Icons.stop_rounded),
+                      onPressed: wodNotifier.reset,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

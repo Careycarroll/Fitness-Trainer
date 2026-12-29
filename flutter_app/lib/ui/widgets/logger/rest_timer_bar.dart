@@ -30,7 +30,7 @@ class RestTimerBar extends ConsumerWidget {
                 minHeight: 3,
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 child: Row(
                   children: [
                     Icon(
@@ -39,11 +39,17 @@ class RestTimerBar extends ConsumerWidget {
                       size: 20,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Rest ${WorkoutLogic.formatClock(timer.remainingSec)}',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                    Semantics(
+                      liveRegion: true,
+                      label:
+                          'Rest timer ${WorkoutLogic.formatClock(timer.remainingSec)} remaining',
+                      excludeSemantics: true,
+                      child: Text(
+                        'Rest ${WorkoutLogic.formatClock(timer.remainingSec)}',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
                     ),
                     if (timer.adaptiveDeltaSec > 0) ...[
                       const SizedBox(width: 8),
@@ -64,18 +70,45 @@ class RestTimerBar extends ConsumerWidget {
                     ],
                     const Spacer(),
                     if (!timer.isExpanded) ...[
-                      TextButton(
-                        onPressed: () => notifier.adjust(-15),
-                        child: const Text('-15s'),
+                      Semantics(
+                        button: true,
+                        label: 'Subtract 15 seconds',
+                        excludeSemantics: true,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          onPressed: () => notifier.adjust(-15),
+                          child: const Text('-15s'),
+                        ),
                       ),
-                      TextButton(
-                        onPressed: () => notifier.adjust(15),
-                        child: const Text('+15s'),
+                      Semantics(
+                        button: true,
+                        label: 'Add 15 seconds',
+                        excludeSemantics: true,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          onPressed: () => notifier.adjust(15),
+                          child: const Text('+15s'),
+                        ),
                       ),
                     ],
-                    TextButton(
-                      onPressed: notifier.skip,
-                      child: const Text('Skip'),
+                    Semantics(
+                      button: true,
+                      label: 'Skip rest timer',
+                      excludeSemantics: true,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                        ),
+                        onPressed: notifier.skip,
+                        child: const Text('Skip'),
+                      ),
                     ),
                   ],
                 ),
@@ -86,18 +119,40 @@ class RestTimerBar extends ConsumerWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      OutlinedButton(
-                        onPressed: () => notifier.adjust(-15),
-                        child: const Text('-15s'),
+                      Semantics(
+                        button: true,
+                        label: 'Subtract 15 seconds',
+                        excludeSemantics: true,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          onPressed: () => notifier.adjust(-15),
+                          child: const Text('-15s'),
+                        ),
                       ),
                       FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                        ),
                         onPressed: notifier.togglePause,
                         icon: Icon(timer.isRunning ? Icons.pause : Icons.play_arrow),
                         label: Text(timer.isRunning ? 'Pause' : 'Resume'),
                       ),
-                      OutlinedButton(
-                        onPressed: () => notifier.adjust(15),
-                        child: const Text('+15s'),
+                      Semantics(
+                        button: true,
+                        label: 'Add 15 seconds',
+                        excludeSemantics: true,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          onPressed: () => notifier.adjust(15),
+                          child: const Text('+15s'),
+                        ),
                       ),
                     ],
                   ),

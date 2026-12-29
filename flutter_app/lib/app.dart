@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ import 'ui/screens/trends_screen.dart';
 import 'ui/screens/workout_logger_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/widgets/a11y/timer_edge_pulse_overlay.dart';
 import 'ui/widgets/command_palette_dialog.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -135,7 +137,8 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
   @override
   Widget build(BuildContext context) {
     ref.watch(seedBootstrapProvider);
-    final prefs = ref.watch(appPreferencesProvider);
+    final uiScale = ref.watch(appPreferencesProvider.select((p) => p.uiScale));
+    final effTheme = ref.watch(effectiveThemeProvider);
     final router = ref.watch(_routerProvider);
 
     const menuRoutes = <(LogicalKeyboardKey, String)>[
@@ -157,27 +160,125 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
       },
     };
 
+    final isMacOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
     return MaterialApp.router(
       title: 'Fitness Trainer',
       debugShowCheckedModeBanner: false,
-      themeMode: prefs.themeMode.toFlutterThemeMode(),
-      theme: AppTheme.light(accent: prefs.accentColor),
+      themeMode: effTheme.themeMode.toFlutterThemeMode(),
+      theme: AppTheme.light(
+        accent: effTheme.accentColor,
+        palette: effTheme.lightPalette,
+      ),
       darkTheme: AppTheme.dark(
-        palette: prefs.colorTheme,
-        accent: prefs.accentColor,
+        palette: effTheme.darkPalette,
+        accent: effTheme.accentColor,
       ),
       routerConfig: router,
       builder: (context, child) {
         final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(textScaler: TextScaler.linear(prefs.uiScale)),
-          child: CallbackShortcuts(
-            bindings: bindings,
-            child: Focus(
-              autofocus: true,
+        Widget body = CallbackShortcuts(
+          bindings: bindings,
+          child: Focus(
+            autofocus: true,
+            child: TimerEdgePulseOverlay(
               child: child ?? const SizedBox.shrink(),
             ),
           ),
+        );
+        if (isMacOS) {
+          body = PlatformMenuBar(
+            menus: [
+              PlatformMenu(
+                label: 'Fitness Trainer',
+                menus: [
+                  const PlatformMenuItemGroup(
+                    members: [
+                      PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
+                    ],
+                  ),
+                  PlatformMenuItemGroup(
+                    members: [
+                      PlatformMenuItem(
+                        label: 'Preferences…',
+                        shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+                        onSelected: () => _goAndClosePalette(router, '/settings'),
+                      ),
+                    ],
+                  ),
+                  const PlatformMenuItemGroup(
+                    members: [
+                      PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
+                    ],
+                  ),
+                ],
+              ),
+              PlatformMenu(
+                label: 'Navigate',
+                menus: [
+                  PlatformMenuItem(
+                    label: 'Log',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit1, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Plan',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit2, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/plan'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Trends',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit3, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/trends'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Catalog',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit4, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/catalog'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Templates',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit5, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/templates'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Meals',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit6, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/meals'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Settings',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit7, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/settings'),
+                  ),
+                  PlatformMenuItemGroup(
+                    members: [
+                      PlatformMenuItem(
+                        label: 'Command Palette',
+                        shortcut: const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
+                        onSelected: () => _togglePalette(router),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              PlatformMenu(
+                label: 'View',
+                menus: [
+                  PlatformMenuItem(
+                    label: 'Toggle Command Palette',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
+                    onSelected: () => _togglePalette(router),
+                  ),
+                ],
+              ),
+            ],
+            child: body,
+          );
+        }
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(uiScale)),
+          child: body,
         );
       },
     );

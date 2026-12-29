@@ -12,6 +12,7 @@ import '../../../providers/app_providers.dart';
 import '../../../providers/feature_providers.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
+import '../../theme/app_theme.dart';
 import 'plate_inventory_sheet.dart';
 
 class _EquipmentCategory {
@@ -226,6 +227,7 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
     final profilesAsync = ref.watch(equipmentProfilesProvider);
     final exercisesAsync = ref.watch(exercisesProvider);
     final plateInventories = ref.watch(plateInventoriesProvider);
+    final themeOverrides = ref.watch(gymThemeOverridesProvider);
     final prefs = ref.watch(appPreferencesProvider);
     final unit = prefs.weightUnit;
     final repo = ref.read(dataRepositoryProvider);
@@ -343,103 +345,143 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
               final plateSummary = activeInv.isUnlimited
                   ? 'Plates: Unlimited'
                   : 'Plates: Home Stock · max ${WorkoutLogic.formatNum(activeInv.maxBarbellLoad(unit))} $unit';
+              final activeThemePreset =
+                  themeOverrides[active.id] ?? GymThemePreset.inherit;
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              active.name,
-                              style: Theme.of(context).textTheme.titleMedium,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  active.name,
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  matchingExerciseCount != null
+                                      ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
+                                      : '${activeEquip.length} / $totalCount items selected',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  plateSummary,
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: activeInv.isUnlimited
+                                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                                            : Theme.of(context).colorScheme.primary,
+                                      ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              matchingExerciseCount != null
-                                  ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
-                                  : '${activeEquip.length} / $totalCount items selected',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              plateSummary,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: activeInv.isUnlimited
-                                        ? Theme.of(context).colorScheme.onSurfaceVariant
-                                        : Theme.of(context).colorScheme.primary,
+                          ),
+                          IconButton(
+                            tooltip: 'Plate inventory',
+                            icon: const Icon(Icons.donut_large_outlined, size: 20),
+                            onPressed: () async {
+                              final updated = await showPlateInventorySheet(
+                                context,
+                                profileName: active.name,
+                                initial: activeInv,
+                                unit: unit,
+                              );
+                              if (updated != null) {
+                                await ref
+                                    .read(plateInventoriesProvider.notifier)
+                                    .saveInventory(active.id, updated);
+                              }
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Rename gym profile',
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            onPressed: () async {
+                              final renamed = await _promptRenameProfile(context, active.name);
+                              if (renamed == null || renamed.trim().isEmpty) return;
+                              await repo.upsertProfile(
+                                EquipmentProfilesCompanion(
+                                  id: Value(active.id),
+                                  name: Value(renamed.trim()),
+                                  availableJson: Value(active.availableJson),
+                                  isCustom: Value(active.isCustom),
+                                  isActive: Value(active.isActive),
+                                  updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                                ),
+                              );
+                            },
+                          ),
+                          if (profiles.length > 1)
+                            IconButton(
+                              tooltip: 'Delete gym profile',
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                              onPressed: () async {
+                                final confirmed = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Delete Gym Profile?'),
+                                    content: Text('Remove "${active.name}"? This cannot be undone.'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.of(ctx).pop(false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () => Navigator.of(ctx).pop(true),
+                                        child: const Text('Delete'),
+                                      ),
+                                    ],
                                   ),
+                                );
+                                if (confirmed == true) {
+                                  await repo.deleteProfile(active.id);
+                                  await ref
+                                      .read(plateInventoriesProvider.notifier)
+                                      .resetInventory(active.id);
+                                  await ref
+                                      .read(gymThemeOverridesProvider.notifier)
+                                      .setPreset(active.id, GymThemePreset.inherit);
+                                }
+                              },
                             ),
-                          ],
-                        ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: 'Plate inventory',
-                        icon: const Icon(Icons.donut_large_outlined, size: 20),
-                        onPressed: () async {
-                          final updated = await showPlateInventorySheet(
-                            context,
-                            profileName: active.name,
-                            initial: activeInv,
-                            unit: unit,
-                          );
-                          if (updated != null) {
-                            await ref
-                                .read(plateInventoriesProvider.notifier)
-                                .saveInventory(active.id, updated);
-                          }
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'Rename gym profile',
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        onPressed: () async {
-                          final renamed = await _promptRenameProfile(context, active.name);
-                          if (renamed == null || renamed.trim().isEmpty) return;
-                          await repo.upsertProfile(
-                            EquipmentProfilesCompanion(
-                              id: Value(active.id),
-                              name: Value(renamed.trim()),
-                              availableJson: Value(active.availableJson),
-                              isCustom: Value(active.isCustom),
-                              isActive: Value(active.isActive),
-                              updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                            ),
-                          );
-                        },
-                      ),
-                      if (profiles.length > 1)
-                        IconButton(
-                          tooltip: 'Delete gym profile',
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('Delete Gym Profile?'),
-                                content: Text('Remove "${active.name}"? This cannot be undone.'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.of(ctx).pop(false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.of(ctx).pop(true),
-                                    child: const Text('Delete'),
-                                  ),
-                                ],
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: DropdownButtonFormField<GymThemePreset>(
+                          key: ValueKey('gym_theme_${active.id}_${activeThemePreset.id}'),
+                          initialValue: activeThemePreset,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: 'Theme Preset (when Auto-Switch is on)',
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            helperText: prefs.autoSwitchThemeByGym
+                                ? 'Active: auto-switching enabled in Preferences'
+                                : 'Enable "Auto-Switch Theme by Gym" in Preferences to apply',
+                          ),
+                          items: [
+                            for (final preset in GymThemePreset.values)
+                              DropdownMenuItem(
+                                value: preset,
+                                child: Text(preset.label),
                               ),
-                            );
-                            if (confirmed == true) {
-                              await repo.deleteProfile(active.id);
-                              await ref
-                                  .read(plateInventoriesProvider.notifier)
-                                  .resetInventory(active.id);
-                            }
+                          ],
+                          onChanged: (next) {
+                            if (next == null) return;
+                            ref
+                                .read(gymThemeOverridesProvider.notifier)
+                                .setPreset(active.id, next);
                           },
                         ),
+                      ),
                     ],
                   ),
                 ),

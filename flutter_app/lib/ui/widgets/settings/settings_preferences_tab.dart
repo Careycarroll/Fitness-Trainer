@@ -55,7 +55,7 @@ class SettingsPreferencesTab extends ConsumerWidget {
           onSelectionChanged: (s) => notifier.setThemeMode(s.first),
         ),
         const SizedBox(height: 20),
-        const _PrefSectionTitle('Background Palette'),
+        const _PrefSectionTitle('Dark Background Palette'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -65,6 +65,20 @@ class SettingsPreferencesTab extends ConsumerWidget {
                 label: Text(theme.label),
                 selected: prefs.colorTheme == theme,
                 onSelected: (_) => notifier.setColorTheme(theme),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Light Palette'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final light in AppLightTheme.values)
+              ChoiceChip(
+                label: Text(light.label),
+                selected: prefs.lightTheme == light,
+                onSelected: (_) => notifier.setLightTheme(light),
               ),
           ],
         ),
@@ -105,6 +119,31 @@ class SettingsPreferencesTab extends ConsumerWidget {
               'Sample: 3 × 8 @ 225 ${prefs.weightUnit}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Accessibility'),
+        Card(
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: const Text('Auto-Switch Theme by Gym'),
+                subtitle: const Text(
+                  'Opt-in: override app theme when switching equipment profiles. Separate from System Default.',
+                ),
+                value: prefs.autoSwitchThemeByGym,
+                onChanged: notifier.setAutoSwitchThemeByGym,
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text('Status Icons (Colorblind Aid)'),
+                subtitle: const Text(
+                  'Show shape icons alongside colors for MRV, fatigue, readiness, and volume indicators',
+                ),
+                value: prefs.colorblindStatusIconsEnabled,
+                onChanged: notifier.setColorblindStatusIconsEnabled,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 20),

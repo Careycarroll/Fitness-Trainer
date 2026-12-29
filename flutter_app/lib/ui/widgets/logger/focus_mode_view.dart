@@ -444,6 +444,8 @@ class _BigSplitStepper extends StatelessWidget {
           child: Row(
             children: [
               IconButton(
+                tooltip: 'Decrease $label',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: const Icon(Icons.remove),
                 onPressed: onDec,
               ),
@@ -465,6 +467,8 @@ class _BigSplitStepper extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Increase $label',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: const Icon(Icons.add),
                 onPressed: onInc,
               ),

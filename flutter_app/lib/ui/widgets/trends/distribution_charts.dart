@@ -3,11 +3,18 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../../../engine/fatigue_budget_engine.dart';
 import '../../../engine/trends_analytics.dart';
+import '../a11y/status_glyphs.dart';
 
 class MuscleRingsGridChart extends StatelessWidget {
-  const MuscleRingsGridChart({super.key, required this.rings});
+  const MuscleRingsGridChart({
+    super.key,
+    required this.rings,
+    this.showStatusIcons = false,
+  });
   final List<MuscleRingData> rings;
+  final bool showStatusIcons;
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +32,23 @@ class MuscleRingsGridChart extends StatelessWidget {
           ),
           itemBuilder: (_, i) {
             final r = rings[i];
-            final color = switch (r.status) {
-              MuscleVolumeStatus.belowMev => scheme.onSurfaceVariant,
-              MuscleVolumeStatus.productive => const Color(0xFF3FB950),
-              MuscleVolumeStatus.aboveMav => const Color(0xFFF0B429),
-              MuscleVolumeStatus.overMrv => const Color(0xFFEF4444),
+            final (color, zone) = switch (r.status) {
+              MuscleVolumeStatus.belowMev => (
+                  scheme.onSurfaceVariant,
+                  LiveMrvZone.belowMev,
+                ),
+              MuscleVolumeStatus.productive => (
+                  const Color(0xFF3FB950),
+                  LiveMrvZone.productive,
+                ),
+              MuscleVolumeStatus.aboveMav => (
+                  const Color(0xFFF0B429),
+                  LiveMrvZone.nearMrv,
+                ),
+              MuscleVolumeStatus.overMrv => (
+                  const Color(0xFFEF4444),
+                  LiveMrvZone.overMrv,
+                ),
             };
             final pct = r.mrv > 0 ? (r.weeklySets / r.mrv).clamp(0.0, 1.0) : 0.0;
             return InkWell(
@@ -73,11 +92,22 @@ class MuscleRingsGridChart extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    r.muscle.replaceAll('_', ' '),
-                    style: Theme.of(context).textTheme.labelSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (showStatusIcons) ...[
+                        Icon(mrvZoneIcon(zone), size: 12, color: color),
+                        const SizedBox(width: 2),
+                      ],
+                      Flexible(
+                        child: Text(
+                          r.muscle.replaceAll('_', ' '),
+                          style: Theme.of(context).textTheme.labelSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

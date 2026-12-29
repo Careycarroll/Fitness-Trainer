@@ -256,3 +256,17 @@
   - On wide screens (`>= 840dp`), confirm the 2-column layout (Resume → Weekly Consistency → Calendar → collapsible Today's Macros on left; Welcome Back → Goals strip → Selected-day workouts on right) and compact stacked order on phones.
   - Tap **Today's Macros** header to collapse/expand and verify state persists; tap **Log Meal** to jump to `/meals`.
   - Run `flutter test test/engine/coaching_engine_test.dart test/providers/coaching_provider_test.dart test/ui/dashboard_and_celebration_test.dart`.
+
+## Catalog Depth, Progression Chains, Glossary & Anatomical Muscle Map (M21 Wave E: #238, #237, #139, #227)
+- [ ] **Unselectable Audit, Family Grouping & Acronym Search (`#238`):**
+  - Confirm `python3 tools/validate_exercise_seed.py` passes (`557` exercises; `113` promoted to `selectable=TRUE`, `113` Olympic/skill/rehab/niche kept `FALSE`).
+  - In **Catalog**, toggle **Group by Family** ON (with empty search) and confirm collapsible `ExpansionTile` groups render with member counts; search acronyms (`rdl`, `ohp`, `db`, `bb`, `kb`, `bss`, `cgbp`) and confirm matching lifts appear.
+- [ ] **Progression & Regression Chains (`#237`):**
+  - Open **Swap Exercise** in the logger and **Catalog → Exercise Detail**; toggle `Similar | Easier | Harder` segmented tabs and verify equipment/joint filters apply across all 3 directions.
+- [ ] **Offline Training Guide & Glossary (`#139`):**
+  - Open **Training Guide & Glossary** from the **Catalog** AppBar (`Icons.menu_book_outlined`) or **Settings → Preferences**; verify search (e.g., `MRV`, `RIR`) and category filter chips (`Effort & Progression`, `Volume Landmarks`, `Movement Patterns`, `Conditioning Formats`, `Data & Sync`).
+- [ ] **Interactive Vector Anatomical Muscle Map (`#227`):**
+  - Open **Catalog → Exercise Detail** and confirm anterior + posterior vector map highlights primary vs secondary muscles with legend.
+  - Open **Trends**, verify the **7-Day Muscle Volume Map** renders color-coded vs `MV/MEV/MAV/MRV`, tap any muscle region (front or back), and confirm exact effective sets, landmarks, and recent exercises appear below.
+  - Confirm the anatomical muscle map is **not** mounted inside live workout logger cards (`Focus`, `Wallboard`, `Distance`).
+  - Run `flutter test test/engine/progression_chain_test.dart test/ui/anatomical_muscle_map_and_glossary_test.dart`.

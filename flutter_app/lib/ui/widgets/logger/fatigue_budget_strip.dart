@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../engine/fatigue_budget_engine.dart';
+import '../a11y/status_glyphs.dart';
 
 String _formatShort(double v) =>
     v % 1.0 == 0.0 ? v.toInt().toString() : v.toStringAsFixed(1);
@@ -47,10 +48,12 @@ class FatigueBudgetStrip extends StatelessWidget {
     super.key,
     required this.snapshot,
     required this.onTap,
+    this.showStatusIcons = false,
   });
 
   final LiveFatigueSnapshot snapshot;
   final VoidCallback onTap;
+  final bool showStatusIcons;
 
   @override
   Widget build(BuildContext context) {
@@ -63,88 +66,114 @@ class FatigueBudgetStrip extends StatelessWidget {
 
     final String mrvChipText;
     final Color mrvChipColor;
+    final IconData mrvIcon;
     if (snapshot.overMrvCount > 0) {
       mrvChipText = '${snapshot.overMrvCount} over MRV';
       mrvChipColor = scheme.error;
+      mrvIcon = mrvZoneIcon(LiveMrvZone.overMrv);
     } else if (snapshot.willExceedMrvCount > 0) {
       mrvChipText = '${snapshot.willExceedMrvCount} → MRV';
       mrvChipColor = const Color(0xFFD29922);
+      mrvIcon = mrvZoneIcon(LiveMrvZone.nearMrv, willExceed: true);
     } else if (snapshot.nearMrvCount > 0) {
       mrvChipText = '${snapshot.nearMrvCount} near MRV';
       mrvChipColor = const Color(0xFFD29922);
+      mrvIcon = mrvZoneIcon(LiveMrvZone.nearMrv);
     } else {
       mrvChipText = 'MRV OK';
       mrvChipColor = const Color(0xFF3FB950);
+      mrvIcon = mrvZoneIcon(LiveMrvZone.productive);
     }
 
-    return Material(
-      color: scheme.surfaceContainerLow,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: scheme.outlineVariant),
+    return Semantics(
+      button: true,
+      label:
+          'Fatigue budget $usedStr of $budgetStr, $mrvChipText. Open fatigue breakdown.',
+      excludeSemantics: true,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: scheme.outlineVariant),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.speed, size: 16, color: zoneColor),
-              const SizedBox(width: 6),
-              Text(
-                'Fatigue $usedStr / $budgetStr',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _DualProgressBar(
-                  primaryRatio: snapshot.usedRatio.clamp(0.0, 1.0),
-                  projectedRatio: snapshot.projectedRatio.clamp(0.0, 1.0),
+            child: Row(
+              children: [
+                Icon(
+                  showStatusIcons
+                      ? fatigueZoneIcon(snapshot.currentZone)
+                      : Icons.speed,
+                  size: 16,
                   color: zoneColor,
-                  height: 6,
                 ),
-              ),
-              if (readinessPct != 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  'Fatigue $usedStr / $budgetStr',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _DualProgressBar(
+                    primaryRatio: snapshot.usedRatio.clamp(0.0, 1.0),
+                    projectedRatio: snapshot.projectedRatio.clamp(0.0, 1.0),
+                    color: zoneColor,
+                    height: 6,
+                  ),
+                ),
+                if (readinessPct != 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      readinessPct > 0 ? '+$readinessPct%' : '$readinessPct%',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 10,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(6),
+                    color: mrvChipColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: mrvChipColor.withValues(alpha: 0.45)),
                   ),
-                  child: Text(
-                    readinessPct > 0 ? '+$readinessPct%' : '$readinessPct%',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 10,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showStatusIcons) ...[
+                        Icon(mrvIcon, size: 13, color: mrvChipColor),
+                        const SizedBox(width: 3),
+                      ],
+                      Text(
+                        mrvChipText,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: mrvChipColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: mrvChipColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: mrvChipColor.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  mrvChipText,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: mrvChipColor,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                      ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -211,6 +240,7 @@ Future<void> showFatigueBudgetSheet(
   BuildContext context, {
   required LiveFatigueSnapshot snapshot,
   VoidCallback? onTrimExcessSets,
+  bool showStatusIcons = false,
 }) {
   final isWide = MediaQuery.sizeOf(context).width >= 840;
   if (isWide) {
@@ -222,6 +252,7 @@ Future<void> showFatigueBudgetSheet(
           constraints: const BoxConstraints(maxWidth: 580, maxHeight: 720),
           child: FatigueBudgetSheetContent(
             snapshot: snapshot,
+            showStatusIcons: showStatusIcons,
             onClose: () => Navigator.of(ctx).pop(),
             onTrimExcessSets: onTrimExcessSets == null
                 ? null
@@ -246,6 +277,7 @@ Future<void> showFatigueBudgetSheet(
         ),
         child: FatigueBudgetSheetContent(
           snapshot: snapshot,
+          showStatusIcons: showStatusIcons,
           onClose: () => Navigator.of(ctx).pop(),
           onTrimExcessSets: onTrimExcessSets == null
               ? null
@@ -265,11 +297,13 @@ class FatigueBudgetSheetContent extends StatelessWidget {
     required this.snapshot,
     required this.onClose,
     this.onTrimExcessSets,
+    this.showStatusIcons = false,
   });
 
   final LiveFatigueSnapshot snapshot;
   final VoidCallback onClose;
   final VoidCallback? onTrimExcessSets;
+  final bool showStatusIcons;
 
   @override
   Widget build(BuildContext context) {
@@ -343,15 +377,28 @@ class FatigueBudgetSheetContent extends StatelessWidget {
                               color: zoneColor.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Text(
-                              fatigueZoneLabel(snapshot.currentZone),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showStatusIcons) ...[
+                                  Icon(
+                                    fatigueZoneIcon(snapshot.currentZone),
+                                    size: 13,
                                     color: zoneColor,
-                                    fontWeight: FontWeight.w700,
                                   ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  fatigueZoneLabel(snapshot.currentZone),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: zoneColor,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -459,7 +506,10 @@ class FatigueBudgetSheetContent extends StatelessWidget {
                   for (final m in snapshot.muscles)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _MuscleMrvRow(status: m),
+                      child: _MuscleMrvRow(
+                        status: m,
+                        showStatusIcons: showStatusIcons,
+                      ),
                     ),
               ],
             ),
@@ -483,9 +533,13 @@ class FatigueBudgetSheetContent extends StatelessWidget {
 }
 
 class _MuscleMrvRow extends StatelessWidget {
-  const _MuscleMrvRow({required this.status});
+  const _MuscleMrvRow({
+    required this.status,
+    this.showStatusIcons = false,
+  });
 
   final LiveMuscleMrvStatus status;
+  final bool showStatusIcons;
 
   @override
   Widget build(BuildContext context) {
@@ -527,13 +581,29 @@ class _MuscleMrvRow extends StatelessWidget {
                 color: barColor.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(
-                statusText,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showStatusIcons) ...[
+                    Icon(
+                      mrvZoneIcon(
+                        status.currentZone,
+                        willExceed: status.willExceedMrv,
+                      ),
+                      size: 12,
                       color: barColor,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 10,
                     ),
+                    const SizedBox(width: 3),
+                  ],
+                  Text(
+                    statusText,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: barColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                        ),
+                  ),
+                ],
               ),
             ),
           ],

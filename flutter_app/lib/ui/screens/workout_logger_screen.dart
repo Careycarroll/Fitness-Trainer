@@ -182,6 +182,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           wodPrepSec: p.wodPrepSec,
           avoidJoints: p.avoidJoints,
           timedAvoidJoints: p.timedAvoidJoints,
+          colorblindStatusIconsEnabled: p.colorblindStatusIconsEnabled,
         ),
       ),
     );
@@ -381,7 +382,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               sets.isNotEmpty)
             FatigueBudgetStrip(
               snapshot: fatigueSnapshot,
-              onTap: () => _openFatigueSheet(context, ctrl, fatigueSnapshot),
+              showStatusIcons: loggerPrefs.colorblindStatusIconsEnabled,
+              onTap: () => _openFatigueSheet(
+                context,
+                ctrl,
+                fatigueSnapshot,
+                showStatusIcons: loggerPrefs.colorblindStatusIconsEnabled,
+              ),
             ),
           if (_mode == LoggerViewMode.card && _editOrder)
             _EditOrderToolbar(
@@ -401,8 +408,12 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
             child: showWallboard
                 ? WallboardModeView(
                     sessionId: widget.sessionId,
-                    onOpenFatigueSheet: () =>
-                        _openFatigueSheet(context, ctrl, fatigueSnapshot),
+                    onOpenFatigueSheet: () => _openFatigueSheet(
+                      context,
+                      ctrl,
+                      fatigueSnapshot,
+                      showStatusIcons: loggerPrefs.colorblindStatusIconsEnabled,
+                    ),
                     blocks: blocks,
                     sets: sets,
                     exercises: exercises,
@@ -928,11 +939,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
   Future<void> _openFatigueSheet(
     BuildContext context,
     LoggerController ctrl,
-    LiveFatigueSnapshot snapshot,
-  ) async {
+    LiveFatigueSnapshot snapshot, {
+    bool showStatusIcons = false,
+  }) async {
     await showFatigueBudgetSheet(
       context,
       snapshot: snapshot,
+      showStatusIcons: showStatusIcons,
       onTrimExcessSets: snapshot.hasTrimRecommendation
           ? () async {
               final overMuscles = snapshot.muscles

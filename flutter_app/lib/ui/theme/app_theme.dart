@@ -75,6 +75,72 @@ enum AppColorTheme {
       values.firstWhere((e) => e.id == id, orElse: () => AppColorTheme.slateBlue);
 }
 
+enum AppLightTheme {
+  standard('standard', 'Standard'),
+  gymDaylight('gym_daylight', 'Gym Daylight');
+
+  const AppLightTheme(this.id, this.label);
+  final String id;
+  final String label;
+
+  static AppLightTheme fromId(String? id) =>
+      values.firstWhere((e) => e.id == id, orElse: () => AppLightTheme.standard);
+}
+
+enum GymThemePreset {
+  inherit('inherit', 'App Default'),
+  darkSlate('dark_slate', 'Dark · Slate'),
+  darkOled('dark_oled', 'Dark · OLED Black'),
+  darkGrey('dark_grey', 'Dark · Dark Grey'),
+  lightStandard('light_standard', 'Light · Standard'),
+  lightGymDaylight('light_gym_daylight', 'Light · Gym Daylight');
+
+  const GymThemePreset(this.id, this.label);
+  final String id;
+  final String label;
+
+  static GymThemePreset fromId(String? id) =>
+      values.firstWhere((e) => e.id == id, orElse: () => GymThemePreset.inherit);
+
+  ({AppThemeMode mode, AppColorTheme darkPalette, AppLightTheme lightPalette})
+      resolve({
+    required AppColorTheme fallbackDark,
+    required AppLightTheme fallbackLight,
+  }) =>
+          switch (this) {
+            GymThemePreset.inherit => (
+                mode: AppThemeMode.system,
+                darkPalette: fallbackDark,
+                lightPalette: fallbackLight,
+              ),
+            GymThemePreset.darkSlate => (
+                mode: AppThemeMode.dark,
+                darkPalette: AppColorTheme.slateBlue,
+                lightPalette: fallbackLight,
+              ),
+            GymThemePreset.darkOled => (
+                mode: AppThemeMode.dark,
+                darkPalette: AppColorTheme.blackout,
+                lightPalette: fallbackLight,
+              ),
+            GymThemePreset.darkGrey => (
+                mode: AppThemeMode.dark,
+                darkPalette: AppColorTheme.darkGrey,
+                lightPalette: fallbackLight,
+              ),
+            GymThemePreset.lightStandard => (
+                mode: AppThemeMode.light,
+                darkPalette: fallbackDark,
+                lightPalette: AppLightTheme.standard,
+              ),
+            GymThemePreset.lightGymDaylight => (
+                mode: AppThemeMode.light,
+                darkPalette: fallbackDark,
+                lightPalette: AppLightTheme.gymDaylight,
+              ),
+          };
+}
+
 enum AppAccentColor {
   blue('blue', 'Blue', Color(0xFF4C9AFF)),
   red('red', 'Red', Color(0xFFEF4444)),
@@ -153,23 +219,42 @@ class AppTheme {
     );
   }
 
-  static ThemeData light({required AppAccentColor accent}) {
-    const bg = Color(0xFFF6F8FA);
-    const surface = Color(0xFFFFFFFF);
-    const surfaceVariant = Color(0xFFEDF1F5);
-    const outline = Color(0xFFD0D7DE);
-    const onSurface = Color(0xFF1A212A);
-    const onSurfaceVariant = Color(0xFF57606A);
+  static Color _daylightAccent(AppAccentColor accent) => switch (accent) {
+        AppAccentColor.blue => const Color(0xFF054596),
+        AppAccentColor.red => const Color(0xFF9E121D),
+        AppAccentColor.yellow => const Color(0xFF6B4700),
+        AppAccentColor.green => const Color(0xFF0F5726),
+        AppAccentColor.orange => const Color(0xFF8A3700),
+        AppAccentColor.purple => const Color(0xFF5A2EA6),
+        AppAccentColor.white => const Color(0xFF0B0F14),
+      };
 
-    final primary =
-        accent == AppAccentColor.white ? const Color(0xFF1A212A) : accent.color;
+  static ThemeData light({
+    required AppAccentColor accent,
+    AppLightTheme palette = AppLightTheme.standard,
+  }) {
+    final isDaylight = palette == AppLightTheme.gymDaylight;
+    final bg = isDaylight ? const Color(0xFFF2F4F7) : const Color(0xFFF6F8FA);
+    const surface = Color(0xFFFFFFFF);
+    final surfaceVariant =
+        isDaylight ? const Color(0xFFE6EBF1) : const Color(0xFFEDF1F5);
+    final outline =
+        isDaylight ? const Color(0xFF6E7781) : const Color(0xFFD0D7DE);
+    final onSurface =
+        isDaylight ? const Color(0xFF0B0F14) : const Color(0xFF1A212A);
+    final onSurfaceVariant =
+        isDaylight ? const Color(0xFF24292F) : const Color(0xFF57606A);
+
+    final primary = isDaylight
+        ? _daylightAccent(accent)
+        : (accent == AppAccentColor.white ? const Color(0xFF1A212A) : accent.color);
     final onPrimary = _onAccent(primary);
     final primaryContainer = Color.alphaBlend(
-      primary.withValues(alpha: 0.14),
+      primary.withValues(alpha: isDaylight ? 0.16 : 0.14),
       surface,
     );
     final secondaryContainer = Color.alphaBlend(
-      primary.withValues(alpha: 0.16),
+      primary.withValues(alpha: isDaylight ? 0.18 : 0.16),
       surface,
     );
 
@@ -182,7 +267,7 @@ class AppTheme {
       onSecondary: onPrimary,
       secondaryContainer: secondaryContainer,
       onSecondaryContainer: onSurface,
-      tertiary: primary.withValues(alpha: 0.85),
+      tertiary: primary.withValues(alpha: isDaylight ? 0.92 : 0.85),
       onTertiary: onPrimary,
       tertiaryContainer: primaryContainer,
       onTertiaryContainer: onSurface,
@@ -195,8 +280,8 @@ class AppTheme {
       surfaceContainerHighest: surfaceVariant,
       onSurfaceVariant: onSurfaceVariant,
       outline: outline,
-      outlineVariant: outline.withValues(alpha: 0.7),
-      error: const Color(0xFFDC2626),
+      outlineVariant: outline.withValues(alpha: isDaylight ? 0.85 : 0.7),
+      error: isDaylight ? const Color(0xFF9E121D) : const Color(0xFFDC2626),
       onError: Colors.white,
     );
 
@@ -208,6 +293,7 @@ class AppTheme {
       dividerColor: outline,
       primary: primary,
       onPrimary: onPrimary,
+      highContrast: isDaylight,
     );
   }
 
@@ -219,6 +305,7 @@ class AppTheme {
     required Color dividerColor,
     required Color primary,
     required Color onPrimary,
+    bool highContrast = false,
   }) {
     final isDark = brightness == Brightness.dark;
     return ThemeData(
@@ -240,7 +327,12 @@ class AppTheme {
         elevation: isDark ? 0 : 1,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: dividerColor.withValues(alpha: isDark ? 0.55 : 0.7)),
+          side: BorderSide(
+            color: highContrast
+                ? dividerColor
+                : dividerColor.withValues(alpha: isDark ? 0.55 : 0.7),
+            width: highContrast ? 1.5 : 1.0,
+          ),
         ),
       ),
       tabBarTheme: TabBarThemeData(

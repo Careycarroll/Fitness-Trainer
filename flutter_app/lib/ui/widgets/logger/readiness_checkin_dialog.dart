@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../engine/readiness_engine.dart';
+import '../../../providers/settings_provider.dart';
+import '../a11y/status_glyphs.dart';
 
 class ReadinessCheckInResult {
   final ReadinessCheckIn checkIn;
@@ -19,6 +22,7 @@ Future<ReadinessCheckInResult?> showReadinessCheckInDialog(
   required String sessionId,
   required String date,
   ReadinessCheckIn? initial,
+  bool? showStatusIcons,
 }) {
   return showDialog<ReadinessCheckInResult>(
     context: context,
@@ -26,26 +30,31 @@ Future<ReadinessCheckInResult?> showReadinessCheckInDialog(
       sessionId: sessionId,
       date: date,
       initial: initial,
+      showStatusIcons: showStatusIcons,
     ),
   );
 }
 
-class _ReadinessCheckInDialog extends StatefulWidget {
+class _ReadinessCheckInDialog extends ConsumerStatefulWidget {
   const _ReadinessCheckInDialog({
     required this.sessionId,
     required this.date,
     this.initial,
+    this.showStatusIcons,
   });
 
   final String sessionId;
   final String date;
   final ReadinessCheckIn? initial;
+  final bool? showStatusIcons;
 
   @override
-  State<_ReadinessCheckInDialog> createState() => _ReadinessCheckInDialogState();
+  ConsumerState<_ReadinessCheckInDialog> createState() =>
+      _ReadinessCheckInDialogState();
 }
 
-class _ReadinessCheckInDialogState extends State<_ReadinessCheckInDialog> {
+class _ReadinessCheckInDialogState
+    extends ConsumerState<_ReadinessCheckInDialog> {
   late int _sleep;
   late int _soreness;
   late int _energy;
@@ -95,6 +104,10 @@ class _ReadinessCheckInDialogState extends State<_ReadinessCheckInDialog> {
       energy: _energy,
     );
     final tierColor = _tierColor(plan.tier);
+    final bool showIcons = widget.showStatusIcons ??
+        ref.watch<bool>(
+          appPreferencesProvider.select((p) => p.colorblindStatusIconsEnabled),
+        );
 
     return Dialog(
       insetPadding: const EdgeInsets.all(20),
@@ -124,12 +137,25 @@ class _ReadinessCheckInDialogState extends State<_ReadinessCheckInDialog> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: tierColor.withValues(alpha: 0.6)),
                     ),
-                    child: Text(
-                      '${plan.score} · ${plan.label}',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (showIcons) ...[
+                          Icon(
+                            readinessTierIcon(plan.tier),
+                            size: 14,
                             color: tierColor,
-                            fontWeight: FontWeight.bold,
                           ),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          '${plan.score} · ${plan.label}',
+                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                color: tierColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

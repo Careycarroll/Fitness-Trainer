@@ -10,6 +10,7 @@ import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import '../engine/workout_logic.dart';
 import '../services/audio_cue_service.dart';
+import '../ui/widgets/a11y/timer_edge_pulse_overlay.dart';
 import 'app_providers.dart';
 import 'settings_provider.dart';
 import 'wod_timer_provider.dart' show nextCueTriggerSec, sanitizeForSpeech;
@@ -123,8 +124,12 @@ class RestTimerState {
 }
 
 class RestTimerNotifier extends StateNotifier<RestTimerState> {
-  RestTimerNotifier(this._audio, this._readPrefs, [this._repo])
-      : super(const RestTimerState());
+  RestTimerNotifier(
+    this._audio,
+    this._readPrefs, [
+    this._repo,
+    this._onRestComplete,
+  ]) : super(const RestTimerState());
 
   static const String storageKey = 'active_rest_timer_v1';
   static const int _staleMaxMs = 2 * 3600 * 1000; // 2 hours
@@ -134,6 +139,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
   final AudioCueService _audio;
   final AppPreferencesState Function() _readPrefs;
   final DataRepository? _repo;
+  final VoidCallback? _onRestComplete;
 
   Timer? _timer;
   DateTime? _endsAt;
@@ -321,6 +327,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     try {
       HapticFeedback.heavyImpact();
     } catch (_) {}
+    _onRestComplete?.call();
     _emitSpeech('Go', flush: true, buzz: true);
     final prefs = _readPrefs();
     if (prefs.timerNotificationsEnabled) {
@@ -437,5 +444,6 @@ final restTimerProvider =
     ref.watch(audioCueServiceProvider),
     () => ref.read(appPreferencesProvider),
     ref.watch(dataRepositoryProvider),
+    () => triggerTimerPulse(ref, TimerPulseKind.restComplete),
   );
 });

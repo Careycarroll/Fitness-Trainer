@@ -487,6 +487,7 @@ class CardModeView extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Decrease weight',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.remove, size: 18),
                 onPressed: () => onStepWeight(st, -step),
@@ -508,12 +509,14 @@ class CardModeView extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Increase weight',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.add, size: 18),
                 onPressed: () => onStepWeight(st, step),
               ),
               const Spacer(),
               IconButton(
+                tooltip: 'Decrease reps',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.remove, size: 18),
                 onPressed: () => onStepReps(st, -1),
@@ -534,6 +537,7 @@ class CardModeView extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Increase reps',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.add, size: 18),
                 onPressed: () => onStepReps(st, 1),
@@ -541,8 +545,7 @@ class CardModeView extends StatelessWidget {
               if (!isDone && onDeleteSet != null)
                 IconButton(
                   tooltip: 'Remove set',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   padding: EdgeInsets.zero,
                   icon: Icon(
                     Icons.remove_circle_outline,
@@ -552,7 +555,8 @@ class CardModeView extends StatelessWidget {
                   onPressed: () => onDeleteSet!(st),
                 ),
               IconButton(
-                visualDensity: VisualDensity.compact,
+                tooltip: isDone ? 'Mark set incomplete' : 'Mark set complete',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: AnimatedCompleteIcon(isComplete: isDone),
                 onPressed: () => onToggleComplete(st),
               ),

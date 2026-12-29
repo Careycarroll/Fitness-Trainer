@@ -118,6 +118,8 @@ class LogHomeScreen extends ConsumerWidget {
               ref.read(selectedDateProvider.notifier).state =
                   DateTime(now.year, now.month, now.day);
             },
+            onDropSession: (session, targetDate) =>
+                _handleDropReschedule(context, ref, session, targetDate),
           );
 
           final dayWidgets = <Widget>[
@@ -169,35 +171,80 @@ class LogHomeScreen extends ConsumerWidget {
               for (final s in daySessions)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: SessionSummaryCard(
-                    session: s,
-                    onPrimaryAction: () => _openSession(context, ref, s),
-                    onRename: () => _renameSession(context, ref, s),
-                    onViewReplay: s.status == 'completed'
-                        ? () async {
-                            final replay = await ref
-                                .read(loggerControllerProvider(s.id))
-                                .buildReplayForSession(s.id);
-                            if (context.mounted) {
-                              await showPostWorkoutReplay(
-                                context,
-                                data: replay,
-                                onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
-                              );
+                  child: () {
+                    final card = SessionSummaryCard(
+                      session: s,
+                      onPrimaryAction: () => _openSession(context, ref, s),
+                      onRename: () => _renameSession(context, ref, s),
+                      onViewReplay: s.status == 'completed'
+                          ? () async {
+                              final replay = await ref
+                                  .read(loggerControllerProvider(s.id))
+                                  .buildReplayForSession(s.id);
+                              if (context.mounted) {
+                                await showPostWorkoutReplay(
+                                  context,
+                                  data: replay,
+                                  onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
+                                );
+                              }
                             }
-                          }
-                        : null,
-                    onReopen: s.status == 'completed'
-                        ? () => _reopenSession(context, ref, s)
-                        : null,
-                    onReschedule: () => _rescheduleSession(context, ref, s),
-                    onDuplicateToToday: () => _duplicateToToday(context, ref, s),
-                    onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
-                    onDelete: () => _confirmDeleteSession(context, ref, s),
-                    onDeletePlan: (s.status == 'planned' && s.planId != null)
-                        ? () => _confirmDeletePlan(context, ref, s)
-                        : null,
-                  ),
+                          : null,
+                      onReopen: s.status == 'completed'
+                          ? () => _reopenSession(context, ref, s)
+                          : null,
+                      onReschedule: () => _rescheduleSession(context, ref, s),
+                      onDuplicateToToday: () => _duplicateToToday(context, ref, s),
+                      onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
+                      onDelete: () => _confirmDeleteSession(context, ref, s),
+                      onDeletePlan: (s.status == 'planned' && s.planId != null)
+                          ? () => _confirmDeletePlan(context, ref, s)
+                          : null,
+                    );
+                    final scheme = Theme.of(context).colorScheme;
+                    return LongPressDraggable<WorkoutSession>(
+                      data: s,
+                      delay: const Duration(milliseconds: 250),
+                      feedback: Material(
+                        elevation: 6,
+                        borderRadius: BorderRadius.circular(12),
+                        color: scheme.surfaceContainerHighest,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.drag_indicator,
+                                  size: 18,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    s.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      childWhenDragging: Opacity(opacity: 0.4, child: card),
+                      child: card,
+                    );
+                  }(),
                 ),
           ];
 
@@ -550,6 +597,40 @@ class LogHomeScreen extends ConsumerWidget {
         SnackBar(content: Text('Reopened ${session.title}.')),
       );
     }
+  }
+
+  Future<void> _handleDropReschedule(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+    DateTime targetDate,
+  ) async {
+    final previousDate = session.date;
+    final targetIso = formatIsoDate(targetDate);
+    if (previousDate == targetIso) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(dataRepositoryProvider);
+    await repo.rescheduleSession(session.id, targetIso);
+    ref.read(selectedDateProvider.notifier).state = targetDate;
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text(
+          'Moved "${session.title}" to ${DateFormat('EEE, MMM d').format(targetDate)}',
+        ),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            repo.rescheduleSession(session.id, previousDate);
+            final prevDt = DateTime.tryParse(previousDate);
+            if (prevDt != null) {
+              ref.read(selectedDateProvider.notifier).state = prevDt;
+            }
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _rescheduleSession(

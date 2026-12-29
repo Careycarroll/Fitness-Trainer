@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/data_repository.dart';
 import '../engine/workout_logic.dart';
 import '../services/audio_cue_service.dart';
+import '../ui/widgets/a11y/timer_edge_pulse_overlay.dart';
 import 'app_providers.dart';
 import 'settings_provider.dart';
 
@@ -179,8 +180,13 @@ class WodTimerState {
 }
 
 class WodTimerNotifier extends StateNotifier<WodTimerState> {
-  WodTimerNotifier(this._audio, this._readPrefs, [this._repo])
-      : super(const WodTimerState());
+  WodTimerNotifier(
+    this._audio,
+    this._readPrefs, [
+    this._repo,
+    this._onComplete,
+    this._onPhaseChange,
+  ]) : super(const WodTimerState());
 
   static const String storageKey = 'active_wod_timer_v1';
   static const int _staleMaxMs = 4 * 3600 * 1000; // 4 hours
@@ -189,6 +195,8 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
   final AudioCueService _audio;
   final AppPreferencesState Function() _readPrefs;
   final DataRepository? _repo;
+  final VoidCallback? _onComplete;
+  final VoidCallback? _onPhaseChange;
 
   Timer? _ticker;
   Timer? _introTimer;
@@ -577,6 +585,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
     } else {
       if (st.completed && !_lastCompleted) {
         _lastCompleted = true;
+        _onComplete?.call();
         _emitSpeech('Workout complete', flush: true, buzz: true);
         if (prefs.timerNotificationsEnabled) {
           unawaited(
@@ -594,6 +603,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
         _lastPhase = st.phase;
         _lastRound = st.currentRound;
         _lastMovement = st.currentMovement;
+        _onPhaseChange?.call();
         final cue = st.phase == 'rest'
             ? (st.nextMovement == 'Finished' ? 'Rest' : 'Rest. Next: ${st.nextMovement}')
             : st.currentMovement;
@@ -734,5 +744,7 @@ final wodTimerProvider =
     ref.watch(audioCueServiceProvider),
     () => ref.read(appPreferencesProvider),
     ref.watch(dataRepositoryProvider),
+    () => triggerTimerPulse(ref, TimerPulseKind.wodComplete),
+    () => triggerTimerPulse(ref, TimerPulseKind.wodPhaseChange),
   );
 });

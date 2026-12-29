@@ -200,6 +200,13 @@ class _SettingsTrainingTabState extends ConsumerState<SettingsTrainingTab> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: const Text('Visual Screen-Edge Pulse'),
+              subtitle: const Text('Flash screen edges when rest or WOD timers finish'),
+              value: prefs.timerVisualPulseEnabled,
+              onChanged: notifier.setTimerVisualPulseEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Keep Screen Awake (Workouts)'),
               subtitle: const Text('Prevents display sleep while logging sets'),
               value: prefs.keepScreenOn,

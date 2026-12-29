@@ -72,6 +72,10 @@ class AppPreferencesState {
   final int weeklyDaysTarget;
   final bool showCoachNotes;
   final bool macrosCardCollapsed;
+  final AppLightTheme lightTheme;
+  final bool autoSwitchThemeByGym;
+  final bool colorblindStatusIconsEnabled;
+  final bool timerVisualPulseEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -103,6 +107,10 @@ class AppPreferencesState {
     this.weeklyDaysTarget = 4,
     this.showCoachNotes = true,
     this.macrosCardCollapsed = false,
+    this.lightTheme = AppLightTheme.standard,
+    this.autoSwitchThemeByGym = false,
+    this.colorblindStatusIconsEnabled = false,
+    this.timerVisualPulseEnabled = true,
   });
 
   AppPreferencesState copyWith({
@@ -135,6 +143,10 @@ class AppPreferencesState {
     int? weeklyDaysTarget,
     bool? showCoachNotes,
     bool? macrosCardCollapsed,
+    AppLightTheme? lightTheme,
+    bool? autoSwitchThemeByGym,
+    bool? colorblindStatusIconsEnabled,
+    bool? timerVisualPulseEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -172,6 +184,12 @@ class AppPreferencesState {
         weeklyDaysTarget: weeklyDaysTarget ?? this.weeklyDaysTarget,
         showCoachNotes: showCoachNotes ?? this.showCoachNotes,
         macrosCardCollapsed: macrosCardCollapsed ?? this.macrosCardCollapsed,
+        lightTheme: lightTheme ?? this.lightTheme,
+        autoSwitchThemeByGym: autoSwitchThemeByGym ?? this.autoSwitchThemeByGym,
+        colorblindStatusIconsEnabled:
+            colorblindStatusIconsEnabled ?? this.colorblindStatusIconsEnabled,
+        timerVisualPulseEnabled:
+            timerVisualPulseEnabled ?? this.timerVisualPulseEnabled,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -191,6 +209,9 @@ class AppPreferencesState {
         'weeklyDaysTarget': weeklyDaysTarget,
         'showCoachNotes': showCoachNotes,
         'macrosCardCollapsed': macrosCardCollapsed,
+        'lightTheme': lightTheme.id,
+        'autoSwitchThemeByGym': autoSwitchThemeByGym,
+        'colorblindStatusIconsEnabled': colorblindStatusIconsEnabled,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -212,6 +233,7 @@ class AppPreferencesState {
         'promptReadinessOnStart': promptReadinessOnStart,
         'showWallboardRirStrip': showWallboardRirStrip,
         'rirAdaptiveRestEnabled': rirAdaptiveRestEnabled,
+        'timerVisualPulseEnabled': timerVisualPulseEnabled,
       };
 }
 
@@ -225,6 +247,7 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> _load() async {
     final prefsRaw = await _repo.getSetting('app_preferences');
     final trainRaw = await _repo.getSetting('training_defaults');
+    if (!mounted) return;
     var next = state;
     if (prefsRaw != null) {
       try {
@@ -255,6 +278,12 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           showCoachNotes: (j['showCoachNotes'] as bool?) ?? next.showCoachNotes,
           macrosCardCollapsed:
               (j['macrosCardCollapsed'] as bool?) ?? next.macrosCardCollapsed,
+          lightTheme: AppLightTheme.fromId(j['lightTheme'] as String?),
+          autoSwitchThemeByGym:
+              (j['autoSwitchThemeByGym'] as bool?) ?? next.autoSwitchThemeByGym,
+          colorblindStatusIconsEnabled:
+              (j['colorblindStatusIconsEnabled'] as bool?) ??
+                  next.colorblindStatusIconsEnabled,
         );
       } catch (_) {}
     }
@@ -287,6 +316,8 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
               (j['showWallboardRirStrip'] as bool?) ?? next.showWallboardRirStrip,
           rirAdaptiveRestEnabled:
               (j['rirAdaptiveRestEnabled'] as bool?) ?? next.rirAdaptiveRestEnabled,
+          timerVisualPulseEnabled:
+              (j['timerVisualPulseEnabled'] as bool?) ?? next.timerVisualPulseEnabled,
         );
       } catch (_) {}
     }
@@ -478,6 +509,26 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setMacrosCardCollapsed(bool collapsed) async {
     state = state.copyWith(macrosCardCollapsed: collapsed);
     await _savePrefs();
+  }
+
+  Future<void> setLightTheme(AppLightTheme theme) async {
+    state = state.copyWith(lightTheme: theme);
+    await _savePrefs();
+  }
+
+  Future<void> setAutoSwitchThemeByGym(bool enabled) async {
+    state = state.copyWith(autoSwitchThemeByGym: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setColorblindStatusIconsEnabled(bool enabled) async {
+    state = state.copyWith(colorblindStatusIconsEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setTimerVisualPulseEnabled(bool enabled) async {
+    state = state.copyWith(timerVisualPulseEnabled: enabled);
+    await _saveTrainingDefaults();
   }
 }
 
@@ -909,5 +960,84 @@ final activePlateInventoryProvider = Provider<GymPlateInventory>((ref) {
     isUnlimited: true,
     barWeightLb: prefs.barWeightLb,
     barWeightKg: prefs.barWeightKg,
+  );
+});
+
+// ---- Per-Gym Theme Overrides (user_settings key: 'gym_theme_overrides') ----
+
+class GymThemeOverridesNotifier extends StateNotifier<Map<String, GymThemePreset>> {
+  GymThemeOverridesNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  static const String storageKey = 'gym_theme_overrides';
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting(storageKey);
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map(
+          (k, v) => MapEntry(k, GymThemePreset.fromId(v.toString())),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setPreset(String profileId, GymThemePreset preset) async {
+    final next = Map<String, GymThemePreset>.from(state);
+    if (preset == GymThemePreset.inherit) {
+      next.remove(profileId);
+    } else {
+      next[profileId] = preset;
+    }
+    state = next;
+    await _save();
+  }
+
+  Future<void> _save() => _repo.setSetting(
+        storageKey,
+        jsonEncode(state.map((k, v) => MapEntry(k, v.id))),
+      );
+}
+
+final gymThemeOverridesProvider =
+    StateNotifierProvider<GymThemeOverridesNotifier, Map<String, GymThemePreset>>((ref) {
+  return GymThemeOverridesNotifier(ref.watch(dataRepositoryProvider));
+});
+
+typedef EffectiveThemeConfig = ({
+  AppThemeMode themeMode,
+  AppColorTheme darkPalette,
+  AppLightTheme lightPalette,
+  AppAccentColor accentColor,
+});
+
+final effectiveThemeProvider = Provider<EffectiveThemeConfig>((ref) {
+  final prefs = ref.watch(appPreferencesProvider);
+  final activeProfile = ref.watch(activeProfileProvider);
+  final overrides = ref.watch(gymThemeOverridesProvider);
+  if (prefs.autoSwitchThemeByGym && activeProfile != null) {
+    final preset = overrides[activeProfile.id];
+    if (preset != null && preset != GymThemePreset.inherit) {
+      final resolved = preset.resolve(
+        fallbackDark: prefs.colorTheme,
+        fallbackLight: prefs.lightTheme,
+      );
+      return (
+        themeMode: resolved.mode,
+        darkPalette: resolved.darkPalette,
+        lightPalette: resolved.lightPalette,
+        accentColor: prefs.accentColor,
+      );
+    }
+  }
+  return (
+    themeMode: prefs.themeMode,
+    darkPalette: prefs.colorTheme,
+    lightPalette: prefs.lightTheme,
+    accentColor: prefs.accentColor,
   );
 });

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/assets/exercise_def.dart';
 import '../../data/db/app_database.dart';
 import '../../data/repositories/data_repository.dart';
+import '../../engine/fatigue_budget_engine.dart';
 import '../../engine/trend_models.dart';
 import '../../engine/trends_analytics.dart';
 import '../../engine/workout_logic.dart';
@@ -16,6 +17,7 @@ import '../../providers/progression_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/trends_provider.dart';
+import '../widgets/a11y/status_glyphs.dart';
 import '../widgets/anatomy/anatomical_muscle_map.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
 import '../widgets/trends/distribution_charts.dart';
@@ -46,6 +48,9 @@ class _WeeklyMuscleMapCardState extends ConsumerState<_WeeklyMuscleMapCard> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final userLandmarks = ref.watch(volumeLandmarksProvider);
+    final showStatusIcons = ref.watch(
+      appPreferencesProvider.select((p) => p.colorblindStatusIconsEnabled),
+    );
     final weeklySets = computeRolling7DayMuscleSets(widget.allSets, widget.exercises);
 
     ({int mev, int mav, int mrv}) landmarksFor(String m) {
@@ -115,35 +120,75 @@ class _WeeklyMuscleMapCardState extends ConsumerState<_WeeklyMuscleMapCard> {
             ),
             if (sel != null && selLm != null) ...[
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${sel.replaceAll('_', ' ').toUpperCase()} · '
-                      '${selSets.toStringAsFixed(1)} effective sets '
-                      '(MEV ${selLm.mev} / MAV ${selLm.mav} / MRV ${selLm.mrv})',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                    if (selExercises.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Recent: ${selExercises.join(', ')}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+              () {
+                final LiveMrvZone zone;
+                final Color zoneColor;
+                final String zoneLabel;
+                if (selSets > selLm.mrv) {
+                  zone = LiveMrvZone.overMrv;
+                  zoneColor = const Color(0xFFF85149);
+                  zoneLabel = 'Over MRV';
+                } else if (selSets >= selLm.mav) {
+                  zone = LiveMrvZone.nearMrv;
+                  zoneColor = const Color(0xFFF4A261);
+                  zoneLabel = 'MAV–MRV';
+                } else if (selSets >= selLm.mev) {
+                  zone = LiveMrvZone.productive;
+                  zoneColor = const Color(0xFF3FB950);
+                  zoneLabel = 'Productive';
+                } else {
+                  zone = LiveMrvZone.belowMev;
+                  zoneColor = const Color(0xFF58A6FF);
+                  zoneLabel = 'Below MEV';
+                }
+                return Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (showStatusIcons) ...[
+                            Icon(mrvZoneIcon(zone), size: 15, color: zoneColor),
+                            const SizedBox(width: 5),
+                          ],
+                          Expanded(
+                            child: Text(
+                              '${sel.replaceAll('_', ' ').toUpperCase()} · '
+                              '${selSets.toStringAsFixed(1)} effective sets '
+                              '(MEV ${selLm.mev} / MAV ${selLm.mav} / MRV ${selLm.mrv})',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                             ),
+                          ),
+                          if (showStatusIcons)
+                            Text(
+                              zoneLabel,
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: zoneColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                        ],
                       ),
+                      if (selExercises.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Recent: ${selExercises.join(', ')}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-              ),
+                  ),
+                );
+              }(),
             ],
           ],
         ),
@@ -344,7 +389,16 @@ class TrendsScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              _buildChartBody(card, filtered, rings, bodyMetrics, exercises, known1Rm, unit),
+              _buildChartBody(
+                card,
+                filtered,
+                rings,
+                bodyMetrics,
+                exercises,
+                known1Rm,
+                unit,
+                showStatusIcons: prefs.colorblindStatusIconsEnabled,
+              ),
             ],
           ),
         ),
@@ -480,8 +534,9 @@ class TrendsScreen extends ConsumerWidget {
     List<BodyMetric> bodyMetrics,
     Map<String, dynamic> exercises,
     Map<String, double> known1Rm,
-    String unit,
-  ) {
+    String unit, {
+    bool showStatusIcons = false,
+  }) {
     final style = card.resolvedStyle;
 
     if (card.type == TrendCardType.muscle) {
@@ -492,7 +547,7 @@ class TrendsScreen extends ConsumerWidget {
         'rose' => NightingaleRoseChart(rings: rings),
         'pareto' => ParetoChart(rings: rings),
         'donut' => TrendDonutChart(data: {for (final r in rings) r.muscle: r.weeklySets}),
-        _ => MuscleRingsGridChart(rings: rings),
+        _ => MuscleRingsGridChart(rings: rings, showStatusIcons: showStatusIcons),
       };
     }
 

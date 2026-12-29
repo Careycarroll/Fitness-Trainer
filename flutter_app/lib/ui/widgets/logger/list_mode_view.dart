@@ -346,7 +346,8 @@ class ListModeView extends StatelessWidget {
     final wtDisp = WorkoutLogic.kgToDisplay(st.weightKg, unit);
     final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
     final isChild = st.parentSetId != null;
-    final badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, indexInExercise + 1);
+    final setNum = indexInExercise + 1;
+    final badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, setNum);
     final plates = !isTime
         ? WorkoutLogic.formatInlinePlates(
             wtDisp,
@@ -461,8 +462,7 @@ class ListModeView extends StatelessWidget {
                   if (!isDone && onDeleteSet != null)
                     IconButton(
                       tooltip: 'Remove set',
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                       padding: EdgeInsets.zero,
                       icon: Icon(
                         Icons.remove_circle_outline,
@@ -472,7 +472,10 @@ class ListModeView extends StatelessWidget {
                       onPressed: () => onDeleteSet!(st),
                     ),
                   IconButton(
-                    visualDensity: VisualDensity.compact,
+                    tooltip: isDone
+                        ? 'Mark set $setNum incomplete'
+                        : 'Mark set $setNum complete',
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     icon: AnimatedCompleteIcon(isComplete: isDone),
                     onPressed: () => onToggleComplete(st),
                   ),
