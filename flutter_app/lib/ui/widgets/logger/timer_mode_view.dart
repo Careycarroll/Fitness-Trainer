@@ -160,6 +160,15 @@ class TimerModeView extends ConsumerWidget {
         : (wst.completed ? const Color(0xFF3FB950) : scheme.primary);
 
     if (LayoutBreakpoints.isShortLandscape(context)) {
+      final isAmrap = blk.blockType == 'amrap';
+      final isEmom = blk.blockType.toLowerCase() == 'emom';
+      final emomSplits = isEmom
+          ? (isActive
+              ? wodState.emomWorkSplitsSec
+              : EmomSplitSummary.parseFromNotes(blk.notes))
+          : const <int>[];
+      final emomSummary = isEmom ? EmomSplitSummary.fromSplits(emomSplits) : null;
+
       return SafeArea(
         top: false,
         child: Padding(
@@ -221,11 +230,79 @@ class TimerModeView extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        Text(
-                          'Total ${wst.totalClock}',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Total ${wst.totalClock}',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final title = blk.title?.trim() ?? '';
+                                if (title.isEmpty) return const SizedBox.shrink();
+                                final prior = ref
+                                    .watch(
+                                      priorBenchmarkProvider((
+                                        sessionId: blk.sessionId,
+                                        blockId: blk.id,
+                                        blockType: blk.blockType,
+                                        title: title,
+                                      )),
+                                    )
+                                    .valueOrNull;
+                                final ghost = GhostPacerEngine.evaluate(
+                                  blockType: blk.blockType,
+                                  elapsedSec: elapsed,
+                                  timeCapSec: blk.timeCapSec,
+                                  roundsTarget: blk.roundsTarget,
+                                  currentRounds: isActive
+                                      ? wodState.amrapRounds
+                                      : (blk.roundsCompleted ?? 0),
+                                  currentExtraReps: isActive
+                                      ? wodState.extraReps
+                                      : (blk.extraReps ?? 0),
+                                  prior: prior,
+                                );
+                                if (ghost == null) return const SizedBox.shrink();
+                                final ghostColor = ghost.isAhead
+                                    ? const Color(0xFF3FB950)
+                                    : const Color(0xFFD29922);
+                                return Flexible(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: ghostColor.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: ghostColor.withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        ghost.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: ghostColor,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -274,12 +351,121 @@ class TimerModeView extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    if (isAmrap)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(0, 40),
+                              ),
+                              onPressed: () {
+                                if (!isActive) {
+                                  wodNotifier.openBlock(
+                                    blk.id,
+                                    sessionId: blk.sessionId,
+                                    cueContext: cueContext,
+                                  );
+                                }
+                                wodNotifier.addAmrapRound();
+                              },
+                              icon: const Icon(Icons.add, size: 16),
+                              label: Text(
+                                'Round (${isActive ? wodState.amrapRounds : (blk.roundsCompleted ?? 0)})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          if (elapsed > 0) ...[
+                            const SizedBox(width: 6),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(0, 40),
+                              ),
+                              onPressed: () => onSaveWodScore(
+                                blk.id,
+                                elapsed,
+                                isActive ? wodState.amrapRounds : blk.roundsCompleted,
+                                isActive ? wodState.extraReps : blk.extraReps,
+                              ),
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ],
+                      )
+                    else if (isEmom && (running || emomSummary != null || elapsed > 0))
+                      Row(
+                        children: [
+                          if (running)
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  minimumSize: const Size(0, 40),
+                                ),
+                                icon: const Icon(Icons.flag_outlined, size: 16),
+                                label: Text(
+                                  'Min Done (${elapsed % 60}s)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onPressed: () => wodNotifier.recordEmomMinuteDone(),
+                              ),
+                            )
+                          else if (emomSummary != null)
+                            Expanded(
+                              child: Text(
+                                '${emomSummary.formattedSummary} · last ${emomSplits.last}s',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                          if (elapsed > 0 && !running) ...[
+                            if (emomSummary != null) const SizedBox(width: 6),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(0, 40),
+                              ),
+                              onPressed: () => onSaveWodScore(
+                                blk.id,
+                                elapsed,
+                                wst.currentRound,
+                                null,
+                              ),
+                              icon: const Icon(Icons.save_outlined, size: 15),
+                              label: const Text('Save Score'),
+                            ),
+                          ],
+                        ],
+                      )
+                    else if (elapsed > 0 && !running)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          minimumSize: const Size.fromHeight(40),
+                        ),
+                        onPressed: () => onSaveWodScore(
+                          blk.id,
+                          elapsed,
+                          wst.currentRound,
+                          null,
+                        ),
+                        icon: const Icon(Icons.save_outlined, size: 16),
+                        label: const Text('Save Score'),
+                      ),
                     Row(
                       children: [
                         Expanded(
                           child: FilledButton(
                             style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
+                              minimumSize: const Size.fromHeight(44),
                             ),
                             onPressed: () => wodNotifier.toggleStartPause(
                               blk.id,
@@ -296,7 +482,7 @@ class TimerModeView extends ConsumerWidget {
                         const SizedBox(width: 6),
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
+                            minimumSize: const Size(0, 44),
                           ),
                           onPressed: wodNotifier.reset,
                           child: const Text('Reset'),

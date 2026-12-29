@@ -260,6 +260,18 @@ class FocusModeView extends ConsumerWidget {
                                     ),
                               ),
                             ),
+                          if (activeSet.notes != null && activeSet.notes!.trim().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                '📝 ${activeSet.notes!.trim()}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: scheme.primary,
+                                    ),
+                              ),
+                            ),
                           const SizedBox(height: 10),
                           if (!isTime)
                             Row(

@@ -247,6 +247,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('NOW'), findsOneWidget);
+      expect(find.text('Round (0)'), findsOneWidget);
+      await tester.tap(find.text('Round (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Round (1)'), findsOneWidget);
 
       await tester.pumpWidget(
         _wrapWithCutout(
