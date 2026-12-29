@@ -496,6 +496,9 @@ class StaticProgramDef {
   final String name;
   final String category;
   final String summary;
+  final double trainingMaxFactor;
+  final String difficulty;
+  final String goal;
   final List<GeneratedWeek> weeks;
 
   const StaticProgramDef({
@@ -503,6 +506,9 @@ class StaticProgramDef {
     required this.name,
     this.category = 'Classic',
     this.summary = '',
+    this.trainingMaxFactor = 1.0,
+    this.difficulty = 'Intermediate',
+    this.goal = 'Strength & Hypertrophy',
     this.weeks = const [],
   });
 
@@ -511,6 +517,9 @@ class StaticProgramDef {
         name: j['name'] as String,
         category: (j['category'] as String?) ?? 'Classic',
         summary: (j['summary'] as String?) ?? '',
+        trainingMaxFactor: (j['trainingMaxFactor'] as num?)?.toDouble() ?? 1.0,
+        difficulty: (j['difficulty'] as String?) ?? 'Intermediate',
+        goal: (j['goal'] as String?) ?? 'Strength & Hypertrophy',
         weeks: (j['weeks'] as List<dynamic>? ?? [])
             .map((e) => GeneratedWeek.fromJson(e as Map<String, dynamic>))
             .toList(),

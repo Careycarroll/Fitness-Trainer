@@ -10,6 +10,7 @@ import '../../data/db/app_database.dart';
 import '../../engine/engine_defs.dart';
 import '../../engine/engine_models.dart';
 import '../../engine/planner_engine.dart';
+import '../../engine/preset_expander.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
@@ -143,19 +144,24 @@ Future<void> _persistGeneratedSessions({
         ),
       );
       for (final item in blk.items) {
-        for (var r = 0; r < item.setCount; r++) {
+        final expanded = PresetExpander.expandItem(
+          item,
+          fallbackWeightKg: item.targetWeightKg,
+        );
+        for (final exp in expanded) {
           setRows.add(
             LoggedSetsCompanion.insert(
               id: 'set_${_uuid.v4().substring(0, 8)}',
               sessionId: sessId,
               blockId: blkId,
-              exerciseId: item.exerciseId,
+              exerciseId: exp.exerciseId,
               orderIndex: setOrder++,
-              weightKg: Value(item.targetWeightKg),
-              reps: Value(item.reps),
-              durationSec: Value(item.durationSec),
-              restSec: Value(item.restSec),
-              rir: Value(item.rir.toDouble()),
+              setType: Value(exp.setType),
+              weightKg: Value(exp.weightKg),
+              reps: Value(exp.reps),
+              durationSec: Value(exp.durationSec),
+              restSec: Value(exp.restSec),
+              rir: Value(exp.rir),
             ),
           );
         }
