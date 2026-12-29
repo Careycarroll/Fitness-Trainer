@@ -136,9 +136,11 @@ class _PlateInventorySheetBodyState extends State<_PlateInventorySheetBody> {
                         onPressed: () => setState(() {
                           _barLb = 45.0;
                           _pairsLb = {
+                            55.0: 0,
                             45.0: 2,
                             35.0: 0,
                             25.0: 1,
+                            15.0: 0,
                             10.0: 1,
                             5.0: 0,
                             2.5: 1,
@@ -151,9 +153,11 @@ class _PlateInventorySheetBodyState extends State<_PlateInventorySheetBody> {
                         onPressed: () => setState(() {
                           _barLb = 45.0;
                           _pairsLb = {
+                            55.0: 0,
                             45.0: 4,
                             35.0: 0,
                             25.0: 1,
+                            15.0: 0,
                             10.0: 2,
                             5.0: 1,
                             2.5: 1,

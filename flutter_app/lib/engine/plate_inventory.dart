@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'workout_logic.dart';
 
 final Map<double, int> kDefaultPairsLb = {
+  55.0: 0,
   45.0: 4,
   35.0: 1,
   25.0: 2,
+  15.0: 0,
   10.0: 2,
   5.0: 2,
   2.5: 1,
@@ -105,7 +107,11 @@ class GymPlateInventory {
         final v = (e.value as num?)?.toInt();
         if (k != null && v != null && v >= 0) out[k] = v;
       }
-      return out.isEmpty ? fallback : out;
+      if (out.isEmpty) return fallback;
+      for (final k in fallback.keys) {
+        out.putIfAbsent(k, () => 0);
+      }
+      return out;
     }
 
     return GymPlateInventory(

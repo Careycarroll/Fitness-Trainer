@@ -5,6 +5,7 @@ import 'package:fitness_trainer/providers/app_providers.dart';
 import 'package:fitness_trainer/providers/session_providers.dart';
 import 'package:fitness_trainer/ui/widgets/logger/animated_complete_button.dart';
 import 'package:fitness_trainer/ui/widgets/logger/distance_mode_view.dart';
+import 'package:fitness_trainer/ui/widgets/logger/plate_calculator_dialog.dart';
 import 'package:fitness_trainer/ui/widgets/logger/plate_stack_graphic.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -180,5 +181,57 @@ void main() {
     container.read(restTimerProvider.notifier).skip();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('PlateCalculatorDialog combines plates down, supports 55/15 lb, and removes any increment', (tester) async {
+    double? applied;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () async {
+                applied = await showPlateCalculatorDialog(ctx, unit: 'lb');
+              },
+              child: const Text('Open Calc'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Calc'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('+55'), findsOneWidget);
+    expect(find.text('+15'), findsOneWidget);
+
+    // 2.5 + 2.5 combines down to 5; + 10 combines down to 15 (75 lb total)
+    await tester.tap(find.text('+2.5'));
+    await tester.tap(find.text('+2.5'));
+    await tester.pumpAndSettle();
+    expect(find.text('55 lb'), findsOneWidget);
+    expect(find.textContaining('Per side: 5'), findsOneWidget);
+
+    await tester.tap(find.text('+10'));
+    await tester.pumpAndSettle();
+    expect(find.text('75 lb'), findsOneWidget);
+    expect(find.textContaining('Per side: 15'), findsOneWidget);
+
+    // Add 45 + 2.5 -> 45 + 15 + 2.5 (170 lb total), then remove the middle 15 lb directly
+    await tester.tap(find.text('+45'));
+    await tester.tap(find.text('+2.5'));
+    await tester.pumpAndSettle();
+    expect(find.text('170 lb'), findsOneWidget);
+    expect(find.textContaining('Per side: 45 + 15 + 2.5'), findsOneWidget);
+
+    await tester.tap(find.text('−15'));
+    await tester.pumpAndSettle();
+    expect(find.text('140 lb'), findsOneWidget);
+    expect(find.textContaining('Per side: 45 + 2.5'), findsOneWidget);
+
+    await tester.tap(find.text('Apply to Set'));
+    await tester.pumpAndSettle();
+    expect(applied, 140.0);
   });
 }

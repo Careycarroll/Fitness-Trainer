@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../engine/plate_inventory.dart';
+import '../../../engine/workout_logic.dart';
 import 'plate_stack_graphic.dart';
 
 Future<double?> showPlateCalculatorDialog(
@@ -77,7 +78,7 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
     }
     return widget.unit == 'kg'
         ? const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25]
-        : const [45.0, 35.0, 25.0, 10.0, 5.0, 2.5];
+        : const [55.0, 45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5];
   }
 
   int? _remainingPairs(double plate) {
@@ -90,69 +91,219 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
 
   double get _total => _barWeight + _perSide.fold<double>(0.0, (s, p) => s + p * 2);
 
+  String _formatPlate(double p) => p % 1 == 0 ? '${p.toInt()}' : '$p';
+
+  List<({double plate, int count})> get _groupedPerSide {
+    final counts = <double, int>{};
+    for (final p in _perSide) {
+      counts[p] = (counts[p] ?? 0) + 1;
+    }
+    final keys = counts.keys.toList()..sort((a, b) => b.compareTo(a));
+    return [for (final k in keys) (plate: k, count: counts[k]!)];
+  }
+
+  /// Combines `_perSide` down to the fewest plates for the current total,
+  /// respecting bounded gym inventories when configured and preferring classic
+  /// 45 lb stacks on ties in unlimited lb mode unless a 55 lb plate is used.
+  void _combineDown({bool prefer55 = false}) {
+    if (_perSide.isEmpty) return;
+    final target = _total;
+    final inv = widget.inventory;
+    if (inv != null && !inv.isUnlimited) {
+      final solved = PlateInventoryEngine.solveLoad(
+        targetWeight: target,
+        barWeight: _barWeight,
+        inventory: inv,
+        unit: widget.unit,
+      );
+      if (solved.achievable) {
+        _perSide
+          ..clear()
+          ..addAll([
+            for (final p in solved.perSide)
+              for (var i = 0; i < p.count; i++) p.plate,
+          ]);
+      }
+      return;
+    }
+
+    if (widget.unit == 'kg') {
+      final res = WorkoutLogic.computePlateLoad(target, _barWeight, _availablePlates);
+      if (res.achievable) {
+        _perSide
+          ..clear()
+          ..addAll([
+            for (final p in res.perSide)
+              for (var i = 0; i < p.count; i++) p.plate,
+          ]);
+      }
+      return;
+    }
+
+    final with55 = WorkoutLogic.computePlateLoad(
+      target,
+      _barWeight,
+      const [55.0, 45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5],
+    );
+    final without55 = WorkoutLogic.computePlateLoad(
+      target,
+      _barWeight,
+      const [45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5],
+    );
+    final countWith55 = with55.perSide.fold<int>(0, (s, p) => s + p.count);
+    final countWithout55 = without55.perSide.fold<int>(0, (s, p) => s + p.count);
+    final use55 = with55.achievable &&
+        (!without55.achievable ||
+            (prefer55 && countWith55 <= countWithout55) ||
+            countWith55 < countWithout55);
+    final chosen = use55 ? with55 : without55;
+    if (chosen.achievable) {
+      _perSide
+        ..clear()
+        ..addAll([
+          for (final p in chosen.perSide)
+            for (var i = 0; i < p.count; i++) p.plate,
+        ]);
+    }
+  }
+
+  void _addPlate(double plate) {
+    final had55 = _perSide.contains(55.0) || plate == 55.0;
+    setState(() {
+      _roundedNote = null;
+      _perSide.add(plate);
+      _combineDown(prefer55: had55);
+    });
+  }
+
+  void _removeOneOf(double plate) {
+    final idx = _perSide.lastIndexOf(plate);
+    if (idx < 0) return;
+    setState(() {
+      _roundedNote = null;
+      _perSide.removeAt(idx);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final grouped = _groupedPerSide;
+    final perSideSummary = grouped.isEmpty
+        ? 'Empty'
+        : grouped
+            .map((g) => g.count > 1 ? '${g.count}×${_formatPlate(g.plate)}' : _formatPlate(g.plate))
+            .join(' + ');
+
     return AlertDialog(
       title: Text('Plate Calculator (${widget.unit})'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '${_total.toStringAsFixed(_total % 1 == 0 ? 0 : 1)} ${widget.unit}',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          if (_perSide.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            PlateStackGraphic(
-              perSidePlates: _perSide,
-              unit: widget.unit,
-              maxHeight: 54,
-              mirrored: true,
-            ),
-          ],
-          if (_roundedNote != null) ...[
-            const SizedBox(height: 4),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(
-              _roundedNote!,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: const Color(0xFFD29922)),
+              '${_total.toStringAsFixed(_total % 1 == 0 ? 0 : 1)} ${widget.unit}',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
-          ],
-          const SizedBox(height: 6),
-          Text('Bar: ${_barWeight.toStringAsFixed(0)} ${widget.unit} · Per side: ${_perSide.isEmpty ? "Empty" : _perSide.map((p) => p % 1 == 0 ? p.toInt() : p).join(" + ")}'),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final p in _availablePlates)
-                () {
-                  final rem = _remainingPairs(p);
-                  final label = rem != null
-                      ? '+${p % 1 == 0 ? p.toInt() : p} ($rem)'
-                      : '+${p % 1 == 0 ? p.toInt() : p}';
-                  return ActionChip(
-                    label: Text(label),
-                    onPressed: (rem == null || rem > 0)
-                        ? () => setState(() {
-                              _roundedNote = null;
-                              _perSide.add(p);
-                            })
-                        : null,
-                  );
-                }(),
+            if (_perSide.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              PlateStackGraphic(
+                perSidePlates: _perSide,
+                unit: widget.unit,
+                maxHeight: 54,
+                mirrored: true,
+              ),
             ],
-          ),
-          const SizedBox(height: 8),
-          if (_perSide.isNotEmpty)
-            TextButton.icon(
-              icon: const Icon(Icons.backspace_outlined, size: 16),
-              label: const Text('Remove Last'),
-              onPressed: () => setState(() => _perSide.removeLast()),
+            if (_roundedNote != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _roundedNote!,
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: const Color(0xFFD29922)),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              'Bar: ${_barWeight.toStringAsFixed(0)} ${widget.unit} · Per side: $perSideSummary',
+              textAlign: TextAlign.center,
             ),
-        ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final p in _availablePlates)
+                  () {
+                    final rem = _remainingPairs(p);
+                    final label = rem != null
+                        ? '+${_formatPlate(p)} ($rem)'
+                        : '+${_formatPlate(p)}';
+                    return ActionChip(
+                      label: Text(label),
+                      onPressed: (rem == null || rem > 0) ? () => _addPlate(p) : null,
+                    );
+                  }(),
+              ],
+            ),
+            if (grouped.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Tap a loaded plate to remove',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final g in grouped)
+                    InputChip(
+                      avatar: CircleAvatar(
+                        radius: 6,
+                        backgroundColor: plateColorFor(g.plate, widget.unit),
+                      ),
+                      label: Text(
+                        g.count > 1
+                            ? '−${_formatPlate(g.plate)} (×${g.count})'
+                            : '−${_formatPlate(g.plate)}',
+                      ),
+                      deleteIcon: const Icon(Icons.close, size: 15),
+                      onPressed: () => _removeOneOf(g.plate),
+                      onDeleted: () => _removeOneOf(g.plate),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.backspace_outlined, size: 16),
+                    label: const Text('Remove Last'),
+                    onPressed: () => setState(() {
+                      _roundedNote = null;
+                      _perSide.removeLast();
+                    }),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.clear_all, size: 16),
+                    label: const Text('Clear'),
+                    onPressed: () => setState(() {
+                      _roundedNote = null;
+                      _perSide.clear();
+                    }),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),

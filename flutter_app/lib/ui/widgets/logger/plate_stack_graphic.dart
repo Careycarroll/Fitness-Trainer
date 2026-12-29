@@ -18,6 +18,7 @@ Color plateColorFor(double weight, String unit) {
   if ((weight - 45.0).abs() < 0.01) return const Color(0xFF2563EB); // Blue
   if ((weight - 35.0).abs() < 0.01) return const Color(0xFFEAB308); // Yellow
   if ((weight - 25.0).abs() < 0.01) return const Color(0xFF16A34A); // Green
+  if ((weight - 15.0).abs() < 0.01) return const Color(0xFF0EA5E9); // Sky Blue
   if ((weight - 10.0).abs() < 0.01) return const Color(0xFFE5E7EB); // White/Silver
   if ((weight - 5.0).abs() < 0.01) return const Color(0xFFD9383A); // Red change plate
   return const Color(0xFF4B5563); // Charcoal / fractional
@@ -38,6 +39,7 @@ double plateHeightFactor(double weight, String unit) {
   if ((weight - 45.0).abs() < 0.01) return 0.96;
   if ((weight - 35.0).abs() < 0.01) return 0.86;
   if ((weight - 25.0).abs() < 0.01) return 0.76;
+  if ((weight - 15.0).abs() < 0.01) return 0.68;
   if ((weight - 10.0).abs() < 0.01) return 0.60;
   if ((weight - 5.0).abs() < 0.01) return 0.48;
   return 0.40;
