@@ -269,14 +269,21 @@ class TrendsAnalytics {
     List<CompletedSetWithDate> sets,
     String exerciseId,
     String metric,
-    String unit,
-  ) {
+    String unit, {
+    Map<String, ExerciseDef> catalog = const {},
+    Map<String, bool> countBothOverrides = const {},
+  }) {
     final byDate = <String, List<CompletedSetWithDate>>{};
     for (final e in sets) {
       if (e.set.exerciseId != exerciseId) continue;
       byDate.putIfAbsent(e.sessionDate, () => []).add(e);
     }
     final dates = byDate.keys.toList()..sort();
+    final ex = catalog[exerciseId];
+    final mult = WorkoutLogic.volumeLoadMultiplier(
+      ex,
+      countBothOverride: countBothOverrides[exerciseId],
+    );
     final out = <TrendPoint>[];
     for (final d in dates) {
       final list = byDate[d]!;
@@ -289,7 +296,7 @@ class TrendsAnalytics {
           }
         case 'volume':
           for (final s in list) {
-            val += WorkoutLogic.kgToDisplay(s.set.weightKg, unit) * (s.set.reps ?? 0);
+            val += WorkoutLogic.kgToDisplay(s.set.weightKg, unit) * (s.set.reps ?? 0) * mult;
           }
         case 'reps':
           for (final s in list) {
@@ -329,14 +336,25 @@ class TrendsAnalytics {
     return [for (final k in sliced) TrendPoint(k, byWeek[k]!.length.toDouble())];
   }
 
-  static List<TrendPoint> computeWeeklyTonnage(List<CompletedSetWithDate> sets, String unit, {int weeksBack = 12}) {
+  static List<TrendPoint> computeWeeklyTonnage(
+    List<CompletedSetWithDate> sets,
+    String unit, {
+    int weeksBack = 12,
+    Map<String, ExerciseDef> catalog = const {},
+    Map<String, bool> countBothOverrides = const {},
+  }) {
     final byWeek = <String, double>{};
     for (final e in sets) {
       final dt = DateTime.tryParse(e.sessionDate);
       if (dt == null) continue;
       final mon = dt.subtract(Duration(days: dt.weekday - 1));
       final key = '${mon.month}/${mon.day}';
-      final vol = WorkoutLogic.kgToDisplay(e.set.weightKg, unit) * (e.set.reps ?? 0);
+      final ex = catalog[e.set.exerciseId];
+      final mult = WorkoutLogic.volumeLoadMultiplier(
+        ex,
+        countBothOverride: countBothOverrides[e.set.exerciseId],
+      );
+      final vol = WorkoutLogic.kgToDisplay(e.set.weightKg, unit) * (e.set.reps ?? 0) * mult;
       byWeek[key] = (byWeek[key] ?? 0.0) + vol;
     }
     final keys = byWeek.keys.toList();

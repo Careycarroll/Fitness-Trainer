@@ -4,30 +4,19 @@ import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
+import '../../../providers/settings_provider.dart';
 import 'numeric_entry_sheet.dart';
-
-double _weightStepFor(ExerciseDef? ex, String unit) {
-  final isDbOrIso = ex != null &&
-      (ex.loadType == 'dumbbell' ||
-          ex.equipment.contains('dumbbell') ||
-          !ex.isCompound);
-  if (unit == 'kg') return isDbOrIso ? 1.0 : 2.5;
-  return isDbOrIso ? 2.5 : 5.0;
-}
-
-String _weightSuffixFor(ExerciseDef? ex, String unit) {
-  final isDb = ex != null &&
-      (ex.loadType == 'dumbbell' || ex.equipment.contains('dumbbell'));
-  return isDb ? '$unit/db' : unit;
-}
 
 class FocusModeView extends StatelessWidget {
   const FocusModeView({
     super.key,
+    required this.blocks,
     required this.sets,
     required this.exercises,
     required this.focusedIndex,
     required this.unit,
+    this.exercisePrefs = const {},
+    this.defaultPlateIncrement,
     required this.onChangeFocus,
     required this.onStepWeight,
     required this.onSetWeight,
@@ -36,12 +25,16 @@ class FocusModeView extends StatelessWidget {
     required this.onSetDuration,
     required this.onToggleComplete,
     required this.onOpenSetSettings,
+    required this.onOpenPlateCalculator,
   });
 
+  final List<WorkoutBlock> blocks;
   final List<LoggedSet> sets;
   final Map<String, ExerciseDef> exercises;
   final int focusedIndex;
   final String unit;
+  final Map<String, ExercisePref> exercisePrefs;
+  final double? defaultPlateIncrement;
   final ValueChanged<int> onChangeFocus;
   final void Function(LoggedSet set, double delta) onStepWeight;
   final void Function(LoggedSet set, double value) onSetWeight;
@@ -50,28 +43,51 @@ class FocusModeView extends StatelessWidget {
   final void Function(LoggedSet set, int value) onSetDuration;
   final ValueChanged<LoggedSet> onToggleComplete;
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
+  final ValueChanged<LoggedSet> onOpenPlateCalculator;
 
   @override
   Widget build(BuildContext context) {
     if (sets.isEmpty) {
       return const Center(
-        child: Text('Tap "+ Exercise" to start logging.'),
+        child: Text('No exercises yet. Open ⋮ to add an exercise.'),
       );
     }
 
     final idx = focusedIndex.clamp(0, sets.length - 1);
     final activeSet = sets[idx];
+    final blk = blocks.where((b) => b.id == activeSet.blockId).firstOrNull;
     final ex = resolveExerciseDisplay(activeSet.exerciseId, exercises);
-    final isTime = ex.trackingType == 'time' || (activeSet.durationSec != null && activeSet.reps == null);
+    final isTime = ex.trackingType == 'time' ||
+        (activeSet.durationSec != null && activeSet.reps == null);
     final wtDisp = WorkoutLogic.kgToDisplay(activeSet.weightKg, unit);
     final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
-    final step = _weightStepFor(ex, unit);
-    final suffix = _weightSuffixFor(ex, unit);
+    final pref = exercisePrefs[ex.id];
+    final step = WorkoutLogic.weightStepFor(
+      ex,
+      unit,
+      customStep: pref?.stepForUnit(unit),
+      defaultPlateIncrement: defaultPlateIncrement,
+    );
+    final header = WorkoutLogic.weightHeaderLabel(
+      ex,
+      unit,
+      countBothOverride: pref?.countBoth,
+    );
+    final mult = WorkoutLogic.volumeLoadMultiplier(
+      ex,
+      countBothOverride: pref?.countBoth,
+    );
+    final loadLabel = mult == 2.0 ? 'Load ($header) · ×2 vol' : 'Load ($header)';
     final plates = !isTime
         ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment)
         : null;
     final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
     final scheme = Theme.of(context).colorScheme;
+    final groupLabel = blk != null && blk.blockType != 'straight'
+        ? (blk.title?.trim().isNotEmpty == true
+            ? blk.title!
+            : WorkoutLogic.blockLabel(blk.blockType))
+        : null;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -86,10 +102,23 @@ class FocusModeView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (groupLabel != null) ...[
+                  Text(
+                    groupLabel,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 Row(
                   children: [
                     ActionChip(
-                      label: Text(badge, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      label: Text(
+                        activeSet.parentSetId != null ? '↳ $badge' : badge,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
                       onPressed: () => onOpenSetSettings(activeSet, ex),
                     ),
                     const SizedBox(width: 8),
@@ -113,6 +142,7 @@ class FocusModeView extends StatelessWidget {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Set Options',
                       icon: const Icon(Icons.more_vert),
                       onPressed: () => onOpenSetSettings(activeSet, ex),
                     ),
@@ -120,27 +150,43 @@ class FocusModeView extends StatelessWidget {
                 ),
                 if (plates != null) ...[
                   const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => onOpenPlateCalculator(activeSet),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                        '◎ $plates',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (activeSet.notes != null && activeSet.notes!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
                   Text(
-                    '◎ $plates',
+                    '📝 ${activeSet.notes!.trim()}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: scheme.primary,
                         ),
                   ),
                 ],
                 const SizedBox(height: 16),
                 if (!isTime) ...[
                   _BigSplitStepper(
-                    label: 'Load ($suffix)',
+                    label: loadLabel,
                     value: wtStr,
                     onDec: () => onStepWeight(activeSet, -step),
                     onInc: () => onStepWeight(activeSet, step),
                     onTapValue: () async {
                       final entered = await showNumericEntrySheet(
                         context,
-                        title: 'Enter Load ($suffix)',
+                        title: 'Enter Load ($header)',
                         initialValue: wtStr,
                         allowDecimal: true,
-                        suffix: suffix,
+                        suffix: header,
                       );
                       if (entered != null) onSetWeight(activeSet, entered);
                     },
@@ -165,8 +211,10 @@ class FocusModeView extends StatelessWidget {
                   _BigSplitStepper(
                     label: 'Duration (sec)',
                     value: '${activeSet.durationSec ?? 45}s',
-                    onDec: () => onSetDuration(activeSet, ((activeSet.durationSec ?? 45) - 5).clamp(0, 7200)),
-                    onInc: () => onSetDuration(activeSet, ((activeSet.durationSec ?? 45) + 5).clamp(0, 7200)),
+                    onDec: () => onSetDuration(
+                        activeSet, ((activeSet.durationSec ?? 45) - 5).clamp(0, 7200)),
+                    onInc: () => onSetDuration(
+                        activeSet, ((activeSet.durationSec ?? 45) + 5).clamp(0, 7200)),
                     onTapValue: () async {
                       final entered = await showNumericEntrySheet(
                         context,

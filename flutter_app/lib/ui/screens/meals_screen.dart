@@ -191,6 +191,193 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
     final totalC = meals.fold<int>(0, (s, m) => s + m.carbsG);
     final totalF = meals.fold<int>(0, (s, m) => s + m.fatG);
 
+    final width = MediaQuery.sizeOf(context).width;
+    final isWide = width >= 840;
+    final isTwoColSlots = width >= 1080;
+
+    final dateAndToggle = Row(
+      children: [
+        IconButton(
+          icon: const Icon(Icons.chevron_left),
+          onPressed: () => setState(() {
+            _selectedDate = _selectedDate.subtract(const Duration(days: 1));
+            _dayTypeOverride = null;
+          }),
+        ),
+        Expanded(
+          child: InkWell(
+            onTap: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _selectedDate,
+                firstDate: DateTime(2020),
+                lastDate: DateTime(2035),
+              );
+              if (picked != null) {
+                setState(() {
+                  _selectedDate = picked;
+                  _dayTypeOverride = null;
+                });
+              }
+            },
+            child: Center(
+              child: Column(
+                children: [
+                  Text(
+                    DateFormat('EEE, MMM d').format(_selectedDate),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  SegmentedButton<bool>(
+                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Training')),
+                      ButtonSegment(value: false, label: Text('Rest')),
+                    ],
+                    selected: {isTrainingDay},
+                    onSelectionChanged: (s) => setState(() => _dayTypeOverride = s.first),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.chevron_right),
+          onPressed: () => setState(() {
+            _selectedDate = _selectedDate.add(const Duration(days: 1));
+            _dayTypeOverride = null;
+          }),
+        ),
+      ],
+    );
+
+    final dailyMacrosCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Daily Macros (${isTrainingDay ? "Training" : "Rest"})',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _showTargetsDialog(context),
+                  child: const Text('Targets'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            _MacroBar('Calories', totalCal, activeTarget.cal, 'kcal', scheme.primary),
+            _MacroBar('Protein', totalP, activeTarget.p, 'g', const Color(0xFF3FB950)),
+            _MacroBar('Carbs', totalC, activeTarget.c, 'g', const Color(0xFFF0B429)),
+            _MacroBar('Fat', totalF, activeTarget.f, 'g', const Color(0xFFFF8C42)),
+          ],
+        ),
+      ),
+    );
+
+    final presetsWidgets = <Widget>[
+      if (_loadedSettings) ...[
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Quick-Add Presets', style: Theme.of(context).textTheme.titleSmall),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('New Preset'),
+              onPressed: () => _showAddPresetDialog(context),
+            ),
+          ],
+        ),
+        if (_presets.isEmpty)
+          Text(
+            'Save go-to meals (e.g., Protein Shake, Chicken & Rice) for 1-tap logging.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          )
+        else
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final preset in _presets)
+                InputChip(
+                  label: Text('${preset.name} (${preset.calories} kcal)'),
+                  onPressed: () => _quickLogPreset(preset, iso),
+                  onDeleted: () => _savePresets(
+                    _presets.where((p) => p.id != preset.id).toList(),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    ];
+
+    Widget buildSlotCard(String slot) {
+      final slotMeals = meals.where((m) => m.mealSlot == slot).toList();
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${slot[0].toUpperCase()}${slot.substring(1)}',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              if (slotMeals.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'No entries',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                )
+              else
+                for (final m in slotMeals)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(m.name),
+                    subtitle: Text(
+                      '${m.calories} kcal · ${m.proteinG}g P / ${m.carbsG}g C / ${m.fatG}g F',
+                    ),
+                    onTap: () => _showMealSheet(context, iso, existing: m),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      onPressed: () async {
+                        final repo = ref.read(dataRepositoryProvider);
+                        final messenger = ScaffoldMessenger.of(context);
+                        await repo.deleteMeal(m.id);
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Deleted "${m.name}"'),
+                            action: SnackBarAction(
+                              label: 'Undo',
+                              onPressed: () => repo.upsertMeal(m.toCompanion(false)),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Meal Tracker'),
@@ -207,193 +394,67 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
         label: const Text('Add Meal'),
         onPressed: () => _showMealSheet(context, iso),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left),
-                onPressed: () => setState(() {
-                  _selectedDate = _selectedDate.subtract(const Duration(days: 1));
-                  _dayTypeOverride = null;
-                }),
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2035),
-                    );
-                    if (picked != null) {
-                      setState(() {
-                        _selectedDate = picked;
-                        _dayTypeOverride = null;
-                      });
-                    }
-                  },
-                  child: Center(
-                    child: Column(
-                      children: [
-                        Text(
-                          DateFormat('EEE, MMM d').format(_selectedDate),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        SegmentedButton<bool>(
-                          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                          segments: const [
-                            ButtonSegment(value: true, label: Text('Training')),
-                            ButtonSegment(value: false, label: Text('Rest')),
-                          ],
-                          selected: {isTrainingDay},
-                          onSelectionChanged: (s) => setState(() => _dayTypeOverride = s.first),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right),
-                onPressed: () => setState(() {
-                  _selectedDate = _selectedDate.add(const Duration(days: 1));
-                  _dayTypeOverride = null;
-                }),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+      body: isWide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 390,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Daily Macros (${isTrainingDay ? "Training" : "Rest"})',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _showTargetsDialog(context),
-                        child: const Text('Targets'),
-                      ),
+                      dateAndToggle,
+                      const SizedBox(height: 12),
+                      dailyMacrosCard,
+                      ...presetsWidgets,
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  _MacroBar('Calories', totalCal, activeTarget.cal, 'kcal', scheme.primary),
-                  _MacroBar('Protein', totalP, activeTarget.p, 'g', const Color(0xFF3FB950)),
-                  _MacroBar('Carbs', totalC, activeTarget.c, 'g', const Color(0xFFF0B429)),
-                  _MacroBar('Fat', totalF, activeTarget.f, 'g', const Color(0xFFFF8C42)),
-                ],
-              ),
-            ),
-          ),
-          if (_loadedSettings) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Quick-Add Presets', style: Theme.of(context).textTheme.titleSmall),
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('New Preset'),
-                  onPressed: () => _showAddPresetDialog(context),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+                    children: [
+                      if (isTwoColSlots)
+                        for (var i = 0; i < _mealSlots.length; i += 2)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: buildSlotCard(_mealSlots[i])),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: i + 1 < _mealSlots.length
+                                      ? buildSlotCard(_mealSlots[i + 1])
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          )
+                      else
+                        for (final slot in _mealSlots)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: buildSlotCard(slot),
+                          ),
+                    ],
+                  ),
                 ),
               ],
+            )
+          : ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                dateAndToggle,
+                const SizedBox(height: 12),
+                dailyMacrosCard,
+                ...presetsWidgets,
+                const SizedBox(height: 12),
+                for (final slot in _mealSlots) buildSlotCard(slot),
+                const SizedBox(height: 72),
+              ],
             ),
-            if (_presets.isEmpty)
-              Text(
-                'Save go-to meals (e.g., Protein Shake, Chicken & Rice) for 1-tap logging.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              )
-            else
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final preset in _presets)
-                    InputChip(
-                      label: Text('${preset.name} (${preset.calories} kcal)'),
-                      onPressed: () => _quickLogPreset(preset, iso),
-                      onDeleted: () => _savePresets(
-                        _presets.where((p) => p.id != preset.id).toList(),
-                      ),
-                    ),
-                ],
-              ),
-          ],
-          const SizedBox(height: 12),
-          for (final slot in _mealSlots) ...[
-            Builder(builder: (_) {
-              final slotMeals = meals.where((m) => m.mealSlot == slot).toList();
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${slot[0].toUpperCase()}${slot.substring(1)}',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                      if (slotMeals.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            'No entries',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                          ),
-                        )
-                      else
-                        for (final m in slotMeals)
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(m.name),
-                            subtitle: Text(
-                              '${m.calories} kcal · ${m.proteinG}g P / ${m.carbsG}g C / ${m.fatG}g F',
-                            ),
-                            onTap: () => _showMealSheet(context, iso, existing: m),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, size: 18),
-                              onPressed: () async {
-                                final repo = ref.read(dataRepositoryProvider);
-                                final messenger = ScaffoldMessenger.of(context);
-                                await repo.deleteMeal(m.id);
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text('Deleted "${m.name}"'),
-                                    action: SnackBarAction(
-                                      label: 'Undo',
-                                      onPressed: () => repo.upsertMeal(m.toCompanion(false)),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-          const SizedBox(height: 72),
-        ],
-      ),
     );
   }
 

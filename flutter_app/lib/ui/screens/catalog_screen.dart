@@ -19,6 +19,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   bool _customOnly = false;
   String? _selectedMuscle;
   String? _selectedPattern;
+  String? _selectedExerciseId;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +28,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         .map((c) => c.id)
         .toSet();
     final activeEquip = ref.watch(activeEquipmentSetProvider);
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+    final scheme = Theme.of(context).colorScheme;
 
     final all = map.values.toList()..sort((a, b) => a.name.compareTo(b.name));
     final allMuscles = <String>{
@@ -66,25 +69,24 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         _selectedMuscle != null ||
         _selectedPattern != null;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Exercise Catalog')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
-        label: const Text('Custom'),
-        onPressed: () => showCustomExerciseSheet(context),
-      ),
-      body: Column(
+    final selectedEx = _selectedExerciseId != null && map.containsKey(_selectedExerciseId)
+        ? map[_selectedExerciseId]
+        : (filtered.isNotEmpty ? filtered.first : null);
+
+    Widget buildListColumn({required bool masterDetail}) {
+      return Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
               children: [
                 TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
                     hintText: 'Search exercises, muscles, equipment…',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     isDense: true,
+                    suffixText: '${filtered.length}',
                   ),
                   onChanged: (v) => setState(() => _query = v),
                 ),
@@ -148,31 +150,73 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           ),
           Expanded(
             child: ListView.builder(
+              padding: const EdgeInsets.only(bottom: 84),
               itemCount: filtered.length,
               itemBuilder: (_, i) {
                 final ex = filtered[i];
                 final inGym = activeEquip.isEmpty ||
                     ex.equipment.every((e) => e == 'bodyweight' || activeEquip.contains(e));
+                final isSelected = masterDetail && selectedEx?.id == ex.id;
                 return ListTile(
+                  selected: isSelected,
+                  selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.35),
                   title: Text(ex.name),
                   subtitle: Text(
                     '${ex.primaryMuscles.join(", ")} · ${ex.equipment.join(", ")}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   trailing: Text(
                     inGym ? 'In Gym' : 'Missing',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: inGym
                               ? const Color(0xFF3FB950)
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                              : scheme.onSurfaceVariant,
                         ),
                   ),
-                  onTap: () => showExerciseDetailSheet(context, ex),
+                  onTap: () {
+                    if (masterDetail) {
+                      setState(() => _selectedExerciseId = ex.id);
+                    } else {
+                      showExerciseDetailSheet(context, ex);
+                    }
+                  },
                 );
               },
             ),
           ),
         ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Exercise Catalog')),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.add),
+        label: const Text('Custom'),
+        onPressed: () => showCustomExerciseSheet(context),
       ),
+      body: isWide
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 400,
+                  child: buildListColumn(masterDetail: true),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: selectedEx == null
+                      ? const Center(child: Text('Select an exercise to view details.'))
+                      : ExerciseDetailBody(
+                          key: ValueKey(selectedEx.id),
+                          exercise: selectedEx,
+                          onSelectSubstitute: (sub) =>
+                              setState(() => _selectedExerciseId = sub.id),
+                        ),
+                ),
+              ],
+            )
+          : buildListColumn(masterDetail: false),
     );
   }
 }

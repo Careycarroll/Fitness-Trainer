@@ -174,30 +174,31 @@ void main() {
   });
 
   group('Combinatorial workout quality & invariant matrix', () {
-    final gymScenarios = <String, Set<String>>{
-      'Commercial Gym': defs.equipmentProfiles
-          .firstWhere((p) => p.id == 'commercial-gym')
-          .available
-          .toSet(),
-      'Home / Garage': defs.equipmentProfiles
-          .firstWhere((p) => p.id == 'home-garage')
-          .available
-          .toSet(),
-      'Hotel Gym': {
-        'bodyweight',
-        'dumbbell',
-        'bench',
-        'cable',
-        'pullup_bar',
-        'treadmill',
-        'stationary_bike',
-        'bands',
-      },
-      'Dumbbells Only': {'bodyweight', 'dumbbell', 'bench'},
-      'Bodyweight Only': {'bodyweight'},
-    };
+    Map<String, Set<String>> buildGymScenarios() => <String, Set<String>>{
+          'Commercial Gym': defs.equipmentProfiles
+              .firstWhere((p) => p.id == 'commercial-gym')
+              .available
+              .toSet(),
+          'Home / Garage': defs.equipmentProfiles
+              .firstWhere((p) => p.id == 'home-garage')
+              .available
+              .toSet(),
+          'Hotel Gym': {
+            'bodyweight',
+            'dumbbell',
+            'bench',
+            'cable',
+            'pullup_bar',
+            'treadmill',
+            'stationary_bike',
+            'bands',
+          },
+          'Dumbbells Only': {'bodyweight', 'dumbbell', 'bench'},
+          'Bodyweight Only': {'bodyweight'},
+        };
 
     test('every style x daysPerWeek x gym profile produces valid, equipment-safe workouts', () {
+      final gymScenarios = buildGymScenarios();
       final exMap = {for (final e in defs.exercises) e.id: e};
       var totalProgramsChecked = 0;
 
@@ -329,6 +330,7 @@ void main() {
     });
 
     test('Daily WOD (HIIT & CrossFit) respects equipment across gym profiles and durations', () {
+      final gymScenarios = buildGymScenarios();
       final exMap = {for (final e in defs.exercises) e.id: e};
       for (final entry in gymScenarios.entries) {
         final gymName = entry.key;

@@ -1,7 +1,14 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
+import IOKit.pwr_mgt
+import UserNotifications
 
 class MainFlutterWindow: NSWindow {
+  private let speechSynthesizer = AVSpeechSynthesizer()
+  private var displaySleepAssertionID: IOPMAssertionID = 0
+  private var hasDisplaySleepAssertion = false
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     var windowFrame = self.frame
@@ -12,8 +19,147 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerAutoBackupChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerAudioCueChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerGymHudChannel(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+
+  deinit {
+    releaseDisplaySleepAssertion()
+  }
+
+  private func setKeepScreenOn(_ enabled: Bool) {
+    if enabled {
+      guard !hasDisplaySleepAssertion else { return }
+      let reason = "Fitness Trainer active workout" as CFString
+      let status = IOPMAssertionCreateWithName(
+        kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+        IOPMAssertionLevel(kIOPMAssertionLevelOn),
+        reason,
+        &displaySleepAssertionID
+      )
+      if status == kIOReturnSuccess {
+        hasDisplaySleepAssertion = true
+      }
+    } else {
+      releaseDisplaySleepAssertion()
+    }
+  }
+
+  private func releaseDisplaySleepAssertion() {
+    if hasDisplaySleepAssertion {
+      IOPMAssertionRelease(displaySleepAssertionID)
+      hasDisplaySleepAssertion = false
+      displaySleepAssertionID = 0
+    }
+  }
+
+  private func registerGymHudChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.careycarroll.fitness_trainer/gym_hud",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "setKeepScreenOn":
+        let args = call.arguments as? [String: Any]
+        let enabled = (args?["enabled"] as? Bool) ?? false
+        self.setKeepScreenOn(enabled)
+        result(nil)
+      case "setVolumeKeyCapture":
+        // Hardware volume-key capture is Android-only.
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func registerAudioCueChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.careycarroll.fitness_trainer/audio_cues",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "speak":
+        let args = call.arguments as? [String: Any]
+        let text = (args?["text"] as? String) ?? ""
+        let flush = (args?["flush"] as? Bool) ?? false
+        let buzz = (args?["buzz"] as? Bool) ?? false
+        let rateMult = (args?["rate"] as? Double) ?? 1.05
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Avoid playing NSSound.beep() concurrently with spoken digits, which delays AVSpeechSynthesizer.
+        if buzz && trimmed.isEmpty {
+          NSSound.beep()
+        }
+        if !trimmed.isEmpty {
+          if flush && self.speechSynthesizer.isSpeaking {
+            self.speechSynthesizer.stopSpeaking(at: .immediate)
+          }
+          let utterance = AVSpeechUtterance(string: trimmed)
+          utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+          utterance.preUtteranceDelay = 0.0
+          utterance.postUtteranceDelay = 0.0
+          let baseRate = Double(AVSpeechUtteranceDefaultSpeechRate)
+          utterance.rate = Float(min(max(baseRate * rateMult, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+          self.speechSynthesizer.speak(utterance)
+        }
+        result(nil)
+
+      case "stopSpeech":
+        if self.speechSynthesizer.isSpeaking {
+          self.speechSynthesizer.stopSpeaking(at: .immediate)
+        }
+        result(nil)
+
+      case "showOngoingTimerNotification":
+        // macOS does not support silent live-updating lock-screen ongoing notifications;
+        // avoid spamming Notification Center every second.
+        result(nil)
+
+      case "showAlertNotification":
+        let args = call.arguments as? [String: Any]
+        let title = (args?["title"] as? String) ?? "Timer Complete"
+        let body = (args?["body"] as? String) ?? ""
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let req = UNNotificationRequest(
+          identifier: "fitness_trainer_timer_alert",
+          content: content,
+          trigger: nil
+        )
+        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+        result(nil)
+
+      case "clearTimerNotification":
+        UNUserNotificationCenter.current().removeDeliveredNotifications(
+          withIdentifiers: ["fitness_trainer_timer_alert"]
+        )
+        result(nil)
+
+      case "requestNotificationPermission":
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+          DispatchQueue.main.async {
+            result(granted)
+          }
+        }
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 
   private func registerAutoBackupChannel(messenger: FlutterBinaryMessenger) {

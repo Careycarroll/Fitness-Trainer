@@ -43,69 +43,102 @@ class TemplatesScreen extends ConsumerWidget {
               ),
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.all(14),
-            itemCount: templates.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, i) {
-              final t = templates[i];
-              final exIds = (jsonDecode(t.exerciseIdsJson) as List<dynamic>? ?? const [])
-                  .map((e) => e.toString())
-                  .toList();
-              return Card(
-                child: ListTile(
-                  onTap: () => _openTemplateEditorSheet(
-                    context,
-                    ref,
-                    exercises,
-                    existing: t,
-                    initialExerciseIds: exIds,
-                  ),
-                  title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                    t.summary.isNotEmpty ? t.summary : '${exIds.length} exercises',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FilledButton.tonal(
-                        onPressed: () => _startFromTemplate(context, ref, t, exIds, exercises),
-                        child: const Text('Start'),
-                      ),
-                      IconButton(
-                        tooltip: 'Edit Template',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _openTemplateEditorSheet(
-                          context,
-                          ref,
-                          exercises,
-                          existing: t,
-                          initialExerciseIds: exIds,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete Template',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          final repo = ref.read(dataRepositoryProvider);
-                          final messenger = ScaffoldMessenger.of(context);
-                          await repo.deleteTemplate(t.id);
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text('Deleted "${t.name}"'),
-                              action: SnackBarAction(
-                                label: 'Undo',
-                                onPressed: () => repo.upsertTemplate(t.toCompanion(false)),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+          final isWide = MediaQuery.sizeOf(context).width >= 840;
+
+          Widget buildTemplateCard(WorkoutTemplate t) {
+            final exIds = (jsonDecode(t.exerciseIdsJson) as List<dynamic>? ?? const [])
+                .map((e) => e.toString())
+                .toList();
+            return Card(
+              child: ListTile(
+                onTap: () => _openTemplateEditorSheet(
+                  context,
+                  ref,
+                  exercises,
+                  existing: t,
+                  initialExerciseIds: exIds,
                 ),
-              );
-            },
+                title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  t.summary.isNotEmpty ? t.summary : '${exIds.length} exercises',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: () => _startFromTemplate(context, ref, t, exIds, exercises),
+                      child: const Text('Start'),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit Template',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _openTemplateEditorSheet(
+                        context,
+                        ref,
+                        exercises,
+                        existing: t,
+                        initialExerciseIds: exIds,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete Template',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        final repo = ref.read(dataRepositoryProvider);
+                        final messenger = ScaffoldMessenger.of(context);
+                        await repo.deleteTemplate(t.id);
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text('Deleted "${t.name}"'),
+                            action: SnackBarAction(
+                              label: 'Undo',
+                              onPressed: () => repo.upsertTemplate(t.toCompanion(false)),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          if (!isWide) {
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 84),
+              itemCount: templates.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (_, i) => buildTemplateCard(templates[i]),
+            );
+          }
+
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1160),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+                children: [
+                  for (var i = 0; i < templates.length; i += 2)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: buildTemplateCard(templates[i])),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: i + 1 < templates.length
+                                ? buildTemplateCard(templates[i + 1])
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           );
         },
       ),

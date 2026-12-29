@@ -1,11 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/db/app_database.dart';
+import '../engine/workout_logic.dart';
+import '../services/audio_cue_service.dart';
 import 'app_providers.dart';
+import 'settings_provider.dart';
+import 'wod_timer_provider.dart' show nextCueTriggerSec, sanitizeForSpeech;
 
 String formatIsoDate(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
 
@@ -51,12 +56,14 @@ class RestTimerState {
   final int totalSec;
   final bool isRunning;
   final bool isExpanded;
+  final String? nextLabel;
 
   const RestTimerState({
     this.remainingSec = 0,
     this.totalSec = 0,
     this.isRunning = false,
     this.isExpanded = false,
+    this.nextLabel,
   });
 
   bool get isVisible => remainingSec > 0;
@@ -67,47 +74,152 @@ class RestTimerState {
     int? totalSec,
     bool? isRunning,
     bool? isExpanded,
+    String? nextLabel,
   }) =>
       RestTimerState(
         remainingSec: remainingSec ?? this.remainingSec,
         totalSec: totalSec ?? this.totalSec,
         isRunning: isRunning ?? this.isRunning,
         isExpanded: isExpanded ?? this.isExpanded,
+        nextLabel: nextLabel ?? this.nextLabel,
       );
 }
 
 class RestTimerNotifier extends StateNotifier<RestTimerState> {
-  RestTimerNotifier() : super(const RestTimerState());
+  RestTimerNotifier(this._audio, this._readPrefs) : super(const RestTimerState());
+
+  final AudioCueService _audio;
+  final AppPreferencesState Function() _readPrefs;
+
+  static const int _audioLeadMs = 180;
 
   Timer? _timer;
+  DateTime? _endsAt;
+  int _lastSpokenSec = -1;
+  bool _requestedNotifPerm = false;
 
-  void start(int seconds) {
+  void start(int seconds, {String? nextLabel}) {
     final safe = seconds.clamp(1, 3600);
     _timer?.cancel();
+    _endsAt = DateTime.now().add(Duration(seconds: safe));
+    _lastSpokenSec = -1;
+    final prefs = _readPrefs();
+    if (prefs.timerNotificationsEnabled && !_requestedNotifPerm) {
+      _requestedNotifPerm = true;
+      unawaited(_audio.requestNotificationPermission());
+    }
     state = RestTimerState(
       remainingSec: safe,
       totalSec: safe,
       isRunning: true,
       isExpanded: state.isExpanded,
+      nextLabel: nextLabel,
     );
+    _postOngoing(safe, nextLabel, true);
     _startTicker();
+  }
+
+  void _emitSpeech(String text, {bool flush = false, bool buzz = false}) {
+    final prefs = _readPrefs();
+    final spoken = prefs.timerVoiceEnabled ? sanitizeForSpeech(text) : '';
+    final doBuzz = prefs.timerBuzzerEnabled && buzz;
+    if (spoken.isEmpty && !doBuzz) return;
+    unawaited(_audio.speak(spoken, flush: flush, buzz: doBuzz));
+  }
+
+  void _postOngoing(int remainingSec, String? label, bool running) {
+    final prefs = _readPrefs();
+    if (!prefs.timerNotificationsEnabled) return;
+    unawaited(
+      _audio.showOngoingTimerNotification(
+        title: 'Rest · ${WorkoutLogic.formatClock(remainingSec)}',
+        body: label != null && label.isNotEmpty ? 'Next: $label' : 'Next set',
+        remainingSec: remainingSec,
+        isRunning: running,
+      ),
+    );
+  }
+
+  void _emitCueForRemaining(int remSec) {
+    if (remSec <= 0 || remSec == _lastSpokenSec) return;
+    _lastSpokenSec = remSec;
+    final label = state.nextLabel;
+    if (label != null && label.isNotEmpty) {
+      final nextPhrase = 'Next: $label';
+      final triggerSec = nextCueTriggerSec(
+        nextPhrase,
+        phaseDurationSec: state.totalSec,
+      );
+      if (triggerSec > 0 && remSec == triggerSec) {
+        _emitSpeech(nextPhrase, flush: true, buzz: false);
+        return;
+      }
+    }
+    if (remSec >= 1 && remSec <= 5) {
+      _emitSpeech('$remSec', flush: true, buzz: true);
+    }
+  }
+
+  void _finishRest() {
+    final label = state.nextLabel;
+    _timer?.cancel();
+    _endsAt = null;
+    _lastSpokenSec = -1;
+    state = const RestTimerState();
+    try {
+      HapticFeedback.heavyImpact();
+    } catch (_) {}
+    _emitSpeech('Go', flush: true, buzz: true);
+    final prefs = _readPrefs();
+    if (prefs.timerNotificationsEnabled) {
+      unawaited(
+        _audio.showAlertNotification(
+          title: 'Rest Complete',
+          body: label != null && label.isNotEmpty ? 'Up next: $label' : 'Time for your next set',
+        ),
+      );
+      unawaited(_audio.clearTimerNotification());
+    }
+  }
+
+  void _pollWallClock() {
+    if (!mounted || !state.isRunning || _endsAt == null) return;
+    final remMs = _endsAt!.difference(DateTime.now()).inMilliseconds;
+    final visualRem = remMs <= 0 ? 0 : (remMs / 1000.0).ceil();
+    final audioRem =
+        remMs <= _audioLeadMs ? 0 : ((remMs - _audioLeadMs) / 1000.0).ceil();
+
+    if (audioRem > 0 && audioRem != _lastSpokenSec) {
+      _emitCueForRemaining(audioRem);
+    }
+
+    if (visualRem <= 0) {
+      _finishRest();
+      return;
+    }
+
+    if (visualRem != state.remainingSec) {
+      state = state.copyWith(remainingSec: visualRem);
+      _postOngoing(visualRem, state.nextLabel, true);
+    }
+  }
+
+  @visibleForTesting
+  void tickOnceForTest() {
+    if (!mounted || !state.isRunning) return;
+    final next = state.remainingSec - 1;
+    if (next <= 0) {
+      _finishRest();
+      return;
+    }
+    state = state.copyWith(remainingSec: next);
+    _postOngoing(next, state.nextLabel, true);
+    _emitCueForRemaining(next);
   }
 
   void _startTicker() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !state.isRunning) return;
-      final next = state.remainingSec - 1;
-      if (next <= 0) {
-        _timer?.cancel();
-        state = const RestTimerState();
-        try {
-          HapticFeedback.heavyImpact();
-        } catch (_) {}
-      } else {
-        state = state.copyWith(remainingSec: next);
-      }
-    });
+    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _pollWallClock());
   }
 
   void adjust(int deltaSec) {
@@ -118,7 +230,12 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
       return;
     }
     final nextTotal = nextRem > state.totalSec ? nextRem : state.totalSec;
+    _lastSpokenSec = -1;
+    if (state.isRunning) {
+      _endsAt = DateTime.now().add(Duration(seconds: nextRem));
+    }
     state = state.copyWith(remainingSec: nextRem, totalSec: nextTotal);
+    _postOngoing(nextRem, state.nextLabel, state.isRunning);
   }
 
   void togglePause() {
@@ -126,14 +243,22 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     final nextRunning = !state.isRunning;
     state = state.copyWith(isRunning: nextRunning);
     if (nextRunning) {
+      _endsAt = DateTime.now().add(Duration(seconds: state.remainingSec));
+      _postOngoing(state.remainingSec, state.nextLabel, true);
       _startTicker();
     } else {
       _timer?.cancel();
+      _endsAt = null;
+      _postOngoing(state.remainingSec, state.nextLabel, false);
     }
   }
 
   void skip() {
     _timer?.cancel();
+    _endsAt = null;
+    _lastSpokenSec = -1;
+    unawaited(_audio.stopSpeech());
+    unawaited(_audio.clearTimerNotification());
     state = const RestTimerState();
   }
 
@@ -144,11 +269,16 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
   @override
   void dispose() {
     _timer?.cancel();
+    _endsAt = null;
+    unawaited(_audio.clearTimerNotification());
     super.dispose();
   }
 }
 
 final restTimerProvider =
     StateNotifierProvider<RestTimerNotifier, RestTimerState>((ref) {
-  return RestTimerNotifier();
+  return RestTimerNotifier(
+    ref.watch(audioCueServiceProvider),
+    () => ref.read(appPreferencesProvider),
+  );
 });

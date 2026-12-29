@@ -4,6 +4,7 @@ import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
+import '../../../providers/settings_provider.dart';
 import 'numeric_entry_sheet.dart';
 import 'wod_group_panel.dart';
 
@@ -22,6 +23,8 @@ class CardModeView extends StatelessWidget {
     required this.sets,
     required this.exercises,
     required this.unit,
+    this.exercisePrefs = const {},
+    this.defaultPlateIncrement,
     this.editOrder = false,
     this.selectedBlockIds = const {},
     required this.onToggleBlockSelection,
@@ -47,6 +50,8 @@ class CardModeView extends StatelessWidget {
   final List<LoggedSet> sets;
   final Map<String, ExerciseDef> exercises;
   final String unit;
+  final Map<String, ExercisePref> exercisePrefs;
+  final double? defaultPlateIncrement;
   final bool editOrder;
   final Set<String> selectedBlockIds;
   final ValueChanged<String> onToggleBlockSelection;
@@ -132,11 +137,12 @@ class CardModeView extends StatelessWidget {
         }
         final firstExId = distinctExIds.isNotEmpty ? distinctExIds.first : null;
         final firstEx = firstExId != null ? resolveExerciseDisplay(firstExId, exercises) : null;
-        final isDb = firstEx != null &&
-            (firstEx.loadType == 'dumbbell' || firstEx.equipment.contains('dumbbell'));
-        final step = (firstEx != null && (isDb || !firstEx.isCompound))
-            ? (unit == 'kg' ? 1.0 : 2.5)
-            : (unit == 'kg' ? 2.5 : 5.0);
+        final firstPref = firstEx != null ? exercisePrefs[firstEx.id] : null;
+        final firstHeader = WorkoutLogic.weightHeaderLabel(
+          firstEx,
+          unit,
+          countBothOverride: firstPref?.countBoth,
+        );
         final isMultiExerciseBlock = distinctExIds.length > 1;
         final groupColor = groupColorByBlockId[blk.id];
         final isSelected = selectedBlockIds.contains(blk.id);
@@ -148,7 +154,7 @@ class CardModeView extends StatelessWidget {
                 ? (blk.blockType == 'superset'
                     ? '${distinctExIds.length >= 3 ? "Giant Set" : "Superset"} (${distinctExIds.length})'
                     : '${WorkoutLogic.blockLabel(blk.blockType)} (${distinctExIds.length})')
-                : '${firstEx?.name ?? "Block ${bIdx + 1}"}${isDb ? " ($unit/db)" : ""}');
+                : '${firstEx?.name ?? "Block ${bIdx + 1}"} ($firstHeader)');
 
         return Card(
           margin: EdgeInsets.zero,
@@ -270,7 +276,7 @@ class CardModeView extends StatelessWidget {
                 const SizedBox(height: 8),
                 if (!isMultiExerciseBlock)
                   for (var i = 0; i < blkSets.length; i++)
-                    _buildSetRow(context, blkSets[i], i, step)
+                    _buildSetRow(context, blkSets[i], i)
                 else
                   for (var exIdx = 0; exIdx < distinctExIds.length; exIdx++)
                     _buildGroupedExerciseCard(
@@ -282,7 +288,6 @@ class CardModeView extends StatelessWidget {
                       exSets: blkSets
                           .where((s) => s.exerciseId == distinctExIds[exIdx])
                           .toList(),
-                      defaultStep: step,
                     ),
                 if (firstExId != null && !isMultiExerciseBlock && !editOrder)
                   Align(
@@ -308,9 +313,14 @@ class CardModeView extends StatelessWidget {
     required int totalEx,
     required String exId,
     required List<LoggedSet> exSets,
-    required double defaultStep,
   }) {
     final ex = resolveExerciseDisplay(exId, exercises);
+    final pref = exercisePrefs[ex.id];
+    final header = WorkoutLogic.weightHeaderLabel(
+      ex,
+      unit,
+      countBothOverride: pref?.countBoth,
+    );
     final isTimeOnly = exSets.isNotEmpty &&
         exSets.every((s) => (s.durationSec ?? 0) > 0 && s.reps == null);
     final doneCount = exSets.where((s) => s.isComplete == 1).length;
@@ -342,7 +352,7 @@ class CardModeView extends StatelessWidget {
                 child: InkWell(
                   onTap: () => onOpenExerciseHistoryInfo(blk.id, ex),
                   child: Text(
-                    ex.name,
+                    '${ex.name} ($header)',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -400,7 +410,7 @@ class CardModeView extends StatelessWidget {
               )
             else
               for (var rIdx = 0; rIdx < exSets.length; rIdx++)
-                _buildSetRow(context, exSets[rIdx], rIdx, defaultStep),
+                _buildSetRow(context, exSets[rIdx], rIdx),
           ],
         ],
       ),
@@ -411,9 +421,20 @@ class CardModeView extends StatelessWidget {
     BuildContext context,
     LoggedSet st,
     int index,
-    double step,
   ) {
     final ex = resolveExerciseDisplay(st.exerciseId, exercises);
+    final pref = exercisePrefs[ex.id];
+    final step = WorkoutLogic.weightStepFor(
+      ex,
+      unit,
+      customStep: pref?.stepForUnit(unit),
+      defaultPlateIncrement: defaultPlateIncrement,
+    );
+    final header = WorkoutLogic.weightHeaderLabel(
+      ex,
+      unit,
+      countBothOverride: pref?.countBoth,
+    );
     final wtDisp = WorkoutLogic.kgToDisplay(st.weightKg, unit);
     final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
     final isChild = st.parentSetId != null;
@@ -449,10 +470,10 @@ class CardModeView extends StatelessWidget {
                 onTap: () async {
                   final entered = await showNumericEntrySheet(
                     context,
-                    title: 'Enter Load ($unit)',
+                    title: 'Enter Load ($header)',
                     initialValue: wtStr,
                     allowDecimal: true,
-                    suffix: unit,
+                    suffix: header,
                   );
                   if (entered != null) onSetWeight(st, entered);
                 },

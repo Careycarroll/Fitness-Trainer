@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/db/app_database.dart';
 import '../../../engine/workout_logic.dart';
+import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
 
 class WodGroupPanel extends ConsumerWidget {
@@ -25,22 +26,10 @@ class WodGroupPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wt = ref.watch(wodTimerProvider);
     final notifier = ref.read(wodTimerProvider.notifier);
+    final prefs = ref.watch(appPreferencesProvider);
+    final prefsNotifier = ref.read(appPreferencesProvider.notifier);
     final isActive = wt.activeBlockId == block.id;
     final scheme = Theme.of(context).colorScheme;
-
-    if (!isActive) {
-      final savedInfo = block.durationSec != null && block.durationSec! > 0
-          ? ' · Saved ${WorkoutLogic.formatClock(block.durationSec!)}'
-          : '';
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          icon: const Icon(Icons.timer_outlined, size: 18),
-          label: Text('Open ${WorkoutLogic.blockLabel(block.blockType)} Timer$savedInfo'),
-          onPressed: () => notifier.openBlock(block.id),
-        ),
-      );
-    }
 
     final workSets = blockSets
         .where((s) => s.setType != 'warmup' && s.parentSetId == null)
@@ -81,6 +70,33 @@ class WodGroupPanel extends ConsumerWidget {
     final firstTimed = workSets
         .where((s) => (s.durationSec ?? 0) > 0)
         .firstOrNull;
+
+    final cueContext = WodCueContext(
+      blockTitle: block.title?.trim().isNotEmpty == true
+          ? block.title!
+          : WorkoutLogic.blockLabel(block.blockType),
+      blockType: block.blockType,
+      roundsTarget: block.roundsTarget,
+      timeCapSec: block.timeCapSec,
+      movements: movements,
+      roundLabels: roundLabels,
+      intervalWorkSec: firstTimed?.durationSec,
+      intervalRestSec: firstTimed?.restSec ?? 0,
+    );
+
+    if (!isActive) {
+      final savedInfo = block.durationSec != null && block.durationSec! > 0
+          ? ' · Saved ${WorkoutLogic.formatClock(block.durationSec!)}'
+          : '';
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.timer_outlined, size: 18),
+          label: Text('Open ${WorkoutLogic.blockLabel(block.blockType)} Timer$savedInfo'),
+          onPressed: () => notifier.openBlock(block.id, cueContext: cueContext),
+        ),
+      );
+    }
 
     final isPrep = wt.running && wt.prepRemainingSec > 0;
     final st = WorkoutLogic.computeConditioningState(
@@ -128,7 +144,25 @@ class WodGroupPanel extends ConsumerWidget {
                     ],
                   ),
                 ),
-                Chip(label: Text(phaseLabel), visualDensity: VisualDensity.compact),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: prefs.timerVoiceEnabled ? 'Mute Voiceover' : 'Unmute Voiceover',
+                      icon: Icon(
+                        prefs.timerVoiceEnabled
+                            ? Icons.volume_up_outlined
+                            : Icons.volume_off_outlined,
+                        size: 20,
+                        color: prefs.timerVoiceEnabled ? scheme.primary : scheme.onSurfaceVariant,
+                      ),
+                      onPressed: () =>
+                          prefsNotifier.setTimerVoiceEnabled(!prefs.timerVoiceEnabled),
+                    ),
+                    Chip(label: Text(phaseLabel), visualDensity: VisualDensity.compact),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -181,7 +215,11 @@ class WodGroupPanel extends ConsumerWidget {
                 FilledButton.icon(
                   icon: Icon(wt.running ? Icons.pause : Icons.play_arrow),
                   label: Text(wt.running ? 'Pause' : 'Start'),
-                  onPressed: () => notifier.toggleStartPause(block.id, prepSec: prepSec),
+                  onPressed: () => notifier.toggleStartPause(
+                    block.id,
+                    prepSec: prefs.wodPrepSec,
+                    cueContext: cueContext,
+                  ),
                 ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.replay),

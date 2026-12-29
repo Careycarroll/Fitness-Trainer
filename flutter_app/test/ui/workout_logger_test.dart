@@ -107,6 +107,7 @@ void main() {
     expect(find.text('140'), findsOneWidget);
 
     await tester.tap(find.text('Complete Set'));
+    await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     expect(find.textContaining('Rest '), findsOneWidget);

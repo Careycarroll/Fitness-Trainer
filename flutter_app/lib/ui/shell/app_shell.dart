@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/command_palette_dialog.dart';
 import 'more_sheet.dart';
 
 class AppShell extends StatelessWidget {
@@ -13,7 +14,7 @@ class AppShell extends StatelessWidget {
   final String location;
   final Widget child;
 
-  int get _selectedIndex {
+  int get _compactSelectedIndex {
     if (location.startsWith('/plan')) return 1;
     if (location.startsWith('/trends')) return 2;
     if (location.startsWith('/settings') ||
@@ -25,12 +26,126 @@ class AppShell extends StatelessWidget {
     return 0;
   }
 
+  int get _railSelectedIndex {
+    if (location.startsWith('/plan')) return 1;
+    if (location.startsWith('/trends')) return 2;
+    if (location.startsWith('/catalog')) return 3;
+    if (location.startsWith('/templates')) return 4;
+    if (location.startsWith('/meals')) return 5;
+    if (location.startsWith('/settings')) return 6;
+    return 0;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+    final mod = shortcutPrefix();
+    if (isWide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _railSelectedIndex,
+              labelType: NavigationRailLabelType.all,
+              leading: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 8),
+                child: IconButton.filledTonal(
+                  tooltip: 'Command Palette (${mod}K)',
+                  icon: const Icon(Icons.search),
+                  onPressed: () => showCommandPalette(
+                    context,
+                    router: GoRouter.of(context),
+                  ),
+                ),
+              ),
+              onDestinationSelected: (index) {
+                switch (index) {
+                  case 0:
+                    context.go('/');
+                  case 1:
+                    context.go('/plan');
+                  case 2:
+                    context.go('/trends');
+                  case 3:
+                    context.go('/catalog');
+                  case 4:
+                    context.go('/templates');
+                  case 5:
+                    context.go('/meals');
+                  case 6:
+                    context.go('/settings');
+                }
+              },
+              destinations: [
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Log (${mod}1)',
+                    child: const Icon(Icons.calendar_today_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.calendar_today),
+                  label: const Text('Log'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Plan (${mod}2)',
+                    child: const Icon(Icons.event_note_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.event_note),
+                  label: const Text('Plan'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Trends (${mod}3)',
+                    child: const Icon(Icons.show_chart_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.show_chart),
+                  label: const Text('Trends'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Catalog (${mod}4)',
+                    child: const Icon(Icons.fitness_center_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.fitness_center),
+                  label: const Text('Catalog'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Templates (${mod}5)',
+                    child: const Icon(Icons.bookmarks_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.bookmarks),
+                  label: const Text('Templates'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Meals (${mod}6)',
+                    child: const Icon(Icons.restaurant_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.restaurant),
+                  label: const Text('Meals'),
+                ),
+                NavigationRailDestination(
+                  icon: Tooltip(
+                    message: 'Settings (${mod}7)',
+                    child: const Icon(Icons.settings_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.settings),
+                  label: const Text('Settings'),
+                ),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: child),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: child,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: _compactSelectedIndex,
         onDestinationSelected: (index) {
           switch (index) {
             case 0:

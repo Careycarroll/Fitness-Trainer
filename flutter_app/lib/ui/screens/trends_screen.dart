@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../data/assets/exercise_def.dart';
 import '../../data/db/app_database.dart';
 import '../../data/repositories/data_repository.dart';
 import '../../engine/trend_models.dart';
@@ -54,6 +55,170 @@ class TrendsScreen extends ConsumerWidget {
       }
     }
 
+    final width = MediaQuery.sizeOf(context).width;
+    final isWide = width >= 840;
+    final isExtraWide = width >= 1120;
+
+    final presetCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Previous Dashboard',
+              icon: const Icon(Icons.chevron_left),
+              onPressed: () => layoutNotifier.cyclePreset(-1),
+            ),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => showTrendPresetsSheet(
+                  context,
+                  customPresets: layout.customPresets,
+                  onApplyPreset: layoutNotifier.applyPreset,
+                  onSaveCustomPreset: layoutNotifier.saveCustomPreset,
+                  onDeleteCustomPreset: layoutNotifier.deleteCustomPreset,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        layout.activePresetName,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        layout.activePresetIndex >= 0
+                            ? '${layout.activePresetIndex + 1} / ${layout.allPresets.length}'
+                            : 'Custom · ${layout.cards.length} cards',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Next Dashboard',
+              icon: const Icon(Icons.chevron_right),
+              onPressed: () => layoutNotifier.cyclePreset(1),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final timeframeBar = SegmentedButton<TrendTimeframe>(
+      segments: [
+        for (final tf in TrendTimeframe.values)
+          ButtonSegment(value: tf, label: Text(tf.label)),
+      ],
+      selected: {layout.timeframe},
+      onSelectionChanged: (s) => layoutNotifier.setTimeframe(s.first),
+    );
+
+    final weekActivityCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            for (var i = 0; i < 7; i++)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  CircleAvatar(
+                    radius: 9,
+                    backgroundColor: weekDots[i]
+                        ? const Color(0xFF3FB950)
+                        : scheme.surfaceContainerHighest,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+
+    Widget buildTrendCard(TrendCardConfig card) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _cardTitle(card, exercises),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (card.type == TrendCardType.measurement)
+                    TextButton.icon(
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Log Weight'),
+                      onPressed: () => _logBodyweight(context, ref, unit),
+                    ),
+                  IconButton(
+                    tooltip: 'Edit',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: () async {
+                      final updated = await showEditTrendCardSheet(
+                        context,
+                        existing: card,
+                        exercises: exercises,
+                      );
+                      if (updated != null) await layoutNotifier.updateCard(updated);
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Remove',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final removed = await layoutNotifier.removeCard(card.id);
+                      if (removed != null) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: const Text('Card removed'),
+                            action: SnackBarAction(
+                              label: 'Undo',
+                              onPressed: () => layoutNotifier.addCard(removed),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildChartBody(card, filtered, rings, bodyMetrics, exercises, known1Rm, unit),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Trends'),
@@ -80,168 +245,61 @@ class TrendsScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.all(isWide ? 16 : 14),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Previous Dashboard',
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => layoutNotifier.cyclePreset(-1),
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showTrendPresetsSheet(
-                        context,
-                        customPresets: layout.customPresets,
-                        onApplyPreset: layoutNotifier.applyPreset,
-                        onSaveCustomPreset: layoutNotifier.saveCustomPreset,
-                        onDeleteCustomPreset: layoutNotifier.deleteCustomPreset,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              layout.activePresetName,
-                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              layout.activePresetIndex >= 0
-                                  ? '${layout.activePresetIndex + 1} / ${layout.allPresets.length}'
-                                  : 'Custom · ${layout.cards.length} cards',
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next Dashboard',
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => layoutNotifier.cyclePreset(1),
-                  ),
-                ],
-              ),
+          if (isExtraWide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 4, child: presetCard),
+                const SizedBox(width: 12),
+                timeframeBar,
+                const SizedBox(width: 12),
+                Expanded(flex: 4, child: weekActivityCard),
+              ],
+            )
+          else if (isWide) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: presetCard),
+                const SizedBox(width: 12),
+                Expanded(child: weekActivityCard),
+              ],
             ),
-          ),
-          const SizedBox(height: 10),
-          SegmentedButton<TrendTimeframe>(
-            segments: [
-              for (final tf in TrendTimeframe.values)
-                ButtonSegment(value: tf, label: Text(tf.label)),
-            ],
-            selected: {layout.timeframe},
-            onSelectionChanged: (s) => layoutNotifier.setTimeframe(s.first),
-          ),
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: timeframeBar),
+          ] else ...[
+            presetCard,
+            const SizedBox(height: 10),
+            timeframeBar,
+            const SizedBox(height: 12),
+            weekActivityCard,
+          ],
           const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Column(
-                      children: [
-                        Text(
-                          const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        const SizedBox(height: 4),
-                        CircleAvatar(
-                          radius: 9,
-                          backgroundColor: weekDots[i]
-                              ? const Color(0xFF3FB950)
-                              : scheme.surfaceContainerHighest,
-                        ),
-                      ],
+          if (isWide)
+            for (var i = 0; i < layout.cards.length; i += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: buildTrendCard(layout.cards[i])),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: i + 1 < layout.cards.length
+                          ? buildTrendCard(layout.cards[i + 1])
+                          : const SizedBox.shrink(),
                     ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final card in layout.cards)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _cardTitle(card, exercises),
-                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (card.type == TrendCardType.measurement)
-                            TextButton.icon(
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('Log Weight'),
-                              onPressed: () => _logBodyweight(context, ref, unit),
-                            ),
-                          IconButton(
-                            tooltip: 'Edit',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            onPressed: () async {
-                              final updated = await showEditTrendCardSheet(
-                                context,
-                                existing: card,
-                                exercises: exercises,
-                              );
-                              if (updated != null) await layoutNotifier.updateCard(updated);
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Remove',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.delete_outline, size: 18),
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              final removed = await layoutNotifier.removeCard(card.id);
-                              if (removed != null) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: const Text('Card removed'),
-                                    action: SnackBarAction(
-                                      label: 'Undo',
-                                      onPressed: () => layoutNotifier.addCard(removed),
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      _buildChartBody(card, filtered, rings, bodyMetrics, exercises, known1Rm, unit),
-                    ],
-                  ),
+                  ],
                 ),
+              )
+          else
+            for (final card in layout.cards)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: buildTrendCard(card),
               ),
-            ),
         ],
       ),
     );
@@ -313,7 +371,7 @@ class TrendsScreen extends ConsumerWidget {
         return TrendDonutChart(data: data);
       }
       final pts = card.metric == 'tonnage'
-          ? TrendsAnalytics.computeWeeklyTonnage(sets, unit)
+          ? TrendsAnalytics.computeWeeklyTonnage(sets, unit, catalog: exercises.cast<String, ExerciseDef>())
           : TrendsAnalytics.computeWeeklyWorkouts(sets);
       return switch (style) {
         'line' => TrendLineChart(points: pts),
@@ -324,7 +382,13 @@ class TrendsScreen extends ConsumerWidget {
     }
 
     // Exercise cards
-    final pts = TrendsAnalytics.computeExerciseSeries(sets, card.exerciseId, card.metric, unit);
+    final pts = TrendsAnalytics.computeExerciseSeries(
+      sets,
+      card.exerciseId,
+      card.metric,
+      unit,
+      catalog: exercises.cast<String, ExerciseDef>(),
+    );
     final typedEx = exercises.cast<String, dynamic>();
     return switch (style) {
       'area' => TrendLineChart(points: pts, fillArea: true),
@@ -338,6 +402,7 @@ class TrendsScreen extends ConsumerWidget {
             card.exerciseId,
             card.overlayMetric ?? 'volume',
             unit,
+            catalog: exercises.cast<String, ExerciseDef>(),
           ),
         ),
       'scatter' => TrendScatterChart(points: pts),

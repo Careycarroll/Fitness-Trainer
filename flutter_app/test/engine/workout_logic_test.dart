@@ -181,4 +181,111 @@ void main() {
       expect(WorkoutLogic.effectiveSetWeight('working', 2), 1.0);
     });
   });
+
+  group('Per-dumbbell header, increment & tonnage multiplier (#208)', () {
+    const dbBench = ExerciseDef(
+      id: 'db-bench',
+      name: 'DB Bench Press',
+      pattern: 'push',
+      equipment: ['dumbbell'],
+      primaryMuscles: ['chest'],
+      loadType: 'dumbbell',
+      isCompound: true,
+    );
+    const gobletSquat = ExerciseDef(
+      id: 'goblet-squat',
+      name: 'Goblet Squat',
+      pattern: 'squat',
+      equipment: ['dumbbell'],
+      primaryMuscles: ['quads'],
+      loadType: 'dumbbell',
+      isCompound: true,
+    );
+    const singleArmRow = ExerciseDef(
+      id: 'one-arm-row',
+      name: 'Single-Arm DB Row',
+      pattern: 'pull',
+      equipment: ['dumbbell'],
+      primaryMuscles: ['lats'],
+      loadType: 'dumbbell',
+      isCompound: true,
+      unilateral: true,
+    );
+    const kbSwing = ExerciseDef(
+      id: 'kb-swing',
+      name: 'Kettlebell Swing',
+      pattern: 'hinge',
+      equipment: ['kettlebell'],
+      primaryMuscles: ['glutes'],
+      loadType: 'kettlebell',
+      isCompound: true,
+    );
+    const barbellSquat = ExerciseDef(
+      id: 'bb-squat',
+      name: 'Barbell Back Squat',
+      pattern: 'squat',
+      equipment: ['barbell'],
+      primaryMuscles: ['quads'],
+      loadType: 'barbell',
+      isCompound: true,
+    );
+    const cableCurl = ExerciseDef(
+      id: 'cable-curl',
+      name: 'Cable Curl',
+      pattern: 'isolation',
+      equipment: ['cable'],
+      primaryMuscles: ['biceps'],
+      loadType: 'cable',
+      isCompound: false,
+    );
+
+    test('weightHeaderLabel returns per db / per kb / plain unit', () {
+      expect(WorkoutLogic.weightHeaderLabel(dbBench, 'lb'), 'lb per db');
+      expect(WorkoutLogic.weightHeaderLabel(dbBench, 'kg'), 'kg per db');
+      expect(WorkoutLogic.weightHeaderLabel(kbSwing, 'lb'), 'lb per kb');
+      expect(WorkoutLogic.weightHeaderLabel(kbSwing, 'kg'), 'kg per kb');
+      expect(WorkoutLogic.weightHeaderLabel(barbellSquat, 'lb'), 'lb');
+      expect(WorkoutLogic.weightHeaderLabel(cableCurl, 'kg'), 'kg');
+    });
+
+    test('weightStepFor respects customStep, db/iso defaults, and plateIncrement', () {
+      expect(
+        WorkoutLogic.weightStepFor(dbBench, 'lb', customStep: 5.0),
+        5.0,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(dbBench, 'lb'),
+        2.5,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(dbBench, 'kg'),
+        1.0,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(cableCurl, 'lb'),
+        2.5,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(barbellSquat, 'lb', defaultPlateIncrement: 5.0),
+        5.0,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(barbellSquat, 'lb', defaultPlateIncrement: 10.0),
+        10.0,
+      );
+      expect(
+        WorkoutLogic.weightStepFor(barbellSquat, 'kg', defaultPlateIncrement: 2.5),
+        2.5,
+      );
+    });
+
+    test('volumeLoadMultiplier defaults to 2.0 for pairs, 1.0 for single-implement, and respects override', () {
+      expect(WorkoutLogic.volumeLoadMultiplier(dbBench), 2.0);
+      expect(WorkoutLogic.volumeLoadMultiplier(dbBench, countBothOverride: false), 1.0);
+      expect(WorkoutLogic.volumeLoadMultiplier(gobletSquat), 1.0);
+      expect(WorkoutLogic.volumeLoadMultiplier(gobletSquat, countBothOverride: true), 2.0);
+      expect(WorkoutLogic.volumeLoadMultiplier(singleArmRow), 1.0);
+      expect(WorkoutLogic.volumeLoadMultiplier(barbellSquat), 1.0);
+    });
+  });
 }

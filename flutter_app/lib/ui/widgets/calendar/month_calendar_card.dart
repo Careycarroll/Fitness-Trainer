@@ -93,7 +93,7 @@ class MonthCalendarCard extends StatelessWidget {
               itemCount: totalCells,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                childAspectRatio: 1.0,
+                mainAxisExtent: 46,
               ),
               itemBuilder: (_, idx) {
                 final dayNum = idx - leadingBlanks + 1;

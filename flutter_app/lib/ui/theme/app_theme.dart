@@ -32,7 +32,7 @@ enum AppColorTheme {
   ),
   blackout(
     'blackout',
-    'Blackout',
+    'OLED Black',
     bg: Color(0xFF000000),
     surface: Color(0xFF0A0A0C),
     surfaceVariant: Color(0xFF141418),

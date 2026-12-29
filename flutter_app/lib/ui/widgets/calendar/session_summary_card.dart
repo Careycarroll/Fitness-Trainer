@@ -10,6 +10,9 @@ class SessionSummaryCard extends StatelessWidget {
     required this.onReschedule,
     required this.onDuplicateToToday,
     required this.onDelete,
+    this.onRename,
+    this.onViewReplay,
+    this.onReopen,
     this.onSaveAsTemplate,
     this.onDeletePlan,
   });
@@ -19,6 +22,9 @@ class SessionSummaryCard extends StatelessWidget {
   final VoidCallback onReschedule;
   final VoidCallback onDuplicateToToday;
   final VoidCallback onDelete;
+  final VoidCallback? onRename;
+  final VoidCallback? onViewReplay;
+  final VoidCallback? onReopen;
   final VoidCallback? onSaveAsTemplate;
   final VoidCallback? onDeletePlan;
 
@@ -82,6 +88,12 @@ class SessionSummaryCard extends StatelessWidget {
             PopupMenuButton<String>(
               onSelected: (val) {
                 switch (val) {
+                  case 'rename':
+                    onRename?.call();
+                  case 'view_replay':
+                    onViewReplay?.call();
+                  case 'reopen':
+                    onReopen?.call();
                   case 'reschedule':
                     onReschedule();
                   case 'duplicate':
@@ -95,6 +107,12 @@ class SessionSummaryCard extends StatelessWidget {
                 }
               },
               itemBuilder: (_) => [
+                if (onRename != null)
+                  const PopupMenuItem(value: 'rename', child: Text('Rename Workout')),
+                if (session.status == 'completed' && onViewReplay != null)
+                  const PopupMenuItem(value: 'view_replay', child: Text('View Replay')),
+                if (session.status == 'completed' && onReopen != null)
+                  const PopupMenuItem(value: 'reopen', child: Text('Reopen Workout')),
                 const PopupMenuItem(value: 'reschedule', child: Text('Reschedule')),
                 const PopupMenuItem(value: 'duplicate', child: Text('Duplicate to Today')),
                 if (onSaveAsTemplate != null)

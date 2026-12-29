@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../engine/workout_logic.dart';
+
 const List<String> kSetTypes = [
   'working',
   'warmup',
@@ -26,6 +28,13 @@ Future<void> showExerciseSettingsSheet(
   VoidCallback? onOpenPlateCalculator,
   VoidCallback? onSwap,
   VoidCallback? onDeleteSet,
+  String unit = 'lb',
+  double? currentWeightStep,
+  double resolvedAutoStep = 5.0,
+  ValueChanged<double?>? onWeightStepChanged,
+  bool showCountBothToggle = false,
+  bool currentCountBoth = false,
+  ValueChanged<bool>? onCountBothChanged,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -44,6 +53,13 @@ Future<void> showExerciseSettingsSheet(
       onOpenPlateCalculator: onOpenPlateCalculator,
       onSwap: onSwap,
       onDeleteSet: onDeleteSet,
+      unit: unit,
+      currentWeightStep: currentWeightStep,
+      resolvedAutoStep: resolvedAutoStep,
+      onWeightStepChanged: onWeightStepChanged,
+      showCountBothToggle: showCountBothToggle,
+      currentCountBoth: currentCountBoth,
+      onCountBothChanged: onCountBothChanged,
     ),
   );
 }
@@ -62,6 +78,13 @@ class _ExerciseSettingsContent extends StatefulWidget {
     this.onOpenPlateCalculator,
     this.onSwap,
     this.onDeleteSet,
+    this.unit = 'lb',
+    this.currentWeightStep,
+    this.resolvedAutoStep = 5.0,
+    this.onWeightStepChanged,
+    this.showCountBothToggle = false,
+    this.currentCountBoth = false,
+    this.onCountBothChanged,
   });
 
   final String exerciseName;
@@ -76,6 +99,13 @@ class _ExerciseSettingsContent extends StatefulWidget {
   final VoidCallback? onOpenPlateCalculator;
   final VoidCallback? onSwap;
   final VoidCallback? onDeleteSet;
+  final String unit;
+  final double? currentWeightStep;
+  final double resolvedAutoStep;
+  final ValueChanged<double?>? onWeightStepChanged;
+  final bool showCountBothToggle;
+  final bool currentCountBoth;
+  final ValueChanged<bool>? onCountBothChanged;
 
   @override
   State<_ExerciseSettingsContent> createState() => _ExerciseSettingsContentState();
@@ -84,12 +114,16 @@ class _ExerciseSettingsContent extends StatefulWidget {
 class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
   late String _setType;
   late int _restSec;
+  late double? _weightStep;
+  late bool _countBoth;
 
   @override
   void initState() {
     super.initState();
     _setType = widget.currentSetType;
     _restSec = widget.currentRestSec;
+    _weightStep = widget.currentWeightStep;
+    _countBoth = widget.currentCountBoth;
   }
 
   @override
@@ -177,6 +211,52 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                 ),
               ],
             ),
+            if (widget.onWeightStepChanged != null) ...[
+              const SizedBox(height: 14),
+              Text(
+                'Weight Increment (${widget.unit})',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: Text('Auto (${WorkoutLogic.formatNum(widget.resolvedAutoStep)})'),
+                    selected: _weightStep == null,
+                    onSelected: (_) {
+                      setState(() => _weightStep = null);
+                      widget.onWeightStepChanged!(null);
+                    },
+                  ),
+                  for (final inc in widget.unit == 'kg'
+                      ? const [0.5, 1.0, 1.25, 2.0, 2.5, 5.0]
+                      : const [1.0, 2.5, 5.0, 10.0])
+                    ChoiceChip(
+                      label: Text(WorkoutLogic.formatNum(inc)),
+                      selected: _weightStep == inc,
+                      onSelected: (_) {
+                        setState(() => _weightStep = inc);
+                        widget.onWeightStepChanged!(inc);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            if (widget.showCountBothToggle && widget.onCountBothChanged != null) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Two weights (count both)'),
+                subtitle: const Text('Doubles logged weight in tonnage & volume totals'),
+                value: _countBoth,
+                onChanged: (v) {
+                  setState(() => _countBoth = v);
+                  widget.onCountBothChanged!(v);
+                },
+              ),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,

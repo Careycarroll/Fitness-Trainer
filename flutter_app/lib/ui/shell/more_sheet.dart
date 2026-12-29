@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/command_palette_dialog.dart';
+
 Future<void> showMoreSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -11,6 +13,16 @@ Future<void> showMoreSheet(BuildContext context) {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              _MoreTile(
+                icon: Icons.search,
+                title: 'Command Palette',
+                subtitle: 'Jump to screens, gyms, templates & exercises (${shortcutPrefix()}K)',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  showCommandPalette(context, router: GoRouter.of(context));
+                },
+              ),
+              const Divider(height: 1),
               _MoreTile(
                 icon: Icons.settings_outlined,
                 title: 'Settings',

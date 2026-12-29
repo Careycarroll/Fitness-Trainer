@@ -10,6 +10,10 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  errors:
+    # Temporarily silenced during feature sprint for Flutter 3.47+ package:flutter/material.dart
+    # deprecation; tracked for a dedicated chore PR to migrate to package:material_ui.
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**
