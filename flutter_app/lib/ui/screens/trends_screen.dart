@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/assets/exercise_def.dart';
 import '../../data/db/app_database.dart';
 import '../../data/repositories/data_repository.dart';
+import '../../engine/adaptive_tdee_engine.dart';
 import '../../engine/fatigue_budget_engine.dart';
 import '../../engine/trend_models.dart';
 import '../../engine/trends_analytics.dart';
@@ -208,6 +209,7 @@ class TrendsScreen extends ConsumerWidget {
     final exercises = ref.watch(exercisesProvider).valueOrNull ?? const {};
     final defs = ref.watch(engineDefsProvider).valueOrNull;
     final bodyMetrics = ref.watch(bodyMetricsProvider).valueOrNull ?? const <BodyMetric>[];
+    final recentMeals = ref.watch(recentMealsProvider).valueOrNull ?? const <MealLog>[];
     final prefs = ref.watch(appPreferencesProvider);
     final unit = prefs.weightUnit;
     final scheme = Theme.of(context).colorScheme;
@@ -394,6 +396,7 @@ class TrendsScreen extends ConsumerWidget {
                 filtered,
                 rings,
                 bodyMetrics,
+                recentMeals,
                 exercises,
                 known1Rm,
                 unit,
@@ -523,6 +526,7 @@ class TrendsScreen extends ConsumerWidget {
       TrendCardType.exercise => '${exercises[card.exerciseId]?.name ?? card.exerciseId} · ${card.metric} ($style)',
       TrendCardType.muscle => 'Muscles · $style',
       TrendCardType.measurement => 'Bodyweight · $style',
+      TrendCardType.nutrition => 'Nutrition · ${card.metric.replaceAll('_', ' ')} ($style)',
       TrendCardType.training => 'Training · ${card.metric.replaceAll('_', ' ')} ($style)',
     };
   }
@@ -532,6 +536,7 @@ class TrendsScreen extends ConsumerWidget {
     List<CompletedSetWithDate> sets,
     List<MuscleRingData> rings,
     List<BodyMetric> bodyMetrics,
+    List<MealLog> recentMeals,
     Map<String, dynamic> exercises,
     Map<String, double> known1Rm,
     String unit, {
@@ -559,6 +564,44 @@ class TrendsScreen extends ConsumerWidget {
         'area' => TrendLineChart(points: pts, fillArea: true, color: const Color(0xFF3FB950)),
         'bar' => TrendBarChart(points: pts, color: const Color(0xFF3FB950)),
         _ => TrendLineChart(points: pts, color: const Color(0xFF3FB950)),
+      };
+    }
+
+    if (card.type == TrendCardType.nutrition) {
+      final byDate = <String, ({int cal, int p, int c, int f})>{};
+      for (final m in recentMeals) {
+        final prev = byDate[m.date] ?? (cal: 0, p: 0, c: 0, f: 0);
+        byDate[m.date] = (
+          cal: prev.cal + m.calories,
+          p: prev.p + m.proteinG,
+          c: prev.c + m.carbsG,
+          f: prev.f + m.fatG,
+        );
+      }
+      final days = byDate.entries
+          .map(
+            (e) => DailyNutritionEntry(
+              date: e.key,
+              calories: e.value.cal,
+              proteinG: e.value.p,
+              carbsG: e.value.c,
+              fatG: e.value.f,
+            ),
+          )
+          .toList();
+      final weighIns = bodyMetrics
+          .map((b) => WeighInEntry(date: b.date, weightKg: b.weightKg))
+          .toList();
+      final pts = TrendsAnalytics.computeDailyNutritionSeries(
+        days: days,
+        weighIns: weighIns,
+        metric: card.metric,
+      );
+      const color = Color(0xFFF0B429);
+      return switch (style) {
+        'area' => TrendLineChart(points: pts, fillArea: true, color: color),
+        'bar' => TrendBarChart(points: pts, color: color),
+        _ => TrendLineChart(points: pts, color: color),
       };
     }
 

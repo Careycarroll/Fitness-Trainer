@@ -390,6 +390,68 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 showStatusIcons: loggerPrefs.colorblindStatusIconsEnabled,
               ),
             ),
+          () {
+            final pendingAuto =
+                ref.watch(pendingAutoregulationProvider(widget.sessionId));
+            if (pendingAuto == null) return const SizedBox.shrink();
+            final scheme = Theme.of(context).colorScheme;
+            return Material(
+              color: scheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      pendingAuto.direction.name == 'increase'
+                          ? Icons.trending_up
+                          : Icons.trending_down,
+                      size: 18,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pendingAuto.reason,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSecondaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => ref
+                          .read(pendingAutoregulationProvider(widget.sessionId)
+                              .notifier)
+                          .state = null,
+                      child: const Text('Dismiss'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final undo = await ctrl
+                            .applyAutoregulationSuggestion(pendingAuto);
+                        messenger.clearSnackBars();
+                        messenger.showSnackBar(
+                          SnackBar(
+                            duration: const Duration(seconds: 5),
+                            content: Text(
+                              'Updated ${pendingAuto.affectedSetCount} '
+                              '${pendingAuto.exerciseName} set(s).',
+                            ),
+                            action: SnackBarAction(
+                              label: 'Undo',
+                              onPressed: undo,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Apply'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }(),
           if (_mode == LoggerViewMode.card && _editOrder)
             _EditOrderToolbar(
               selectedCount: _selectedBlockIds.length,
@@ -602,12 +664,23 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           unit: loggerPrefs.weightUnit,
                         ),
                         onSwapExercise: (blkId, target) async {
+                          final currentWt = sets
+                              .where((s) =>
+                                  s.blockId == blkId &&
+                                  s.exerciseId == target.id &&
+                                  s.isComplete == 0 &&
+                                  s.setType != 'warmup' &&
+                                  (s.weightKg ?? 0) > 0)
+                              .map((s) => s.weightKg)
+                              .firstOrNull;
                           final replacement = await showSwapExerciseSheet(
                             context,
                             target: target,
                             catalog: exercises.values,
                             availableEquipment: activeEquip,
                             avoidJoints: effectiveAvoidJoints,
+                            currentWeightKg: currentWt,
+                            unit: loggerPrefs.weightUnit,
                           );
                           if (replacement != null) {
                             await ctrl.swapExercise(blkId, target.id, replacement);
@@ -760,6 +833,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           catalog: exercises.values,
           availableEquipment: activeEquip,
           avoidJoints: avoidJoints,
+          currentWeightKg: focusedSet.weightKg,
+          unit: unit,
         );
         if (replacement != null) {
           await ctrl.swapExercise(focusedSet.blockId, focusedEx.id, replacement);
@@ -925,6 +1000,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       availableEquipment: activeEquip,
       initialLocked: lockedEquip,
       avoidJoints: avoidJoints,
+      unit: ref.read(appPreferencesProvider).weightUnit,
       onLockedChanged: (next) {
         ref.read(busyGymLockoutProvider(widget.sessionId).notifier)
           ..clear()

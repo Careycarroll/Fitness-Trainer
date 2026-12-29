@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../data/assets/exercise_def.dart';
+import '../../../engine/load_translation_engine.dart';
 import '../../../engine/workout_logic.dart';
 
 Future<ExerciseDef?> showSwapExerciseSheet(
@@ -10,6 +11,9 @@ Future<ExerciseDef?> showSwapExerciseSheet(
   Set<String> availableEquipment = const {},
   Set<String> excludedEquipment = const {},
   Set<String> avoidJoints = const {},
+  double? currentWeightKg,
+  String unit = 'lb',
+  Map<String, double> priorWeightsByExercise = const {},
 }) {
   return showModalBottomSheet<ExerciseDef>(
     context: context,
@@ -21,6 +25,9 @@ Future<ExerciseDef?> showSwapExerciseSheet(
       availableEquipment: availableEquipment,
       excludedEquipment: excludedEquipment,
       avoidJoints: avoidJoints,
+      currentWeightKg: currentWeightKg,
+      unit: unit,
+      priorWeightsByExercise: priorWeightsByExercise,
     ),
   );
 }
@@ -32,6 +39,9 @@ class _SwapExerciseContent extends StatefulWidget {
     required this.availableEquipment,
     required this.excludedEquipment,
     required this.avoidJoints,
+    this.currentWeightKg,
+    this.unit = 'lb',
+    this.priorWeightsByExercise = const {},
   });
 
   final ExerciseDef target;
@@ -39,6 +49,9 @@ class _SwapExerciseContent extends StatefulWidget {
   final Set<String> availableEquipment;
   final Set<String> excludedEquipment;
   final Set<String> avoidJoints;
+  final double? currentWeightKg;
+  final String unit;
+  final Map<String, double> priorWeightsByExercise;
 
   @override
   State<_SwapExerciseContent> createState() => _SwapExerciseContentState();
@@ -135,14 +148,35 @@ class _SwapExerciseContentState extends State<_SwapExerciseContent> {
                     ),
                     const SizedBox(height: 6),
                     for (final ex in recommended)
-                      ListTile(
-                        dense: true,
-                        title: Text(ex.name),
-                        subtitle: Text(
-                          '$_directionLabel · ${ex.equipment.join(", ")}${ex.unilateral ? " · Unilateral" : ""}',
-                        ),
-                        onTap: () => Navigator.of(context).pop(ex),
-                      ),
+                      () {
+                        final translated = LoadTranslationEngine.translate(
+                          fromExercise: widget.target,
+                          toExercise: ex,
+                          currentWeightKg: widget.currentWeightKg,
+                          priorTargetWeightKg: widget.priorWeightsByExercise[ex.id],
+                          unit: widget.unit,
+                        );
+                        final showBadge = translated.source != LoadTranslationSource.none ||
+                            translated.badgeLabel == 'Bodyweight';
+                        return ListTile(
+                          dense: true,
+                          title: Text(ex.name),
+                          subtitle: Text(
+                            '$_directionLabel · ${ex.equipment.join(", ")}${ex.unilateral ? " · Unilateral" : ""}',
+                          ),
+                          trailing: showBadge
+                              ? Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  label: Text(
+                                    translated.badgeLabel,
+                                    style: Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                )
+                              : null,
+                          onTap: () => Navigator.of(context).pop(ex),
+                        );
+                      }(),
                     const Divider(),
                     Text(
                       'All Exercises',

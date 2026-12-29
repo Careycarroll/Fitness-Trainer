@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
 import '../../../engine/busy_gym_rerouter.dart';
+import '../../../engine/load_translation_engine.dart';
 
 String _equipLabel(String id) => id
     .split('_')
@@ -17,6 +18,8 @@ Future<void> showBusyGymSheet(
   required Set<String> availableEquipment,
   required Set<String> initialLocked,
   Set<String> avoidJoints = const {},
+  String unit = 'lb',
+  Map<String, double> priorWeightsByExercise = const {},
   required ValueChanged<Set<String>> onLockedChanged,
   required ValueChanged<List<BusyGymRerouteAction>> onApply,
 }) {
@@ -35,6 +38,8 @@ Future<void> showBusyGymSheet(
             availableEquipment: availableEquipment,
             initialLocked: initialLocked,
             avoidJoints: avoidJoints,
+            unit: unit,
+            priorWeightsByExercise: priorWeightsByExercise,
             onLockedChanged: onLockedChanged,
             onClose: () => Navigator.of(ctx).pop(),
             onApply: (actions) {
@@ -63,6 +68,8 @@ Future<void> showBusyGymSheet(
           availableEquipment: availableEquipment,
           initialLocked: initialLocked,
           avoidJoints: avoidJoints,
+          unit: unit,
+          priorWeightsByExercise: priorWeightsByExercise,
           onLockedChanged: onLockedChanged,
           onClose: () => Navigator.of(ctx).pop(),
           onApply: (actions) {
@@ -84,6 +91,8 @@ class BusyGymSheetContent extends StatefulWidget {
     required this.availableEquipment,
     required this.initialLocked,
     this.avoidJoints = const {},
+    this.unit = 'lb',
+    this.priorWeightsByExercise = const {},
     required this.onLockedChanged,
     required this.onClose,
     required this.onApply,
@@ -95,6 +104,8 @@ class BusyGymSheetContent extends StatefulWidget {
   final Set<String> availableEquipment;
   final Set<String> initialLocked;
   final Set<String> avoidJoints;
+  final String unit;
+  final Map<String, double> priorWeightsByExercise;
   final ValueChanged<Set<String>> onLockedChanged;
   final VoidCallback onClose;
   final ValueChanged<List<BusyGymRerouteAction>> onApply;
@@ -385,19 +396,47 @@ class _BusyGymSheetContentState extends State<BusyGymSheetContent> {
             ),
             if (action == RerouteActionType.swap && plan.candidates.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final cand in plan.candidates)
-                    ChoiceChip(
-                      label: Text(cand.name),
-                      selected: selectedRep?.id == cand.id,
-                      onSelected: (_) =>
-                          setState(() => _replacementOverrides[key] = cand),
-                    ),
-                ],
-              ),
+              () {
+                final srcWeight = widget.sets
+                    .where((s) =>
+                        s.blockId == plan.blockId &&
+                        s.exerciseId == plan.exerciseId &&
+                        s.isComplete == 0 &&
+                        s.setType != 'warmup' &&
+                        (s.weightKg ?? 0) > 0)
+                    .map((s) => s.weightKg)
+                    .firstOrNull;
+                return Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final cand in plan.candidates)
+                      () {
+                        final translated = LoadTranslationEngine.translate(
+                          fromExercise: plan.exercise,
+                          toExercise: cand,
+                          currentWeightKg: srcWeight,
+                          priorTargetWeightKg:
+                              widget.priorWeightsByExercise[cand.id],
+                          unit: widget.unit,
+                        );
+                        final showPreview =
+                            translated.source != LoadTranslationSource.none ||
+                                translated.badgeLabel == 'Bodyweight';
+                        return ChoiceChip(
+                          label: Text(
+                            showPreview
+                                ? '${cand.name} · ${translated.badgeLabel}'
+                                : cand.name,
+                          ),
+                          selected: selectedRep?.id == cand.id,
+                          onSelected: (_) =>
+                              setState(() => _replacementOverrides[key] = cand),
+                        );
+                      }(),
+                  ],
+                );
+              }(),
             ],
           ],
         ),

@@ -7,9 +7,14 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/db/app_database.dart';
+import '../../engine/adaptive_tdee_engine.dart';
+import '../../engine/food_staples_engine.dart';
+import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/feature_providers.dart';
+import '../../providers/nutrition_providers.dart';
 import '../../providers/session_providers.dart';
+import '../../providers/settings_provider.dart';
 
 const _uuid = Uuid();
 const List<String> _mealSlots = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -81,7 +86,9 @@ const _defaultTrainingTarget = _MacroTarget(cal: 2400, p: 180, c: 250, f: 70);
 const _defaultRestTarget = _MacroTarget(cal: 2400, p: 180, c: 250, f: 70);
 
 class MealsScreen extends ConsumerStatefulWidget {
-  const MealsScreen({super.key});
+  const MealsScreen({super.key, this.initialDate});
+
+  final String? initialDate;
 
   @override
   ConsumerState<MealsScreen> createState() => _MealsScreenState();
@@ -98,7 +105,28 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
   @override
   void initState() {
     super.initState();
+    final raw = widget.initialDate;
+    if (raw != null && raw.isNotEmpty) {
+      final parsed = DateTime.tryParse(raw);
+      if (parsed != null) _selectedDate = parsed;
+    }
     _loadMealSettings();
+  }
+
+  @override
+  void didUpdateWidget(covariant MealsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != oldWidget.initialDate &&
+        widget.initialDate != null &&
+        widget.initialDate!.isNotEmpty) {
+      final parsed = DateTime.tryParse(widget.initialDate!);
+      if (parsed != null) {
+        setState(() {
+          _selectedDate = parsed;
+          _dayTypeOverride = null;
+        });
+      }
+    }
   }
 
   Future<void> _loadMealSettings() async {
@@ -181,6 +209,7 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
     final iso = formatIsoDate(_selectedDate);
     final meals = ref.watch(mealsByDateProvider(iso)).valueOrNull ?? const <MealLog>[];
     final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
+    ref.watch(foodStaplesCatalogProvider);
     final autoTrainingDay = sessions.any((s) => s.date == iso);
     final isTrainingDay = _dayTypeOverride ?? autoTrainingDay;
     final activeTarget = isTrainingDay ? _trainingTarget : _restTarget;
@@ -280,6 +309,118 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
           ],
         ),
       ),
+    );
+
+    final adaptiveTdeeCard = Consumer(
+      builder: (context, ref, _) {
+        final report = ref.watch(adaptiveTdeeProvider);
+        final goal = ref.watch(nutritionGoalModeProvider);
+        final unit = ref.watch(appPreferencesProvider.select((p) => p.weightUnit));
+        final deltaDisp = report.weeklyWeightDeltaKg != null
+            ? WorkoutLogic.kgToDisplay(report.weeklyWeightDeltaKg, unit)
+            : null;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.insights_outlined, size: 18, color: scheme.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Adaptive TDEE',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (report.estimatedTdeeKcal != null)
+                      Text(
+                        '${report.estimatedTdeeKcal!.round()} kcal/d',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: scheme.primary,
+                            ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  report.summaryNote,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+                if (deltaDisp != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '7-day trend delta: ${deltaDisp >= 0 ? '+' : ''}${deltaDisp.toStringAsFixed(2)} $unit/wk',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                SegmentedButton<NutritionGoalMode>(
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  segments: const [
+                    ButtonSegment(value: NutritionGoalMode.cut, label: Text('Cut')),
+                    ButtonSegment(value: NutritionGoalMode.maintain, label: Text('Maintain')),
+                    ButtonSegment(value: NutritionGoalMode.leanBulk, label: Text('Lean Bulk')),
+                  ],
+                  selected: {goal},
+                  onSelectionChanged: (s) =>
+                      ref.read(nutritionGoalModeProvider.notifier).state = s.first,
+                ),
+                if (report.suggestedTargets != null) ...[
+                  const SizedBox(height: 8),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      final sg = report.suggestedTargets!;
+                      final trainFat = ((sg.trainingCal * 0.25) / 9).round();
+                      final restFat = ((sg.restCal * 0.25) / 9).round();
+                      final trainCarb =
+                          ((sg.trainingCal - sg.proteinG * 4 - trainFat * 9) / 4)
+                              .round()
+                              .clamp(0, 999);
+                      final restCarb =
+                          ((sg.restCal - sg.proteinG * 4 - restFat * 9) / 4)
+                              .round()
+                              .clamp(0, 999);
+                      _saveTargets(
+                        _MacroTarget(
+                          cal: sg.trainingCal,
+                          p: sg.proteinG,
+                          c: trainCarb,
+                          f: trainFat,
+                        ),
+                        _MacroTarget(
+                          cal: sg.restCal,
+                          p: sg.proteinG,
+                          c: restCarb,
+                          f: restFat,
+                        ),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Applied targets: ${sg.trainingCal} / ${sg.restCal} kcal · ${sg.proteinG}g P',
+                          ),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      'Apply Suggested (${report.suggestedTargets!.trainingCal} / ${report.suggestedTargets!.restCal} kcal)',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
 
     final presetsWidgets = <Widget>[
@@ -406,6 +547,8 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
                       dateAndToggle,
                       const SizedBox(height: 12),
                       dailyMacrosCard,
+                      const SizedBox(height: 12),
+                      adaptiveTdeeCard,
                       ...presetsWidgets,
                     ],
                   ),
@@ -449,6 +592,8 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
                 dateAndToggle,
                 const SizedBox(height: 12),
                 dailyMacrosCard,
+                const SizedBox(height: 12),
+                adaptiveTdeeCard,
                 ...presetsWidgets,
                 const SizedBox(height: 12),
                 for (final slot in _mealSlots) buildSlotCard(slot),
@@ -633,79 +778,208 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
     final pCtrl = TextEditingController(text: existing != null ? '${existing.proteinG}' : '');
     final cCtrl = TextEditingController(text: existing != null ? '${existing.carbsG}' : '');
     final fCtrl = TextEditingController(text: existing != null ? '${existing.fatG}' : '');
+    final stapleSearchCtrl = TextEditingController();
     var slot = existing?.mealSlot ?? 'breakfast';
+    var multiplier = 1.0;
+    FoodStapleItem? selectedStaple;
+    final staples = ref.read(foodStaplesCatalogProvider).valueOrNull ?? const <FoodStapleItem>[];
+
+    void applyStaple(FoodStapleItem item, double mult) {
+      final scaled = item.scale(mult);
+      nameCtrl.text = mult == 1.0 ? scaled.name : '${scaled.name} (${scaled.servingLabel})';
+      calCtrl.text = '${scaled.calories}';
+      pCtrl.text = '${scaled.proteinG}';
+      cCtrl.text = '${scaled.carbsG}';
+      fCtrl.text = '${scaled.fatG}';
+    }
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 8,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                existing == null ? 'Add Meal' : 'Edit Meal',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
+        builder: (ctx, setSheetState) {
+          final q = stapleSearchCtrl.text.trim();
+          final matches = q.isEmpty
+              ? const <FoodStapleItem>[]
+              : FoodStaplesEngine.search(staples, q, limit: 6);
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 8,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final s in _mealSlots)
-                    ChoiceChip(
-                      label: Text('${s[0].toUpperCase()}${s.substring(1)}'),
-                      selected: slot == s,
-                      onSelected: (_) => setSheetState(() => slot = s),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          existing == null ? 'Add Meal' : 'Edit Meal',
+                          style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Barcode Lookup',
+                        icon: const Icon(Icons.qr_code_scanner),
+                        onPressed: () async {
+                          final codeCtrl = TextEditingController();
+                          final code = await showDialog<String>(
+                            context: ctx,
+                            builder: (dCtx) => AlertDialog(
+                              title: const Text('Lookup Barcode'),
+                              content: TextField(
+                                controller: codeCtrl,
+                                autofocus: true,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'UPC / EAN barcode',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(dCtx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.of(dCtx).pop(codeCtrl.text.trim()),
+                                  child: const Text('Lookup'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (code == null || code.isEmpty) return;
+                          final hit = await ref
+                              .read(barcodeFoodServiceProvider)
+                              .lookup(
+                                barcode: code,
+                                staples: staples,
+                                repo: ref.read(dataRepositoryProvider),
+                              );
+                          if (!ctx.mounted) return;
+                          if (hit != null) {
+                            setSheetState(() {
+                              selectedStaple = hit;
+                              multiplier = 1.0;
+                              applyStaple(hit, 1.0);
+                            });
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('No food found for barcode $code.')),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  if (existing == null && staples.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: stapleSearchCtrl,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search, size: 18),
+                        hintText: 'Search offline food staples…',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setSheetState(() {}),
                     ),
+                    if (matches.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      for (final item in matches)
+                        ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          title: Text(item.name),
+                          subtitle: Text(
+                            '${item.servingLabel} · ${item.calories} kcal · '
+                            '${item.proteinG}P/${item.carbsG}C/${item.fatG}F',
+                          ),
+                          onTap: () => setSheetState(() {
+                            selectedStaple = item;
+                            multiplier = 1.0;
+                            stapleSearchCtrl.clear();
+                            applyStaple(item, 1.0);
+                          }),
+                        ),
+                    ],
+                    if (selectedStaple != null) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final mult in const [0.5, 1.0, 1.5, 2.0])
+                            ChoiceChip(
+                              label: Text('${mult == mult.roundToDouble() ? mult.round() : mult}×'),
+                              selected: (multiplier - mult).abs() < 0.01,
+                              onSelected: (_) => setSheetState(() {
+                                multiplier = mult;
+                                applyStaple(selectedStaple!, mult);
+                              }),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final s in _mealSlots)
+                        ChoiceChip(
+                          label: Text('${s[0].toUpperCase()}${s.substring(1)}'),
+                          selected: slot == s,
+                          onSelected: (_) => setSheetState(() => slot = s),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Meal Name',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _macroFieldsRow(calCtrl, pCtrl, cCtrl, fCtrl, calLabel: 'Calories'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () async {
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) return;
+                      final p = int.tryParse(pCtrl.text.trim()) ?? 0;
+                      final c = int.tryParse(cCtrl.text.trim()) ?? 0;
+                      final f = int.tryParse(fCtrl.text.trim()) ?? 0;
+                      final cal = int.tryParse(calCtrl.text.trim()) ?? (p * 4 + c * 4 + f * 9);
+                      await ref.read(dataRepositoryProvider).upsertMeal(
+                            MealLogsCompanion.insert(
+                              id: existing?.id ?? 'meal_${_uuid.v4().substring(0, 8)}',
+                              date: existing?.date ?? iso,
+                              name: name,
+                              mealSlot: Value(slot),
+                              calories: Value(cal),
+                              proteinG: Value(p),
+                              carbsG: Value(c),
+                              fatG: Value(f),
+                            ),
+                          );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    child: Text(existing == null ? 'Save Meal' : 'Update Meal'),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Meal Name',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _macroFieldsRow(calCtrl, pCtrl, cCtrl, fCtrl, calLabel: 'Calories'),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () async {
-                  final name = nameCtrl.text.trim();
-                  if (name.isEmpty) return;
-                  final p = int.tryParse(pCtrl.text.trim()) ?? 0;
-                  final c = int.tryParse(cCtrl.text.trim()) ?? 0;
-                  final f = int.tryParse(fCtrl.text.trim()) ?? 0;
-                  final cal = int.tryParse(calCtrl.text.trim()) ?? (p * 4 + c * 4 + f * 9);
-                  await ref.read(dataRepositoryProvider).upsertMeal(
-                        MealLogsCompanion.insert(
-                          id: existing?.id ?? 'meal_${_uuid.v4().substring(0, 8)}',
-                          date: existing?.date ?? iso,
-                          name: name,
-                          mealSlot: Value(slot),
-                          calories: Value(cal),
-                          proteinG: Value(p),
-                          carbsG: Value(c),
-                          fatG: Value(f),
-                        ),
-                      );
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: Text(existing == null ? 'Save Meal' : 'Update Meal'),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

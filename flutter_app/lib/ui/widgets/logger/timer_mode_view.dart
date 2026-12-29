@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
+import '../../../engine/conditioning_pacer.dart';
 import '../../../engine/workout_logic.dart';
+import '../../../providers/conditioning_providers.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
@@ -226,6 +228,65 @@ class TimerModeView extends ConsumerWidget {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final title = blk.title?.trim() ?? '';
+                            if (title.isEmpty) return const SizedBox.shrink();
+                            final prior = ref
+                                .watch(
+                                  priorBenchmarkProvider((
+                                    sessionId: blk.sessionId,
+                                    blockId: blk.id,
+                                    blockType: blk.blockType,
+                                    title: title,
+                                  )),
+                                )
+                                .valueOrNull;
+                            final ghost = GhostPacerEngine.evaluate(
+                              blockType: blk.blockType,
+                              elapsedSec: elapsed,
+                              timeCapSec: blk.timeCapSec,
+                              roundsTarget: blk.roundsTarget,
+                              currentRounds: isActive
+                                  ? wodState.amrapRounds
+                                  : (blk.roundsCompleted ?? 0),
+                              currentExtraReps: isActive
+                                  ? wodState.extraReps
+                                  : (blk.extraReps ?? 0),
+                              prior: prior,
+                            );
+                            if (ghost == null) return const SizedBox.shrink();
+                            final ghostColor = ghost.isAhead
+                                ? const Color(0xFF3FB950)
+                                : const Color(0xFFD29922);
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ghostColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: ghostColor.withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: Text(
+                                  ghost.label,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: ghostColor,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                         const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -274,6 +335,54 @@ class TimerModeView extends ConsumerWidget {
                               ],
                             ],
                           ),
+                        ] else if (blk.blockType.toLowerCase() == 'emom') ...[
+                          const SizedBox(height: 10),
+                          () {
+                            final splits = isActive
+                                ? wodState.emomWorkSplitsSec
+                                : EmomSplitSummary.parseFromNotes(blk.notes);
+                            final summary = EmomSplitSummary.fromSplits(splits);
+                            final curWorkSec = elapsed % 60;
+                            return Column(
+                              children: [
+                                if (summary != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Text(
+                                      '${summary.formattedSummary} · last ${splits.last}s',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(color: scheme.onSurfaceVariant),
+                                    ),
+                                  ),
+                                Wrap(
+                                  spacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    if (running)
+                                      FilledButton.tonalIcon(
+                                        icon: const Icon(Icons.flag_outlined, size: 18),
+                                        label: Text('Minute Done (${curWorkSec}s)'),
+                                        onPressed: () =>
+                                            wodNotifier.recordEmomMinuteDone(),
+                                      ),
+                                    if (elapsed > 0 && !running)
+                                      TextButton.icon(
+                                        onPressed: () => onSaveWodScore(
+                                          blk.id,
+                                          elapsed,
+                                          wst.currentRound,
+                                          null,
+                                        ),
+                                        icon: const Icon(Icons.save_outlined, size: 16),
+                                        label: const Text('Save Score'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          }(),
                         ] else if (elapsed > 0 && !running) ...[
                           const SizedBox(height: 8),
                           TextButton.icon(

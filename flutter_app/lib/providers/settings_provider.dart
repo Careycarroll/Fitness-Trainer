@@ -78,6 +78,7 @@ class AppPreferencesState {
   final bool timerVisualPulseEnabled;
   final bool appLockEnabled;
   final int appLockGraceSec;
+  final bool intraSessionAutoregulationEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -115,6 +116,7 @@ class AppPreferencesState {
     this.timerVisualPulseEnabled = true,
     this.appLockEnabled = false,
     this.appLockGraceSec = 60,
+    this.intraSessionAutoregulationEnabled = false,
   });
 
   AppPreferencesState copyWith({
@@ -153,6 +155,7 @@ class AppPreferencesState {
     bool? timerVisualPulseEnabled,
     bool? appLockEnabled,
     int? appLockGraceSec,
+    bool? intraSessionAutoregulationEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -198,6 +201,9 @@ class AppPreferencesState {
             timerVisualPulseEnabled ?? this.timerVisualPulseEnabled,
         appLockEnabled: appLockEnabled ?? this.appLockEnabled,
         appLockGraceSec: appLockGraceSec ?? this.appLockGraceSec,
+        intraSessionAutoregulationEnabled:
+            intraSessionAutoregulationEnabled ??
+                this.intraSessionAutoregulationEnabled,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -244,6 +250,7 @@ class AppPreferencesState {
         'showWallboardRirStrip': showWallboardRirStrip,
         'rirAdaptiveRestEnabled': rirAdaptiveRestEnabled,
         'timerVisualPulseEnabled': timerVisualPulseEnabled,
+        'intraSessionAutoregulationEnabled': intraSessionAutoregulationEnabled,
       };
 }
 
@@ -335,6 +342,9 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
               (j['rirAdaptiveRestEnabled'] as bool?) ?? next.rirAdaptiveRestEnabled,
           timerVisualPulseEnabled:
               (j['timerVisualPulseEnabled'] as bool?) ?? next.timerVisualPulseEnabled,
+          intraSessionAutoregulationEnabled:
+              (j['intraSessionAutoregulationEnabled'] as bool?) ??
+                  next.intraSessionAutoregulationEnabled,
         );
       } catch (_) {}
     }
@@ -556,6 +566,11 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setAppLockGraceSec(int seconds) async {
     state = state.copyWith(appLockGraceSec: seconds);
     await _savePrefs();
+  }
+
+  Future<void> setIntraSessionAutoregulationEnabled(bool enabled) async {
+    state = state.copyWith(intraSessionAutoregulationEnabled: enabled);
+    await _saveTrainingDefaults();
   }
 }
 

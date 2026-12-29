@@ -62,6 +62,8 @@ class LiveMuscleMrvStatus {
 class LiveFatigueSnapshot {
   final double baseBudget;
   final double readinessMultiplier;
+  final double nutritionMultiplier;
+  final String? nutritionNote;
   final double effectiveBudget;
   final double completedFatigue;
   final double projectedRemainingFatigue;
@@ -74,6 +76,8 @@ class LiveFatigueSnapshot {
   const LiveFatigueSnapshot({
     required this.baseBudget,
     required this.readinessMultiplier,
+    this.nutritionMultiplier = 1.0,
+    this.nutritionNote,
     required this.effectiveBudget,
     required this.completedFatigue,
     required this.projectedRemainingFatigue,
@@ -149,11 +153,14 @@ class FatigueBudgetEngine {
     Map<String, VolumeLandmarkDef> defaultLandmarks = const {},
     double baseBudget = 18.0,
     ReadinessTier? readinessTier,
+    double nutritionMultiplier = 1.0,
+    String? nutritionNote,
     DateTime? now,
   }) {
     final safeBaseBudget = baseBudget > 0 ? baseBudget : 18.0;
     final readyMult = readinessBudgetMultiplier(readinessTier);
-    final effectiveBudget = safeBaseBudget * readyMult;
+    final safeNutrMult = nutritionMultiplier.clamp(0.75, 1.15);
+    final effectiveBudget = safeBaseBudget * readyMult * safeNutrMult;
 
     final refNow = now ?? DateTime.now();
     final todayDate = DateTime(refNow.year, refNow.month, refNow.day);
@@ -308,6 +315,8 @@ class FatigueBudgetEngine {
     return LiveFatigueSnapshot(
       baseBudget: safeBaseBudget,
       readinessMultiplier: readyMult,
+      nutritionMultiplier: safeNutrMult,
+      nutritionNote: nutritionNote,
       effectiveBudget: effectiveBudget,
       completedFatigue: completedFatigue,
       projectedRemainingFatigue: projectedRemainingFatigue,

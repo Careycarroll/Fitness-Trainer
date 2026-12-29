@@ -17,12 +17,14 @@ enum TrendCardType {
   training,
   muscle,
   measurement,
+  nutrition,
   exercise;
 
   String get label => switch (this) {
         TrendCardType.training => 'Training',
         TrendCardType.muscle => 'Muscle',
         TrendCardType.measurement => 'Measurement',
+        TrendCardType.nutrition => 'Nutrition',
         TrendCardType.exercise => 'Exercise',
       };
 
@@ -74,6 +76,12 @@ const Map<TrendCardType, List<String>> kAllowedChartStyles = {
     'area',
     'bar',
   ],
+  TrendCardType.nutrition: [
+    'auto',
+    'line',
+    'area',
+    'bar',
+  ],
 };
 
 class TrendCardConfig {
@@ -106,6 +114,7 @@ class TrendCardConfig {
           _ => 'bar',
         },
       TrendCardType.measurement => 'line',
+      TrendCardType.nutrition => 'line',
       TrendCardType.exercise => 'line',
     };
   }

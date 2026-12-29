@@ -4,6 +4,7 @@ import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import '../providers/settings_provider.dart';
+import 'conditioning_pacer.dart';
 import 'workout_logic.dart';
 
 class ReplayPrItem {
@@ -58,6 +59,24 @@ class ReplayTopExercise {
   });
 }
 
+class ConditioningBlockReplay {
+  final String blockTitle;
+  final String blockType;
+  final String scoreDisplay;
+  final String? priorBestDisplay;
+  final String? deltaLabel;
+  final bool isBenchmarkPr;
+
+  const ConditioningBlockReplay({
+    required this.blockTitle,
+    required this.blockType,
+    required this.scoreDisplay,
+    this.priorBestDisplay,
+    this.deltaLabel,
+    this.isBenchmarkPr = false,
+  });
+}
+
 class WorkoutReplayData {
   final String sessionId;
   final String title;
@@ -74,6 +93,7 @@ class WorkoutReplayData {
   final List<ReplayPrItem> prs;
   final List<ReplayTopExercise> topExercises;
   final List<ReplayMuscleDelta> muscleDeltas;
+  final List<ConditioningBlockReplay> conditioningBlocks;
   final int weeklyCompletedCount;
   final int currentStreakWeeks;
 
@@ -93,6 +113,7 @@ class WorkoutReplayData {
     required this.prs,
     required this.topExercises,
     required this.muscleDeltas,
+    this.conditioningBlocks = const [],
     required this.weeklyCompletedCount,
     required this.currentStreakWeeks,
   });
@@ -120,6 +141,8 @@ WorkoutReplayData buildWorkoutReplay({
   required Map<String, MuscleLandmark> landmarks,
   required String unit,
   Map<String, ExercisePref> exercisePrefs = const {},
+  List<WorkoutBlock> sessionBlocks = const [],
+  List<WorkoutBlock> priorBlocks = const [],
 }) {
   final completed = sessionSets.where((s) => s.isComplete == 1).toList();
   final sessionDate = _parseIsoDate(session.date) ?? DateTime.now();
@@ -361,6 +384,106 @@ WorkoutReplayData buildWorkoutReplay({
     cursor = cursor.subtract(const Duration(days: 7));
   }
 
+  // Conditioning / Benchmark block replays (#284)
+  final conditioningBlocks = <ConditioningBlockReplay>[];
+  const condTypes = {'amrap', 'emom', 'for_time', 'rft', 'tabata'};
+  for (final blk in sessionBlocks) {
+    final type = blk.blockType.toLowerCase();
+    if (!condTypes.contains(type)) continue;
+    final title = blk.title?.trim().isNotEmpty == true
+        ? blk.title!.trim()
+        : type.toUpperCase().replaceAll('_', ' ');
+    final key = '$type::${title.toLowerCase()}';
+
+    String scoreDisplay;
+    if (type == 'emom') {
+      final splits = EmomSplitSummary.parseFromNotes(blk.notes);
+      final emomSummary = EmomSplitSummary.fromSplits(splits);
+      scoreDisplay = emomSummary?.formattedReplayScore ??
+          (blk.durationSec != null && blk.durationSec! > 0
+              ? WorkoutLogic.formatClock(blk.durationSec!)
+              : 'Completed');
+    } else if (type == 'amrap') {
+      final r = blk.roundsCompleted ?? 0;
+      final er = blk.extraReps ?? 0;
+      scoreDisplay = er > 0 ? '$r rds + $er reps' : '$r rds';
+    } else if (blk.durationSec != null && blk.durationSec! > 0) {
+      scoreDisplay = WorkoutLogic.formatClock(blk.durationSec!);
+    } else if (blk.roundsCompleted != null && blk.roundsCompleted! > 0) {
+      scoreDisplay = '${blk.roundsCompleted} rds';
+    } else {
+      scoreDisplay = 'Completed';
+    }
+
+    // Match prior best with same type & title.
+    WorkoutBlock? bestPrior;
+    for (final p in priorBlocks) {
+      if (p.id == blk.id || p.sessionId == session.id) continue;
+      final pType = p.blockType.toLowerCase();
+      final pTitle = (p.title?.trim().isNotEmpty == true
+              ? p.title!.trim()
+              : pType.toUpperCase().replaceAll('_', ' '))
+          .toLowerCase();
+      if ('$pType::$pTitle' != key) continue;
+      if (type == 'amrap') {
+        final pScore = (p.roundsCompleted ?? 0) * 1000 + (p.extraReps ?? 0);
+        final bestScore = bestPrior == null
+            ? -1
+            : (bestPrior.roundsCompleted ?? 0) * 1000 + (bestPrior.extraReps ?? 0);
+        if (pScore > bestScore && pScore > 0) bestPrior = p;
+      } else if (type == 'for_time' || type == 'rft') {
+        final pDur = p.durationSec ?? 0;
+        if (pDur > 0 &&
+            (bestPrior == null || pDur < (bestPrior.durationSec ?? 999999))) {
+          bestPrior = p;
+        }
+      }
+    }
+
+    String? priorBestDisplay;
+    String? deltaLabel;
+    bool isBenchmarkPr = false;
+    if (bestPrior != null) {
+      if (type == 'amrap') {
+        final br = bestPrior.roundsCompleted ?? 0;
+        final ber = bestPrior.extraReps ?? 0;
+        priorBestDisplay = ber > 0 ? '$br rds + $ber reps' : '$br rds';
+        final curScore = (blk.roundsCompleted ?? 0) * 1000 + (blk.extraReps ?? 0);
+        final prevScore = br * 1000 + ber;
+        if (curScore > prevScore) {
+          isBenchmarkPr = true;
+          final rDiff = (blk.roundsCompleted ?? 0) - br;
+          final repDiff = (blk.extraReps ?? 0) - ber;
+          deltaLabel = rDiff > 0 ? '+$rDiff rd PR!' : '+$repDiff reps PR!';
+        }
+      } else if ((type == 'for_time' || type == 'rft') &&
+          blk.durationSec != null &&
+          blk.durationSec! > 0 &&
+          bestPrior.durationSec != null &&
+          bestPrior.durationSec! > 0) {
+        priorBestDisplay = WorkoutLogic.formatClock(bestPrior.durationSec!);
+        final diff = blk.durationSec! - bestPrior.durationSec!;
+        if (diff < 0) {
+          isBenchmarkPr = true;
+          deltaLabel = '−${diff.abs()}s PR!';
+        } else if (diff > 0) {
+          deltaLabel = '+${diff}s vs PR';
+        }
+      }
+    }
+
+    conditioningBlocks.add(
+      ConditioningBlockReplay(
+        blockTitle: title,
+        blockType: type,
+        scoreDisplay: scoreDisplay,
+        priorBestDisplay: priorBestDisplay,
+        deltaLabel: deltaLabel,
+        isBenchmarkPr: isBenchmarkPr,
+      ),
+    );
+  }
+
   return WorkoutReplayData(
     sessionId: session.id,
     title: session.title,
@@ -377,6 +500,7 @@ WorkoutReplayData buildWorkoutReplay({
     prs: prItems,
     topExercises: topExercises.take(4).toList(),
     muscleDeltas: muscleDeltas.take(6).toList(),
+    conditioningBlocks: conditioningBlocks,
     weeklyCompletedCount: weeklyCompletedCount,
     currentStreakWeeks: streak,
   );
@@ -408,6 +532,15 @@ String formatReplayMarkdown(WorkoutReplayData data) {
         '- ${pr.exerciseName}: ${WorkoutLogic.formatNum(pr.weightDisplay)} ${pr.headerLabel} × ${pr.reps}'
         ' (est. 1RM ${WorkoutLogic.formatNum(pr.estimated1RmDisplay)} ${pr.unit})',
       );
+    }
+  }
+
+  if (data.conditioningBlocks.isNotEmpty) {
+    buf.writeln();
+    buf.writeln('**Conditioning & Benchmarks**');
+    for (final cb in data.conditioningBlocks) {
+      final delta = cb.deltaLabel != null ? ' (${cb.deltaLabel})' : '';
+      buf.writeln('- ${cb.blockTitle} (${cb.blockType.toUpperCase()}): ${cb.scoreDisplay}$delta');
     }
   }
 

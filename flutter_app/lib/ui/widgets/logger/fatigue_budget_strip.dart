@@ -445,6 +445,27 @@ class FatigueBudgetSheetContent extends StatelessWidget {
                                 ?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                         ),
+                      if (snapshot.nutritionMultiplier != 1.0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              snapshot.nutritionNote ??
+                                  'Nutrition: ${((snapshot.nutritionMultiplier - 1.0) * 100).round()}% fatigue budget',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: snapshot.nutritionMultiplier < 1.0
+                                        ? const Color(0xFFD29922)
+                                        : const Color(0xFF3FB950),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 10),
                       _DualProgressBar(
                         primaryRatio: snapshot.usedRatio.clamp(0.0, 1.0),

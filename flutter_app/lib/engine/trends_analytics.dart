@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../data/assets/exercise_def.dart';
 import '../data/repositories/data_repository.dart';
+import 'adaptive_tdee_engine.dart';
 import 'engine_models.dart';
 import 'workout_logic.dart';
 
@@ -573,5 +574,56 @@ class TrendsAnalytics {
       byDate.putIfAbsent(e.sessionDate, () => {}).add(e.set.sessionId);
     }
     return byDate.map((k, v) => MapEntry(k, v.length));
+  }
+
+  /// Computes daily/rolling nutrition series for `TrendCardType.nutrition` (`#214`, `#288`).
+  static List<TrendPoint> computeDailyNutritionSeries({
+    required List<DailyNutritionEntry> days,
+    required List<WeighInEntry> weighIns,
+    required String metric,
+    int targetCalories = 2400,
+    int? cutoffDays,
+  }) {
+    final sorted = List<DailyNutritionEntry>.from(days)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final filtered = cutoffDays != null && sorted.isNotEmpty
+        ? () {
+            final last = DateTime.tryParse(sorted.last.date);
+            if (last == null) return sorted;
+            final cutoff = last.subtract(Duration(days: cutoffDays));
+            final cutoffIso = '${cutoff.year.toString().padLeft(4, '0')}-'
+                '${cutoff.month.toString().padLeft(2, '0')}-'
+                '${cutoff.day.toString().padLeft(2, '0')}';
+            return sorted.where((d) => d.date.compareTo(cutoffIso) >= 0).toList();
+          }()
+        : sorted;
+
+    if (metric == 'protein') {
+      return filtered.map((d) => TrendPoint(d.date, d.proteinG.toDouble())).toList();
+    }
+    if (metric == 'macro_adherence') {
+      final safeTarget = targetCalories > 0 ? targetCalories : 2400;
+      return filtered.map((d) {
+        final pct = (1.0 - ((d.calories - safeTarget).abs() / safeTarget)) * 100.0;
+        return TrendPoint(d.date, pct.clamp(0.0, 100.0));
+      }).toList();
+    }
+    if (metric == 'adaptive_tdee') {
+      final out = <TrendPoint>[];
+      for (final d in filtered) {
+        final dt = DateTime.tryParse(d.date);
+        if (dt == null) continue;
+        final report = AdaptiveTdeeEngine.estimate(
+          nutritionDays: sorted.where((x) => x.date.compareTo(d.date) <= 0).toList(),
+          weighIns: weighIns.where((w) => w.date.compareTo(d.date) <= 0).toList(),
+          now: dt,
+        );
+        if (report.estimatedTdeeKcal != null) {
+          out.add(TrendPoint(d.date, report.estimatedTdeeKcal!));
+        }
+      }
+      return out;
+    }
+    return filtered.map((d) => TrendPoint(d.date, d.calories.toDouble())).toList();
   }
 }

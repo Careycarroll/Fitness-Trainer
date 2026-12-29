@@ -226,6 +226,81 @@ class _PostWorkoutReplayContent extends StatelessWidget {
                           ),
                         const SizedBox(height: 10),
                       ],
+                      if (data.conditioningBlocks.isNotEmpty) ...[
+                        _SectionHeader(title: 'Conditioning & Benchmarks'),
+                        const SizedBox(height: 6),
+                        for (final cb in data.conditioningBlocks)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (cb.isBenchmarkPr
+                                      ? const Color(0xFF3FB950)
+                                      : scheme.surfaceContainerHighest)
+                                  .withValues(alpha: cb.isBenchmarkPr ? 0.14 : 0.65),
+                              borderRadius: BorderRadius.circular(10),
+                              border: cb.isBenchmarkPr
+                                  ? Border.all(
+                                      color: const Color(0xFF3FB950)
+                                          .withValues(alpha: 0.5),
+                                    )
+                                  : null,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  cb.isBenchmarkPr
+                                      ? Icons.emoji_events
+                                      : Icons.timer_outlined,
+                                  size: 16,
+                                  color: cb.isBenchmarkPr
+                                      ? const Color(0xFF3FB950)
+                                      : scheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        cb.blockTitle,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        cb.priorBestDisplay != null
+                                            ? '${cb.scoreDisplay} · prior ${cb.priorBestDisplay}'
+                                            : cb.scoreDisplay,
+                                        style: Theme.of(ctx)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (cb.deltaLabel != null)
+                                  Text(
+                                    cb.deltaLabel!,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: cb.isBenchmarkPr
+                                          ? const Color(0xFF3FB950)
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                      ],
                       if (data.topExercises.isNotEmpty) ...[
                         _SectionHeader(title: 'Top Exercises'),
                         const SizedBox(height: 6),

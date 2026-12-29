@@ -101,7 +101,7 @@ class TodayMacrosCard extends ConsumerWidget {
                     child: FilledButton.tonalIcon(
                       icon: const Icon(Icons.add, size: 16),
                       label: const Text('Log Meal'),
-                      onPressed: onLogMeal ?? () => context.go('/meals'),
+                      onPressed: onLogMeal ?? () => context.go('/meals?date=$todayIso'),
                     ),
                   ),
                 ],

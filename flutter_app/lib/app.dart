@@ -46,7 +46,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
           GoRoute(path: '/catalog', builder: (_, __) => const CatalogScreen()),
           GoRoute(path: '/templates', builder: (_, __) => const TemplatesScreen()),
-          GoRoute(path: '/meals', builder: (_, __) => const MealsScreen()),
+          GoRoute(
+            path: '/meals',
+            builder: (_, state) => MealsScreen(
+              initialDate: state.uri.queryParameters['date'],
+            ),
+          ),
         ],
       ),
       GoRoute(

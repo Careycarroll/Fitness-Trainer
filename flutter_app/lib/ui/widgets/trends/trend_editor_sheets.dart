@@ -57,6 +57,7 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
         TrendCardType.muscle => 'sets',
         TrendCardType.training => 'workouts',
         TrendCardType.measurement => 'weight',
+        TrendCardType.nutrition => 'calories',
       };
 
   List<String> _metricsFor(TrendCardType t) => switch (t) {
@@ -64,6 +65,7 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
         TrendCardType.muscle => const ['sets'],
         TrendCardType.training => const ['workouts', 'tonnage', 'rep_ranges', 'rir_zones', 'intensity_hist'],
         TrendCardType.measurement => const ['weight'],
+        TrendCardType.nutrition => const ['calories', 'protein', 'macro_adherence', 'adaptive_tdee'],
       };
 
   @override

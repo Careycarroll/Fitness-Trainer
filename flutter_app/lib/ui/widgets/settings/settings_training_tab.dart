@@ -249,6 +249,15 @@ class _SettingsTrainingTabState extends ConsumerState<SettingsTrainingTab> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: const Text('Intra-Session Autoregulation'),
+              subtitle: const Text(
+                'Suggest load adjustments for remaining sets when logged RIR deviates from target',
+              ),
+              value: prefs.intraSessionAutoregulationEnabled,
+              onChanged: notifier.setIntraSessionAutoregulationEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Coach Notes on Exercise Cards'),
               subtitle: const Text('Show 1-line progression rationale in Focus & Wallboard modes'),
               value: prefs.showCoachNotes,

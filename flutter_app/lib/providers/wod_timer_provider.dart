@@ -135,6 +135,7 @@ class WodTimerState {
   final int prepRemainingSec;
   final int amrapRounds;
   final int extraReps;
+  final List<int> emomWorkSplitsSec;
 
   const WodTimerState({
     this.activeBlockId,
@@ -146,6 +147,7 @@ class WodTimerState {
     this.prepRemainingSec = 0,
     this.amrapRounds = 0,
     this.extraReps = 0,
+    this.emomWorkSplitsSec = const [],
   });
 
   int get elapsedSec {
@@ -165,6 +167,7 @@ class WodTimerState {
     int? prepRemainingSec,
     int? amrapRounds,
     int? extraReps,
+    List<int>? emomWorkSplitsSec,
   }) =>
       WodTimerState(
         activeBlockId: activeBlockId ?? this.activeBlockId,
@@ -176,6 +179,7 @@ class WodTimerState {
         prepRemainingSec: prepRemainingSec ?? this.prepRemainingSec,
         amrapRounds: amrapRounds ?? this.amrapRounds,
         extraReps: extraReps ?? this.extraReps,
+        emomWorkSplitsSec: emomWorkSplitsSec ?? this.emomWorkSplitsSec,
       );
 }
 
@@ -259,6 +263,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
       'startedAtEpochMs': state.startedAt?.millisecondsSinceEpoch,
       'amrapRounds': state.amrapRounds,
       'extraReps': state.extraReps,
+      'emomWorkSplitsSec': state.emomWorkSplitsSec,
       'cueContext': _cueContext?.toJson(),
       'savedAtEpochMs': DateTime.now().millisecondsSinceEpoch,
     };
@@ -294,6 +299,10 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
       final startedAtMs = (j['startedAtEpochMs'] as num?)?.toInt();
       final amrapRounds = (j['amrapRounds'] as num?)?.toInt() ?? 0;
       final extraReps = (j['extraReps'] as num?)?.toInt() ?? 0;
+      final emomSplits = (j['emomWorkSplitsSec'] as List<dynamic>? ?? const [])
+          .map((e) => (e as num).toInt())
+          .where((v) => v > 0)
+          .toList();
 
       if (running && startedAtMs != null) {
         final deltaSec = ((nowMs - startedAtMs) ~/ 1000).clamp(0, 86400);
@@ -310,6 +319,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
             accumulatedSec: cap,
             amrapRounds: amrapRounds,
             extraReps: extraReps,
+            emomWorkSplitsSec: emomSplits,
           );
           await repo.setSetting(storageKey, '');
           return;
@@ -324,6 +334,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
           prepRemainingSec: 0,
           amrapRounds: amrapRounds,
           extraReps: extraReps,
+          emomWorkSplitsSec: emomSplits,
         );
         _lastWorkTickElapsed = elapsed;
         _lastAudioElapsed = elapsed;
@@ -337,6 +348,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
           accumulatedSec: accumulatedSec,
           amrapRounds: amrapRounds,
           extraReps: extraReps,
+          emomWorkSplitsSec: emomSplits,
         );
       } else {
         await repo.setSetting(storageKey, '');
@@ -720,6 +732,30 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
 
   void addAmrapRound() {
     state = state.copyWith(amrapRounds: state.amrapRounds + 1);
+    _persist();
+  }
+
+  /// Records the active EMOM minute's work duration (deduplicated per minute).
+  void recordEmomMinuteDone({int intervalSec = 60}) {
+    final safeInterval = intervalSec > 0 ? intervalSec : 60;
+    final elapsed = state.elapsedSec;
+    if (elapsed <= 0) return;
+    final minuteIdx = elapsed ~/ safeInterval;
+    final modSec = elapsed % safeInterval;
+    final workSec = modSec == 0 ? safeInterval : modSec;
+    final next = List<int>.from(state.emomWorkSplitsSec);
+    if (minuteIdx < next.length) {
+      next[minuteIdx] = workSec;
+    } else {
+      while (next.length < minuteIdx) {
+        next.add(safeInterval);
+      }
+      next.add(workSec);
+    }
+    state = state.copyWith(emomWorkSplitsSec: next);
+    try {
+      HapticFeedback.lightImpact();
+    } catch (_) {}
     _persist();
   }
 

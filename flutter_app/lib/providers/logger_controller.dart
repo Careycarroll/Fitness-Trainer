@@ -8,7 +8,10 @@ import 'package:uuid/uuid.dart';
 import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
+import '../engine/autoregulation_engine.dart';
 import '../engine/busy_gym_rerouter.dart';
+import '../engine/conditioning_pacer.dart';
+import '../engine/load_translation_engine.dart';
 import '../engine/plate_inventory.dart';
 import '../engine/progression_engine.dart';
 import '../engine/readiness_engine.dart';
@@ -21,6 +24,7 @@ import 'progression_provider.dart';
 import 'session_providers.dart';
 import 'settings_provider.dart';
 import 'sync_provider.dart';
+import 'wod_timer_provider.dart';
 
 class FinishSummary {
   final int completedSets;
@@ -268,15 +272,22 @@ class LoggerController {
     required int durationSec,
     int? roundsCompleted,
     int? extraReps,
+    List<int>? emomWorkSplitsSec,
   }) async {
     final allBlocks = await _repo.watchBlocks(sessionId).first;
     final blk = allBlocks.where((b) => b.id == blockId).firstOrNull;
     if (blk == null) return;
+    final splits = emomWorkSplitsSec ??
+        _ref.read(wodTimerProvider).emomWorkSplitsSec;
+    final updatedNotes = blk.blockType.toLowerCase() == 'emom' && splits.isNotEmpty
+        ? EmomSplitSummary.appendToNotes(blk.notes, splits)
+        : (blk.notes ?? '');
     await _repo.upsertBlocks([
       blk.toCompanion(false).copyWith(
             durationSec: Value(durationSec),
             roundsCompleted: Value(roundsCompleted),
             extraReps: Value(extraReps),
+            notes: updatedNotes.isNotEmpty ? Value(updatedNotes) : Value(blk.notes),
           ),
     ]);
   }
@@ -580,7 +591,77 @@ class LoggerController {
               sessionId: sessionId,
             );
       }
+      if (_prefs.intraSessionAutoregulationEnabled) {
+        final catalog = _ref.read(mergedExerciseCatalogProvider);
+        final ex = catalog[set.exerciseId];
+        if (ex != null) {
+          final remainingCount = allSets
+              .where((s) =>
+                  s.id != set.id &&
+                  s.blockId == set.blockId &&
+                  s.exerciseId == set.exerciseId &&
+                  s.isComplete == 0 &&
+                  s.setType == 'working' &&
+                  s.parentSetId == null)
+              .length;
+          final suggestion = AutoregulationEngine.evaluateNextSet(
+            blockId: set.blockId,
+            exercise: ex,
+            setType: set.setType,
+            parentSetId: set.parentSetId,
+            weightKg: set.weightKg,
+            actualRir: set.rir,
+            targetRir: _prefs.defaultRir,
+            remainingWorkingSetCount: remainingCount,
+            unit: _prefs.weightUnit,
+            step: WorkoutLogic.weightStepFor(
+              ex,
+              _prefs.weightUnit,
+              customStep: _ref
+                  .read(exercisePrefsProvider)[ex.id]
+                  ?.stepForUnit(_prefs.weightUnit),
+              defaultPlateIncrement: _prefs.weightUnit == 'kg'
+                  ? _prefs.plateIncrementKg
+                  : _prefs.plateIncrementLb,
+            ),
+          );
+          _ref.read(pendingAutoregulationProvider(sessionId).notifier).state =
+              suggestion;
+        }
+      }
     }
+  }
+
+  Future<Future<void> Function()> applyAutoregulationSuggestion(
+    AutoregulationSuggestion suggestion,
+  ) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final targets = allSets
+        .where((s) =>
+            s.blockId == suggestion.blockId &&
+            s.exerciseId == suggestion.exerciseId &&
+            s.isComplete == 0 &&
+            s.setType == 'working' &&
+            s.parentSetId == null)
+        .toList();
+    final snapshot = targets.map((s) => s.toCompanion(false)).toList();
+    if (targets.isNotEmpty) {
+      await _repo.upsertSets(
+        targets
+            .map(
+              (s) => s.toCompanion(false).copyWith(
+                    weightKg: Value(suggestion.suggestedWeightKg),
+                  ),
+            )
+            .toList(),
+      );
+    }
+    _ref.read(pendingAutoregulationProvider(sessionId).notifier).state = null;
+    return () async {
+      if (snapshot.isNotEmpty) {
+        await _repo.upsertSets(snapshot);
+      }
+    };
   }
 
   Future<Future<void> Function()> deleteSetWithUndo(LoggedSet set) async {
@@ -606,21 +687,79 @@ class LoggerController {
   Future<void> swapExercise(
     String blockId,
     String oldExerciseId,
-    ExerciseDef newExercise,
-  ) async {
+    ExerciseDef newExercise, {
+    bool translateLoad = true,
+  }) async {
     final existingSets = await _repo.watchSets(sessionId).first;
+    final catalog = _ref.read(mergedExerciseCatalogProvider);
+    final oldExercise = catalog[oldExerciseId] ??
+        ExerciseDef(id: oldExerciseId, name: oldExerciseId);
+    final exPrefs = _ref.read(exercisePrefsProvider);
+    final plateInv = _ref.read(activePlateInventoryProvider);
+
+    double? priorWeightKg;
+    if (translateLoad) {
+      final prior = await _repo.getPriorSetsForExercise(
+        newExercise.id,
+        excludeSessionId: sessionId,
+        limit: 15,
+      );
+      final cutoffIso = DateTime.now()
+          .subtract(const Duration(days: 90))
+          .toIso8601String()
+          .substring(0, 10);
+      for (final ps in prior) {
+        if (ps.sessionDate.compareTo(cutoffIso) >= 0 &&
+            ps.set.setType != 'warmup' &&
+            (ps.set.weightKg ?? 0.0) > 0.0) {
+          priorWeightKg = ps.set.weightKg;
+          break;
+        }
+      }
+    }
+
     final toUpdate = existingSets
         .where((s) =>
             s.blockId == blockId &&
             s.exerciseId == oldExerciseId &&
             s.isComplete == 0)
-        .map((s) => s.toCompanion(false).copyWith(
-              exerciseId: Value(newExercise.id),
-              restSec: Value(
-                newExercise.restSeconds > 0 ? newExercise.restSeconds : s.restSec,
-              ),
-            ))
-        .toList();
+        .map((s) {
+      Value<double?> weightVal = Value(s.weightKg);
+      if (translateLoad) {
+        final translated = LoadTranslationEngine.translate(
+          fromExercise: oldExercise,
+          toExercise: newExercise,
+          currentWeightKg: s.weightKg,
+          targetReps: s.reps,
+          priorTargetWeightKg: s.setType == 'warmup' ? null : priorWeightKg,
+          unit: _prefs.weightUnit,
+          fromCountBoth: exPrefs[oldExercise.id]?.countBoth,
+          toCountBoth: exPrefs[newExercise.id]?.countBoth,
+          plateInventory: plateInv,
+        );
+        if (s.setType != 'warmup' || translated.weightKg == null) {
+          weightVal = Value(translated.weightKg);
+        } else if (oldExercise.id != newExercise.id && s.weightKg != null) {
+          final warmupScaled = LoadTranslationEngine.translate(
+            fromExercise: oldExercise,
+            toExercise: newExercise,
+            currentWeightKg: s.weightKg,
+            unit: _prefs.weightUnit,
+            fromCountBoth: exPrefs[oldExercise.id]?.countBoth,
+            toCountBoth: exPrefs[newExercise.id]?.countBoth,
+            plateInventory: plateInv,
+          );
+          weightVal = Value(warmupScaled.weightKg);
+        }
+      }
+      return s.toCompanion(false).copyWith(
+            exerciseId: Value(newExercise.id),
+            restSec: Value(
+              newExercise.restSeconds > 0 ? newExercise.restSeconds : s.restSec,
+            ),
+            weightKg: weightVal,
+          );
+    }).toList();
     if (toUpdate.isNotEmpty) {
       await _repo.upsertSets(toUpdate);
     }
@@ -780,6 +919,15 @@ class LoggerController {
     final exercisePrefs = _ref.read(exercisePrefsProvider);
     final unit = _prefs.weightUnit;
 
+    final sessionBlocks = await _repo.watchBlocks(targetSessionId).first;
+    final priorBlocks = <WorkoutBlock>[];
+    for (final s in sessions) {
+      if (s.id == targetSessionId || s.status != 'completed') continue;
+      if (s.date.compareTo(formatIsoDate(windowStart)) < 0) continue;
+      final blks = await _repo.watchBlocks(s.id).first;
+      priorBlocks.addAll(blks);
+    }
+
     return buildWorkoutReplay(
       session: session ??
           WorkoutSession(
@@ -797,6 +945,8 @@ class LoggerController {
       landmarks: landmarks,
       unit: unit,
       exercisePrefs: exercisePrefs,
+      sessionBlocks: sessionBlocks,
+      priorBlocks: priorBlocks,
     );
   }
 
@@ -1054,12 +1204,29 @@ class LoggerController {
           .toList();
       if (matching.isEmpty) continue;
 
+      final catalog = _ref.read(mergedExerciseCatalogProvider);
+      final oldEx = catalog[act.oldExerciseId] ??
+          ExerciseDef(id: act.oldExerciseId, name: act.oldExerciseId);
+      final exPrefs = _ref.read(exercisePrefsProvider);
+      final plateInv = _ref.read(activePlateInventoryProvider);
+
       for (final s in matching) {
+        final translated = LoadTranslationEngine.translate(
+          fromExercise: oldEx,
+          toExercise: rep,
+          currentWeightKg: s.weightKg,
+          targetReps: s.reps,
+          priorTargetWeightKg: s.setType == 'warmup' ? null : priorWeightKg,
+          unit: _prefs.weightUnit,
+          fromCountBoth: exPrefs[oldEx.id]?.countBoth,
+          toCountBoth: exPrefs[rep.id]?.countBoth,
+          plateInventory: plateInv,
+        );
         updatedSets.add(
           s.toCompanion(false).copyWith(
                 exerciseId: Value(rep.id),
                 restSec: Value(rep.restSeconds > 0 ? rep.restSeconds : s.restSec),
-                weightKg: Value(priorWeightKg),
+                weightKg: Value(translated.weightKg),
               ),
         );
       }
@@ -1122,6 +1289,11 @@ class LoggerController {
     );
   }
 }
+
+final pendingAutoregulationProvider =
+    StateProvider.family<AutoregulationSuggestion?, String>(
+  (ref, sessionId) => null,
+);
 
 final loggerControllerProvider =
     Provider.family<LoggerController, String>((ref, sessionId) {

@@ -71,6 +71,10 @@ final mealsByDateProvider =
   return ref.watch(dataRepositoryProvider).watchMealsByDate(isoDate);
 });
 
+final recentMealsProvider = StreamProvider<List<MealLog>>((ref) {
+  return ref.watch(dataRepositoryProvider).watchRecentMeals(limit: 500);
+});
+
 final activeProfileProvider = Provider<EquipmentProfile?>((ref) {
   final profiles = ref.watch(equipmentProfilesProvider).valueOrNull;
   if (profiles == null || profiles.isEmpty) return null;
