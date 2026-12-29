@@ -9,6 +9,7 @@ import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import '../engine/busy_gym_rerouter.dart';
+import '../engine/plate_inventory.dart';
 import '../engine/progression_engine.dart';
 import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
@@ -310,7 +311,6 @@ class LoggerController {
     final allSets = await _repo.watchSets(sessionId).first;
     final unit = _prefs.weightUnit;
     final bar = unit == 'kg' ? _prefs.barWeightKg : _prefs.barWeightLb;
-    final inc = unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
     final working = allSets
         .where((s) => s.blockId == blockId && s.exerciseId == exerciseId && s.setType != 'warmup')
         .toList();
@@ -319,17 +319,22 @@ class LoggerController {
         ? WorkoutLogic.kgToDisplay(topKg, unit)
         : (unit == 'kg' ? 60.0 : 135.0);
 
-    double roundInc(double v) => (v / inc).round() * inc;
-    final ramps = [
-      (bar, 10),
-      (roundInc(topDisp * 0.6), 5),
-      (roundInc(topDisp * 0.8), 3),
-    ];
+    final catalog = _ref.read(mergedExerciseCatalogProvider);
+    final ex = catalog[exerciseId];
+    final inventory = _ref.read(activePlateInventoryProvider);
+    final effectiveBar =
+        ex != null ? inventory.barWeightFor(ex.equipment, unit) : bar;
+    final steps = PlateInventoryEngine.buildMinimalWarmupRamp(
+      workingWeight: topDisp,
+      barWeight: effectiveBar,
+      inventory: inventory,
+      unit: unit,
+    );
 
     final minOrd = allSets.isEmpty ? 0 : allSets.map((s) => s.orderIndex).reduce((a, b) => a < b ? a : b);
-    var ord = minOrd - ramps.length;
+    var ord = minOrd - steps.length;
     await _repo.upsertSets([
-      for (final r in ramps)
+      for (final step in steps)
         LoggedSetsCompanion.insert(
           id: _newId('set'),
           sessionId: sessionId,
@@ -337,9 +342,10 @@ class LoggerController {
           exerciseId: exerciseId,
           orderIndex: ord++,
           setType: const Value('warmup'),
-          weightKg: Value(WorkoutLogic.displayToKg(r.$1, unit)),
-          reps: Value(r.$2),
-          restSec: const Value(60),
+          weightKg: Value(WorkoutLogic.displayToKg(step.weight, unit)),
+          reps: Value(step.reps),
+          restSec: Value(step.restSec),
+          notes: Value(step.deltaLabel),
         ),
     ]);
   }

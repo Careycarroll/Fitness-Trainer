@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../data/assets/exercise_def.dart';
+import 'plate_inventory.dart';
 
 class PlateCount {
   final double plate;
@@ -219,14 +220,30 @@ class WorkoutLogic {
     double targetWeight,
     String unit, {
     List<String>? equipment,
+    GymPlateInventory? inventory,
   }) {
     final double bar;
-    if (equipment != null) {
+    if (inventory != null && equipment != null) {
+      final matched = barWeightForEquipment(equipment, unit);
+      if (matched == null) return null;
+      bar = inventory.barWeightFor(equipment, unit);
+    } else if (equipment != null) {
       final matched = barWeightForEquipment(equipment, unit);
       if (matched == null) return null;
       bar = matched;
+    } else if (inventory != null) {
+      bar = unit == 'kg' ? inventory.barWeightKg : inventory.barWeightLb;
     } else {
       bar = unit == 'kg' ? 20.0 : 45.0;
+    }
+    if (inventory != null && !inventory.isUnlimited) {
+      final solved = PlateInventoryEngine.solveLoad(
+        targetWeight: targetWeight,
+        barWeight: bar,
+        inventory: inventory,
+        unit: unit,
+      );
+      return solved.formatted;
     }
     if (targetWeight < bar) return null;
     final plates = unit == 'kg'
