@@ -20,10 +20,34 @@ class DriftDataRepository implements DataRepository {
   }
 
   @override
-  Stream<List<WorkoutSession>> watchRecentSessions() {
-    return (db.select(db.workoutSessions)
-          ..orderBy([(t) => OrderingTerm.desc(t.date), (t) => OrderingTerm.desc(t.startedAt)]))
-        .watch();
+  Stream<List<WorkoutSession>> watchRecentSessions({int? limit, String? sinceDate}) {
+    final query = db.select(db.workoutSessions);
+    if (sinceDate != null) {
+      query.where((t) => t.date.isBiggerOrEqualValue(sinceDate));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.date),
+      (t) => OrderingTerm.desc(t.startedAt),
+    ]);
+    if (limit != null) {
+      query.limit(limit);
+    }
+    return query.watch();
+  }
+
+  @override
+  Stream<int> watchCompletedSessionCount() {
+    final countExpr = db.workoutSessions.id.count();
+    final query = db.selectOnly(db.workoutSessions)
+      ..addColumns([countExpr])
+      ..where(db.workoutSessions.status.equals('completed'));
+    return query.watchSingle().map((row) => row.read(countExpr) ?? 0);
+  }
+
+  @override
+  Future<WorkoutSession?> getSessionById(String sessionId) {
+    return (db.select(db.workoutSessions)..where((t) => t.id.equals(sessionId)))
+        .getSingleOrNull();
   }
 
   @override
@@ -843,14 +867,24 @@ class DriftDataRepository implements DataRepository {
   }
 
   @override
-  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate() {
+  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate({
+    String? sinceDate,
+    String? untilDate,
+  }) {
+    Expression<bool> predicate = db.loggedSets.isComplete.equals(1);
+    if (sinceDate != null) {
+      predicate = predicate & db.workoutSessions.date.isBiggerOrEqualValue(sinceDate);
+    }
+    if (untilDate != null) {
+      predicate = predicate & db.workoutSessions.date.isSmallerOrEqualValue(untilDate);
+    }
     final query = db.select(db.loggedSets).join([
       innerJoin(
         db.workoutSessions,
         db.workoutSessions.id.equalsExp(db.loggedSets.sessionId),
       ),
     ])
-      ..where(db.loggedSets.isComplete.equals(1))
+      ..where(predicate)
       ..orderBy([
         OrderingTerm.asc(db.workoutSessions.date),
         OrderingTerm.asc(db.loggedSets.orderIndex),
@@ -867,6 +901,42 @@ class DriftDataRepository implements DataRepository {
         );
       }).toList();
     });
+  }
+
+  @override
+  Future<List<CompletedSetWithDate>> getCompletedSetsForExercises(
+    Set<String> exerciseIds, {
+    String? excludeSessionId,
+  }) async {
+    if (exerciseIds.isEmpty) return const [];
+    Expression<bool> predicate =
+        db.loggedSets.exerciseId.isIn(exerciseIds) &
+            db.loggedSets.isComplete.equals(1);
+    if (excludeSessionId != null) {
+      predicate = predicate & db.workoutSessions.id.equals(excludeSessionId).not();
+    }
+    final query = db.select(db.loggedSets).join([
+      innerJoin(
+        db.workoutSessions,
+        db.workoutSessions.id.equalsExp(db.loggedSets.sessionId),
+      ),
+    ])
+      ..where(predicate)
+      ..orderBy([
+        OrderingTerm.asc(db.workoutSessions.date),
+        OrderingTerm.asc(db.loggedSets.orderIndex),
+      ]);
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final s = row.readTable(db.loggedSets);
+      final sess = row.readTable(db.workoutSessions);
+      return CompletedSetWithDate(
+        set: s,
+        sessionDate: sess.date,
+        sessionTitle: sess.title,
+      );
+    }).toList();
   }
 
   @override

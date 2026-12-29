@@ -24,9 +24,12 @@ class ProfileSummary {
   });
 }
 
+final completedSessionCountProvider = StreamProvider<int>((ref) {
+  return ref.watch(dataRepositoryProvider).watchCompletedSessionCount();
+});
+
 final profileSummaryProvider = Provider<ProfileSummary>((ref) {
-  final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
-  final completedCount = sessions.where((s) => s.status == 'completed').length;
+  final completedCount = ref.watch(completedSessionCountProvider).valueOrNull ?? 0;
   final metrics = ref.watch(bodyMetricsProvider).valueOrNull ?? const <BodyMetric>[];
   final latestBw = metrics.isNotEmpty ? metrics.last.weightKg : null;
   final maxes = ref.watch(knownMaxesProvider);
@@ -44,6 +47,15 @@ final profileSummaryProvider = Provider<ProfileSummary>((ref) {
 final completedSetsWithDateProvider =
     StreamProvider<List<CompletedSetWithDate>>((ref) {
   return ref.watch(dataRepositoryProvider).watchCompletedSetsWithDate();
+});
+
+final completedSetsInWindowProvider =
+    StreamProvider.family<List<CompletedSetWithDate>, int>((ref, days) {
+  final now = DateTime.now();
+  final since = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
+  return ref
+      .watch(dataRepositoryProvider)
+      .watchCompletedSetsWithDate(sinceDate: formatIsoDate(since));
 });
 
 final templatesProvider = StreamProvider<List<WorkoutTemplate>>((ref) {

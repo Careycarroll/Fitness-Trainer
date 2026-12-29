@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +9,6 @@ import '../../data/db/app_database.dart';
 import '../../engine/engine_defs.dart';
 import '../../engine/engine_models.dart';
 import '../../engine/planner_engine.dart';
-import '../../engine/preset_expander.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
@@ -92,16 +90,12 @@ Future<void> _persistGeneratedSessions({
   int daySpacing = 2,
   List<int>? availableDays,
 }) async {
-  final repo = ref.read(dataRepositoryProvider);
-  final sessRows = <WorkoutSessionsCompanion>[];
-  final blockRows = <WorkoutBlocksCompanion>[];
-  final setRows = <LoggedSetsCompanion>[];
-
   final validDays = (availableDays ?? const <int>[])
       .where((d) => d >= 1 && d <= 7)
       .toSet();
   DateTime cursor = DateTime(startDate.year, startDate.month, startDate.day);
 
+  final items = <(GeneratedSession, String)>[];
   for (var sIdx = 0; sIdx < sessions.length; sIdx++) {
     final s = sessions[sIdx];
     final DateTime date;
@@ -114,98 +108,17 @@ Future<void> _persistGeneratedSessions({
     } else {
       date = startDate.add(Duration(days: sIdx * daySpacing));
     }
-    final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
-    sessRows.add(
-      WorkoutSessionsCompanion.insert(
-        id: sessId,
-        date: formatIsoDate(date),
-        startedAt: status == 'in_progress'
-            ? Value(DateTime.now().toUtc().toIso8601String())
-            : const Value(null),
-        title: s.dayLabel,
-        source: Value(source),
-        status: Value(status),
-        planId: Value(planId),
-      ),
-    );
-    var setOrder = 0;
-    for (var bIdx = 0; bIdx < s.blocks.length; bIdx++) {
-      final blk = s.blocks[bIdx];
-      final blkId = 'blk_${_uuid.v4().substring(0, 8)}';
-      blockRows.add(
-        WorkoutBlocksCompanion.insert(
-          id: blkId,
-          sessionId: sessId,
-          orderIndex: bIdx,
-          blockType: Value(blk.blockType),
-          title: Value(blk.title),
-          timeCapSec: Value(blk.timeCapSec),
-          roundsTarget: Value(blk.roundsTarget),
-        ),
-      );
-      if (blk.blockType == 'superset' && blk.items.length >= 2) {
-        final expandedByItem = [
-          for (final item in blk.items)
-            PresetExpander.expandItem(
-              item,
-              fallbackWeightKg: item.targetWeightKg,
-            ),
-        ];
-        final maxRounds = expandedByItem
-            .map((e) => e.length)
-            .fold<int>(0, (m, v) => v > m ? v : m);
-        for (var r = 0; r < maxRounds; r++) {
-          for (final list in expandedByItem) {
-            if (r >= list.length) continue;
-            final exp = list[r];
-            setRows.add(
-              LoggedSetsCompanion.insert(
-                id: 'set_${_uuid.v4().substring(0, 8)}',
-                sessionId: sessId,
-                blockId: blkId,
-                exerciseId: exp.exerciseId,
-                orderIndex: setOrder++,
-                setType: Value(exp.setType),
-                weightKg: Value(exp.weightKg),
-                reps: Value(exp.reps),
-                durationSec: Value(exp.durationSec),
-                restSec: Value(exp.restSec),
-                rir: Value(exp.rir),
-              ),
-            );
-          }
-        }
-      } else {
-        for (final item in blk.items) {
-          final expanded = PresetExpander.expandItem(
-            item,
-            fallbackWeightKg: item.targetWeightKg,
-          );
-          for (final exp in expanded) {
-            setRows.add(
-              LoggedSetsCompanion.insert(
-                id: 'set_${_uuid.v4().substring(0, 8)}',
-                sessionId: sessId,
-                blockId: blkId,
-                exerciseId: exp.exerciseId,
-                orderIndex: setOrder++,
-                setType: Value(exp.setType),
-                weightKg: Value(exp.weightKg),
-                reps: Value(exp.reps),
-                durationSec: Value(exp.durationSec),
-                restSec: Value(exp.restSec),
-                rir: Value(exp.rir),
-              ),
-            );
-          }
-        }
-      }
-    }
+    items.add((s, formatIsoDate(date)));
   }
 
-  if (sessRows.isNotEmpty) await repo.upsertSessions(sessRows);
-  if (blockRows.isNotEmpty) await repo.upsertBlocks(blockRows);
-  if (setRows.isNotEmpty) await repo.upsertSets(setRows);
+  final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
+  await ref.read(sessionCreationServiceProvider).createBatchFromGeneratedSessions(
+        items,
+        source: source,
+        status: status,
+        planId: planId,
+        equipmentProfileId: activeProfileId,
+      );
 }
 
 class PlannerScreen extends ConsumerWidget {
@@ -688,52 +601,15 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
 
   Future<void> _startNow() async {
     if (_generated == null) return;
-    final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
-    final repo = ref.read(dataRepositoryProvider);
-    final s = _generated!.$1;
-    await repo.upsertSession(
-      WorkoutSessionsCompanion.insert(
-        id: sessId,
-        date: formatIsoDate(DateTime.now()),
-        startedAt: Value(DateTime.now().toUtc().toIso8601String()),
-        title: s.dayLabel,
-        source: const Value('wod'),
-        status: const Value('in_progress'),
-      ),
-    );
-    final blockRows = <WorkoutBlocksCompanion>[];
-    final setRows = <LoggedSetsCompanion>[];
-    var setOrd = 0;
-    for (var bIdx = 0; bIdx < s.blocks.length; bIdx++) {
-      final blk = s.blocks[bIdx];
-      final blkId = 'blk_${_uuid.v4().substring(0, 8)}';
-      blockRows.add(WorkoutBlocksCompanion.insert(
-        id: blkId,
-        sessionId: sessId,
-        orderIndex: bIdx,
-        blockType: Value(blk.blockType),
-        title: Value(blk.title),
-        timeCapSec: Value(blk.timeCapSec),
-        roundsTarget: Value(blk.roundsTarget),
-      ));
-      for (final item in blk.items) {
-        for (var r = 0; r < item.setCount; r++) {
-          setRows.add(LoggedSetsCompanion.insert(
-            id: 'set_${_uuid.v4().substring(0, 8)}',
-            sessionId: sessId,
-            blockId: blkId,
-            exerciseId: item.exerciseId,
-            orderIndex: setOrd++,
-            reps: Value(item.reps),
-            durationSec: Value(item.durationSec),
-            restSec: Value(item.restSec),
-            rir: Value(item.rir.toDouble()),
-          ));
-        }
-      }
-    }
-    if (blockRows.isNotEmpty) await repo.upsertBlocks(blockRows);
-    if (setRows.isNotEmpty) await repo.upsertSets(setRows);
+    final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
+    final sessId =
+        await ref.read(sessionCreationServiceProvider).createFromGeneratedSession(
+              _generated!.$1,
+              isoDate: formatIsoDate(DateTime.now()),
+              source: 'wod',
+              status: 'in_progress',
+              equipmentProfileId: activeProfileId,
+            );
     if (mounted) context.push('/session/$sessId');
   }
 

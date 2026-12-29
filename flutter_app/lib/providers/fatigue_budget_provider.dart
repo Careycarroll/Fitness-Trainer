@@ -13,7 +13,7 @@ final liveFatigueBudgetProvider =
   final sessionSets =
       ref.watch(sessionSetsProvider(sessionId)).valueOrNull ?? const [];
   final allCompleted =
-      ref.watch(completedSetsWithDateProvider).valueOrNull ?? const [];
+      ref.watch(completedSetsInWindowProvider(30)).valueOrNull ?? const [];
   final exercises = ref.watch(mergedExerciseCatalogProvider);
   final userLandmarks = ref.watch(volumeLandmarksProvider);
   final engineDefs = ref.watch(engineDefsProvider).valueOrNull;

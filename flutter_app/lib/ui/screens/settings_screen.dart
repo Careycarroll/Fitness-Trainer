@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -18,6 +19,7 @@ import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/audio_cue_service.dart';
+import '../../services/diagnostic_log_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/settings/plate_inventory_sheet.dart';
 
@@ -1727,6 +1729,9 @@ class _PreferencesTab extends ConsumerWidget {
             );
           },
         ),
+        const SizedBox(height: 16),
+        const _SectionTitle('Diagnostics & Crash Log'),
+        const _DiagnosticsLogCard(),
       ],
     );
 
@@ -1848,6 +1853,163 @@ class _PreferencesTab extends ConsumerWidget {
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
     }
+  }
+}
+
+class _DiagnosticsLogCard extends StatefulWidget {
+  const _DiagnosticsLogCard();
+
+  @override
+  State<_DiagnosticsLogCard> createState() => _DiagnosticsLogCardState();
+}
+
+class _DiagnosticsLogCardState extends State<_DiagnosticsLogCard> {
+  List<String> _entries = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final entries = await DiagnosticLogService.instance.readEntries();
+    if (!mounted) return;
+    setState(() {
+      _entries = entries;
+      _loading = false;
+    });
+  }
+
+  String _subtitle() {
+    if (_loading) return 'Loading diagnostic log...';
+    if (_entries.isEmpty) return '0 entries recorded';
+    final last = _entries.last;
+    final closeBracket = last.indexOf(']');
+    final lastTs = closeBracket > 1 ? last.substring(1, closeBracket) : '';
+    return lastTs.isNotEmpty
+        ? '${_entries.length} entries · last $lastTs'
+        : '${_entries.length} entries recorded';
+  }
+
+  Future<void> _viewLog(BuildContext context) async {
+    final text = await DiagnosticLogService.instance.exportText();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Diagnostic Log'),
+        content: SizedBox(
+          width: 640,
+          height: 360,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              text,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copyLog(BuildContext context) async {
+    final text = await DiagnosticLogService.instance.exportText();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diagnostic log copied to clipboard.')),
+    );
+  }
+
+  Future<void> _exportLog(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final text = await DiagnosticLogService.instance.exportText();
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Diagnostic Log',
+        fileName: 'fitness_trainer_diagnostics.txt',
+        type: FileType.custom,
+        allowedExtensions: ['txt'],
+      );
+      if (path == null) return;
+      await File(path).writeAsString(text);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Diagnostic log exported.')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _clearLog(BuildContext context) async {
+    await DiagnosticLogService.instance.clear();
+    await _refresh();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diagnostic log cleared.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _subtitle(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.article_outlined, size: 18),
+                  label: const Text('View Log'),
+                  onPressed: () => _viewLog(context),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: const Text('Copy'),
+                  onPressed: () => _copyLog(context),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Export .txt'),
+                  onPressed: () => _exportLog(context),
+                ),
+                TextButton.icon(
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  label: Text(
+                    'Clear',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                  onPressed: _entries.isEmpty ? null : () => _clearLog(context),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

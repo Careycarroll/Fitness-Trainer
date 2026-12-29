@@ -54,8 +54,7 @@ class LoggerController {
   Future<void> renameSession(String newTitle) async {
     final trimmed = newTitle.trim();
     if (trimmed.isEmpty) return;
-    final sessions = await _repo.watchRecentSessions().first;
-    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    final existing = await _repo.getSessionById(sessionId);
     if (existing == null) return;
     await _repo.upsertSession(existing.toCompanion(false).copyWith(title: Value(trimmed)));
   }
@@ -395,8 +394,7 @@ class LoggerController {
   }
 
   Future<void> updateSessionMeta({String? location, String? notes}) async {
-    final sessions = await _repo.watchRecentSessions().first;
-    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    final existing = await _repo.getSessionById(sessionId);
     if (existing == null) return;
     await _repo.upsertSession(
       existing.toCompanion(false).copyWith(
@@ -612,8 +610,7 @@ class LoggerController {
   }
 
   Future<FinishSummary> finishSession({String? notes}) async {
-    final sessions = await _repo.watchRecentSessions().first;
-    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    final existing = await _repo.getSessionById(sessionId);
     final allSets = await _repo.watchSets(sessionId).first;
     final completed = allSets.where((s) => s.isComplete == 1).toList();
     final effective = completed.fold<double>(
@@ -663,11 +660,17 @@ class LoggerController {
         final unit = _prefs.weightUnit;
         final plateInc =
             unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
+        final doneExIds = completed
+            .where((s) => s.setType != 'warmup' && s.parentSetId == null)
+            .map((s) => s.exerciseId)
+            .toSet();
         final allCompletedHistory =
-            await _repo.watchCompletedSetsWithDate().first;
+            await _repo.getCompletedSetsForExercises(doneExIds);
         final historySnaps = buildExerciseHistorySnapshots(allCompletedHistory);
 
-        final upcoming = sessions
+        final upcoming = (await _repo
+                .watchRecentSessions(sinceDate: existing.date)
+                .first)
             .where((s) =>
                 s.status == 'planned' &&
                 s.id != existing.id &&
@@ -683,10 +686,6 @@ class LoggerController {
         if (upcoming.isNotEmpty) {
           final targetSession = upcoming.first;
           final targetSets = await _repo.watchSets(targetSession.id).first;
-          final doneExIds = completed
-              .where((s) => s.setType != 'warmup' && s.parentSetId == null)
-              .map((s) => s.exerciseId)
-              .toSet();
           final toUpdate = <LoggedSetsCompanion>[];
           for (final exId in doneExIds) {
             final ex = catalog[exId];
@@ -746,11 +745,18 @@ class LoggerController {
     String targetSessionId, {
     WorkoutSession? sessionOverride,
   }) async {
-    final sessions = await _repo.watchRecentSessions().first;
-    final session = sessionOverride ??
-        sessions.where((s) => s.id == targetSessionId).firstOrNull;
+    final session = sessionOverride ?? await _repo.getSessionById(targetSessionId);
+    final sessions = await _repo.watchRecentSessions(limit: 200).first;
     final sessionSets = await _repo.watchSets(targetSessionId).first;
-    final allCompleted = await _repo.watchCompletedSetsWithDate().first;
+    final anchorDate = DateTime.tryParse(session?.date ?? '') ?? DateTime.now();
+    final windowStart = DateTime(anchorDate.year, anchorDate.month, anchorDate.day)
+        .subtract(const Duration(days: 120));
+    final allCompleted = await _repo
+        .watchCompletedSetsWithDate(
+          sinceDate: formatIsoDate(windowStart),
+          untilDate: session?.date,
+        )
+        .first;
     final exercises = _ref.read(mergedExerciseCatalogProvider);
     final landmarks = _ref.read(volumeLandmarksProvider);
     final exercisePrefs = _ref.read(exercisePrefsProvider);
@@ -1020,8 +1026,7 @@ class LoggerController {
   }
 
   Future<void> reopenSession() async {
-    final sessions = await _repo.watchRecentSessions().first;
-    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    final existing = await _repo.getSessionById(sessionId);
     if (existing == null) return;
     await _repo.upsertSession(
       existing.toCompanion(false).copyWith(

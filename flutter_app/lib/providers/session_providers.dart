@@ -48,7 +48,7 @@ final sessionSetsProvider =
 });
 
 final recentSessionsProvider = StreamProvider<List<WorkoutSession>>((ref) {
-  return ref.watch(dataRepositoryProvider).watchRecentSessions();
+  return ref.watch(dataRepositoryProvider).watchRecentSessions(limit: 200);
 });
 
 class RestTimerState {

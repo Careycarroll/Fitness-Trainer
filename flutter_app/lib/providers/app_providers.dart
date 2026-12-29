@@ -7,6 +7,7 @@ import '../data/assets/static_data_loader.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
 import '../data/repositories/drift_data_repository.dart';
+import '../services/session_creation_service.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -16,6 +17,10 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 
 final dataRepositoryProvider = Provider<DataRepository>((ref) {
   return DriftDataRepository(ref.watch(appDatabaseProvider));
+});
+
+final sessionCreationServiceProvider = Provider<SessionCreationService>((ref) {
+  return SessionCreationService(ref.watch(dataRepositoryProvider));
 });
 
 final staticDataLoaderProvider = Provider<StaticDataLoader>((ref) {

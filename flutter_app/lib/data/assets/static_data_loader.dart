@@ -1,9 +1,19 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 
 import '../models/backup_payload.dart';
 import 'exercise_def.dart';
+
+const int _kIsolateDecodeThresholdBytes = 64 * 1024; // 64 KB
+
+Future<Map<String, dynamic>> _decodeJsonMap(String raw) async {
+  if (raw.length < _kIsolateDecodeThresholdBytes) {
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+  return Isolate.run(() => jsonDecode(raw) as Map<String, dynamic>);
+}
 
 class ExerciseInstruction {
   final List<String> steps;
@@ -39,7 +49,7 @@ class StaticDataLoader {
   Future<Map<String, ExerciseDef>> loadExercises() async {
     if (_exercises != null) return _exercises!;
     final raw = await _bundle.loadString('assets/data/exercises.seed.json');
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final decoded = await _decodeJsonMap(raw);
     final list = decoded['exercises'] as List<dynamic>? ?? const [];
     final map = <String, ExerciseDef>{};
     for (final item in list) {
@@ -95,6 +105,6 @@ class StaticDataLoader {
 
   Future<Map<String, dynamic>> _loadJsonMap(String assetPath) async {
     final raw = await _bundle.loadString(assetPath);
-    return jsonDecode(raw) as Map<String, dynamic>;
+    return _decodeJsonMap(raw);
   }
 }

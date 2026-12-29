@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -117,6 +114,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   }) {
     final mod = shortcutPrefix();
     final repo = ref.read(dataRepositoryProvider);
+    final creator = ref.read(sessionCreationServiceProvider);
+    final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
     final prefsNotifier = ref.read(appPreferencesProvider.notifier);
     final activeSession = sessions.where((s) => s.status == 'in_progress').firstOrNull;
     final actions = <_PaletteAction>[
@@ -211,16 +210,11 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         icon: Icons.add_circle_outline,
         keywords: 'new empty session log train',
         onRun: (_) async {
-          final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
-          await repo.upsertSession(
-            WorkoutSessionsCompanion.insert(
-              id: sessId,
-              date: formatIsoDate(DateTime.now()),
-              startedAt: Value(DateTime.now().toUtc().toIso8601String()),
-              title: 'Quick Workout',
-              source: const Value('manual'),
-              status: const Value('in_progress'),
-            ),
+          final sessId = await creator.createEmptySession(
+            isoDate: formatIsoDate(DateTime.now()),
+            title: 'Quick Workout',
+            source: 'manual',
+            equipmentProfileId: activeProfileId,
           );
           widget.router.push('/session/$sessId');
         },
@@ -326,54 +320,13 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
           icon: Icons.playlist_play,
           keywords: 'template start routine ${t.name}',
           onRun: (_) async {
-            final exIds = (jsonDecode(t.exerciseIdsJson) as List<dynamic>? ?? const [])
-                .map((e) => e.toString())
-                .toList();
-            final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
-            await repo.upsertSession(
-              WorkoutSessionsCompanion.insert(
-                id: sessId,
-                date: formatIsoDate(DateTime.now()),
-                startedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                title: t.name,
-                source: const Value('template'),
-                status: const Value('in_progress'),
-                templateId: Value(t.id),
-              ),
+            final sessId = await creator.createFromTemplate(
+              t,
+              isoDate: formatIsoDate(DateTime.now()),
+              catalog: catalog,
+              prefs: prefs,
+              equipmentProfileId: activeProfileId,
             );
-            final blocks = <WorkoutBlocksCompanion>[];
-            final sets = <LoggedSetsCompanion>[];
-            var setOrd = 0;
-            for (var i = 0; i < exIds.length; i++) {
-              final exId = exIds[i];
-              final ex = catalog[exId];
-              final blkId = 'blk_${_uuid.v4().substring(0, 8)}';
-              blocks.add(
-                WorkoutBlocksCompanion.insert(
-                  id: blkId,
-                  sessionId: sessId,
-                  orderIndex: i,
-                  blockType: const Value('straight'),
-                  title: Value(ex?.name ?? exId),
-                ),
-              );
-              for (var r = 0; r < 3; r++) {
-                sets.add(
-                  LoggedSetsCompanion.insert(
-                    id: 'set_${_uuid.v4().substring(0, 8)}',
-                    sessionId: sessId,
-                    blockId: blkId,
-                    exerciseId: exId,
-                    orderIndex: setOrd++,
-                    reps: Value(ex?.repLow ?? 10),
-                    rir: Value(prefs.defaultRir),
-                    restSec: Value(ex?.restSeconds ?? prefs.defaultRestSec),
-                  ),
-                );
-              }
-            }
-            if (blocks.isNotEmpty) await repo.upsertBlocks(blocks);
-            if (sets.isNotEmpty) await repo.upsertSets(sets);
             widget.router.push('/session/$sessId');
           },
         ),

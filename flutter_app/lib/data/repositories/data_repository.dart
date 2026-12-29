@@ -16,7 +16,9 @@ class CompletedSetWithDate {
 abstract class DataRepository {
   // Reactive streams
   Stream<List<WorkoutSession>> watchSessionsInRange(String startDate, String endDate);
-  Stream<List<WorkoutSession>> watchRecentSessions();
+  Stream<List<WorkoutSession>> watchRecentSessions({int? limit, String? sinceDate});
+  Stream<int> watchCompletedSessionCount();
+  Future<WorkoutSession?> getSessionById(String sessionId);
   Stream<WorkoutSession?> watchInProgressSession();
   Stream<List<WorkoutBlock>> watchBlocks(String sessionId);
   Stream<List<LoggedSet>> watchSets(String sessionId);
@@ -54,7 +56,14 @@ abstract class DataRepository {
   Future<void> importSnapshot(BackupPayload payload);
 
   // Trends
-  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate();
+  Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate({
+    String? sinceDate,
+    String? untilDate,
+  });
+  Future<List<CompletedSetWithDate>> getCompletedSetsForExercises(
+    Set<String> exerciseIds, {
+    String? excludeSessionId,
+  });
 
   // Templates
   Stream<List<WorkoutTemplate>> watchTemplates();

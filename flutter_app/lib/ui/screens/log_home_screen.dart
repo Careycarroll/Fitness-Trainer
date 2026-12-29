@@ -266,16 +266,12 @@ class LogHomeScreen extends ConsumerWidget {
     WidgetRef ref,
     String isoDate,
   ) async {
-    final id = 'sess_${_uuid.v4().substring(0, 8)}';
-    await ref.read(dataRepositoryProvider).upsertSession(
-          WorkoutSessionsCompanion.insert(
-            id: id,
-            date: isoDate,
-            startedAt: Value(DateTime.now().toUtc().toIso8601String()),
-            title: 'Custom Workout',
-            source: const Value('custom'),
-            status: const Value('in_progress'),
-          ),
+    final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
+    final id = await ref.read(sessionCreationServiceProvider).createEmptySession(
+          isoDate: isoDate,
+          title: 'Custom Workout',
+          source: 'custom',
+          equipmentProfileId: activeProfileId,
         );
     if (context.mounted) {
       context.push('/session/$id');
@@ -306,52 +302,14 @@ class LogHomeScreen extends ConsumerWidget {
         avoidJoints: prefs.avoidJoints.toSet(),
       );
 
-      final repo = ref.read(dataRepositoryProvider);
-      final sessId = 'sess_${_uuid.v4().substring(0, 8)}';
-      await repo.upsertSession(
-        WorkoutSessionsCompanion.insert(
-          id: sessId,
-          date: isoDate,
-          startedAt: Value(DateTime.now().toUtc().toIso8601String()),
-          title: wodSession.dayLabel,
-          source: const Value('wod'),
-          status: const Value('in_progress'),
-        ),
-      );
-
-      final blocks = <WorkoutBlocksCompanion>[];
-      final sets = <LoggedSetsCompanion>[];
-      var setOrder = 0;
-      for (var bIdx = 0; bIdx < wodSession.blocks.length; bIdx++) {
-        final blk = wodSession.blocks[bIdx];
-        final blkId = 'blk_${_uuid.v4().substring(0, 8)}';
-        blocks.add(WorkoutBlocksCompanion.insert(
-          id: blkId,
-          sessionId: sessId,
-          orderIndex: bIdx,
-          blockType: Value(blk.blockType),
-          title: Value(blk.title),
-          timeCapSec: Value(blk.timeCapSec),
-          roundsTarget: Value(blk.roundsTarget),
-        ));
-        for (final item in blk.items) {
-          for (var r = 0; r < item.setCount; r++) {
-            sets.add(LoggedSetsCompanion.insert(
-              id: 'set_${_uuid.v4().substring(0, 8)}',
-              sessionId: sessId,
-              blockId: blkId,
-              exerciseId: item.exerciseId,
-              orderIndex: setOrder++,
-              reps: Value(item.reps),
-              durationSec: Value(item.durationSec),
-              restSec: Value(item.restSec),
-              rir: Value(item.rir.toDouble()),
-            ));
-          }
-        }
-      }
-      if (blocks.isNotEmpty) await repo.upsertBlocks(blocks);
-      if (sets.isNotEmpty) await repo.upsertSets(sets);
+      final sessId =
+          await ref.read(sessionCreationServiceProvider).createFromGeneratedSession(
+                wodSession,
+                isoDate: isoDate,
+                source: 'wod',
+                status: 'in_progress',
+                equipmentProfileId: activeProfile.id,
+              );
       if (context.mounted) {
         context.push('/session/$sessId');
       }
@@ -435,42 +393,13 @@ class LogHomeScreen extends ConsumerWidget {
     WidgetRef ref,
     WorkoutSession session,
   ) async {
-    final repo = ref.read(dataRepositoryProvider);
-    final oldBlocks = await repo.watchBlocks(session.id).first;
-    final oldSets = await repo.watchSets(session.id).first;
-    final newSessId = 'sess_${_uuid.v4().substring(0, 8)}';
-    final todayIso = formatIsoDate(DateTime.now());
-    await repo.upsertSession(
-      WorkoutSessionsCompanion.insert(
-        id: newSessId,
-        date: todayIso,
-        title: session.title,
-        source: Value(session.source),
-        status: const Value('planned'),
-      ),
-    );
-    final blockMap = <String, String>{};
-    final newBlocks = <WorkoutBlocksCompanion>[];
-    for (final b in oldBlocks) {
-      final newBlkId = 'blk_${_uuid.v4().substring(0, 8)}';
-      blockMap[b.id] = newBlkId;
-      newBlocks.add(b.toCompanion(false).copyWith(
-            id: Value(newBlkId),
-            sessionId: Value(newSessId),
-          ));
-    }
-    final newSets = oldSets
-        .map((s) => s.toCompanion(false).copyWith(
-              id: Value('set_${_uuid.v4().substring(0, 8)}'),
-              sessionId: Value(newSessId),
-              blockId: Value(blockMap[s.blockId] ?? s.blockId),
-              isComplete: const Value(0),
-              completedAt: const Value(null),
-              isPr: const Value(0),
-            ))
-        .toList();
-    if (newBlocks.isNotEmpty) await repo.upsertBlocks(newBlocks);
-    if (newSets.isNotEmpty) await repo.upsertSets(newSets);
+    final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
+    await ref.read(sessionCreationServiceProvider).duplicateSession(
+          session,
+          targetIsoDate: formatIsoDate(DateTime.now()),
+          status: 'planned',
+          equipmentProfileId: activeProfileId,
+        );
   }
 
   Future<void> _confirmDeleteSession(
