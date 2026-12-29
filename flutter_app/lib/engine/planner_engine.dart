@@ -5,6 +5,7 @@ import 'engine_defs.dart';
 import 'engine_models.dart';
 import 'progression_engine.dart';
 import 'seeded_rng.dart';
+import 'time_crunch_engine.dart';
 
 class PlannerEngine {
   static const Map<String, Set<String>> _positionTransitions = {
@@ -170,7 +171,22 @@ class PlannerEngine {
               plateIncrement: request.plateIncrement,
             ),
         };
-        sessions.add(sess);
+        if (style.domain == 'load' && request.targetSessionMinutes != null) {
+          final compressed = TimeCrunchEngine.compressSession(
+            sess,
+            exMap,
+            targetMinutes: request.targetSessionMinutes!,
+          );
+          sessions.add(compressed.session);
+        } else if (style.domain == 'load') {
+          sessions.add(GeneratedSession(
+            dayLabel: sess.dayLabel,
+            blocks: sess.blocks,
+            estimatedMinutes: TimeCrunchEngine.estimateSessionMinutes(sess, exMap),
+          ));
+        } else {
+          sessions.add(sess);
+        }
       }
 
       final volume = style.domain == 'load'

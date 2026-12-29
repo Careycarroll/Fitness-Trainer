@@ -83,3 +83,10 @@
 - [ ] Confirm **Planner → Presets** shows all 12 curated Classic programs first (`GZCLP`, `PHUL`, `PHAT`, `Arnold Split`, `Bodyweight RR`, `Wendler 5/3/1 BBB`, `StrongLifts 5×5`, `Starting Strength`, `nSuns 5/3/1 LP`, `Metallicadpa 6-Day PPL`, `Lyle McDonald GBR`, `The Texas Method`) alongside existing Classic & 13 Jim Stoppani programs (26 total).
 - [ ] Schedule `Wendler 5/3/1 Boring But Big` or `nSuns 5/3/1 LP` and confirm `setRamps` expand into per-set working/AMRAP rows (`setType = 'amrap'` on top sets).
 - [ ] Schedule `GZCLP` and confirm T1/T3 final sets show the AMRAP badge (`+`).
+
+## Busy Gym One-Tap Equipment-Lockout Re-Router (#210)
+- [ ] In the workout logger AppBar, tap the `Icons.alt_route` button to open **Busy Gym Re-Router** and confirm the subtitle states the saved gym profile stays unchanged.
+- [ ] Tap an in-workout gear chip or station shortcut (e.g. `Squat / Power Rack`) and confirm only exercises with remaining incomplete sets using that gear are listed as impacted.
+- [ ] Verify the active amber strip (`Busy Gym: ... locked`) appears at the top of the logger body with `Edit` and `Clear`, and the AppBar icon displays the lockout count badge.
+- [ ] Apply a **Swap** and confirm replacement weights seed from prior history (or clear to empty) rather than carrying over the old exercise's barbell load; tap **Undo** on the 5-second snackbar to restore both blocks and sets.
+- [ ] Toggle an impacted lift to **Defer**, apply, and confirm its block moves to the end of the session order.

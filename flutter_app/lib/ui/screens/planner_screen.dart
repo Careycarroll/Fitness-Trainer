@@ -143,27 +143,61 @@ Future<void> _persistGeneratedSessions({
           roundsTarget: Value(blk.roundsTarget),
         ),
       );
-      for (final item in blk.items) {
-        final expanded = PresetExpander.expandItem(
-          item,
-          fallbackWeightKg: item.targetWeightKg,
-        );
-        for (final exp in expanded) {
-          setRows.add(
-            LoggedSetsCompanion.insert(
-              id: 'set_${_uuid.v4().substring(0, 8)}',
-              sessionId: sessId,
-              blockId: blkId,
-              exerciseId: exp.exerciseId,
-              orderIndex: setOrder++,
-              setType: Value(exp.setType),
-              weightKg: Value(exp.weightKg),
-              reps: Value(exp.reps),
-              durationSec: Value(exp.durationSec),
-              restSec: Value(exp.restSec),
-              rir: Value(exp.rir),
+      if (blk.blockType == 'superset' && blk.items.length >= 2) {
+        final expandedByItem = [
+          for (final item in blk.items)
+            PresetExpander.expandItem(
+              item,
+              fallbackWeightKg: item.targetWeightKg,
             ),
+        ];
+        final maxRounds = expandedByItem
+            .map((e) => e.length)
+            .fold<int>(0, (m, v) => v > m ? v : m);
+        for (var r = 0; r < maxRounds; r++) {
+          for (final list in expandedByItem) {
+            if (r >= list.length) continue;
+            final exp = list[r];
+            setRows.add(
+              LoggedSetsCompanion.insert(
+                id: 'set_${_uuid.v4().substring(0, 8)}',
+                sessionId: sessId,
+                blockId: blkId,
+                exerciseId: exp.exerciseId,
+                orderIndex: setOrder++,
+                setType: Value(exp.setType),
+                weightKg: Value(exp.weightKg),
+                reps: Value(exp.reps),
+                durationSec: Value(exp.durationSec),
+                restSec: Value(exp.restSec),
+                rir: Value(exp.rir),
+              ),
+            );
+          }
+        }
+      } else {
+        for (final item in blk.items) {
+          final expanded = PresetExpander.expandItem(
+            item,
+            fallbackWeightKg: item.targetWeightKg,
           );
+          for (final exp in expanded) {
+            setRows.add(
+              LoggedSetsCompanion.insert(
+                id: 'set_${_uuid.v4().substring(0, 8)}',
+                sessionId: sessId,
+                blockId: blkId,
+                exerciseId: exp.exerciseId,
+                orderIndex: setOrder++,
+                setType: Value(exp.setType),
+                weightKg: Value(exp.weightKg),
+                reps: Value(exp.reps),
+                durationSec: Value(exp.durationSec),
+                restSec: Value(exp.restSec),
+                rir: Value(exp.rir),
+              ),
+            );
+          }
         }
       }
     }

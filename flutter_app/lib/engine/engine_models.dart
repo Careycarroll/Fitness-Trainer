@@ -294,6 +294,7 @@ class PlanRequest {
   final Map<String, double> known1RmKg;
   final String weightUnit;
   final double plateIncrement;
+  final int? targetSessionMinutes;
 
   const PlanRequest({
     this.styleId = 'hypertrophy',
@@ -314,6 +315,7 @@ class PlanRequest {
     this.known1RmKg = const {},
     this.weightUnit = 'lb',
     this.plateIncrement = 5.0,
+    this.targetSessionMinutes,
   });
 }
 
@@ -415,10 +417,12 @@ class GeneratedBlock {
 class GeneratedSession {
   final String dayLabel;
   final List<GeneratedBlock> blocks;
+  final int? estimatedMinutes;
 
   const GeneratedSession({
     required this.dayLabel,
     required this.blocks,
+    this.estimatedMinutes,
   });
 
   factory GeneratedSession.fromJson(Map<String, dynamic> j) => GeneratedSession(
