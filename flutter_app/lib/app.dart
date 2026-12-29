@@ -18,6 +18,7 @@ import 'ui/screens/log_home_screen.dart';
 import 'ui/screens/meals_screen.dart';
 import 'ui/screens/planner_screen.dart';
 import 'ui/screens/settings_screen.dart';
+import 'ui/widgets/settings/settings_category.dart';
 import 'ui/screens/templates_screen.dart';
 import 'ui/screens/trends_screen.dart';
 import 'ui/screens/workout_logger_screen.dart';
@@ -43,7 +44,14 @@ final _routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/', builder: (_, __) => const LogHomeScreen()),
           GoRoute(path: '/plan', builder: (_, __) => const PlannerScreen()),
           GoRoute(path: '/trends', builder: (_, __) => const TrendsScreen()),
-          GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+          GoRoute(
+            path: '/settings',
+            builder: (_, state) => SettingsScreen(
+              initialCategory: SettingsCategory.fromQueryValue(
+                state.uri.queryParameters['section'],
+              ),
+            ),
+          ),
           GoRoute(path: '/catalog', builder: (_, __) => const CatalogScreen()),
           GoRoute(path: '/templates', builder: (_, __) => const TemplatesScreen()),
           GoRoute(

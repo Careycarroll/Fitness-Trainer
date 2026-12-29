@@ -16,10 +16,19 @@ import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../services/diagnostic_log_service.dart';
+import '../guide/guide_glossary_sheet.dart';
+import 'settings_category.dart';
 import 'trash_archive_sheet.dart';
 
 class SettingsDataSection extends ConsumerWidget {
-  const SettingsDataSection({super.key});
+  const SettingsDataSection({
+    super.key,
+    this.highlightedSectionId,
+    this.sectionKeys,
+  });
+
+  final String? highlightedSectionId;
+  final Map<String, GlobalKey>? sectionKeys;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,148 +36,195 @@ class SettingsDataSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _SectionTitle('Privacy & Security'),
-        const _SecurityLockCard(),
+        SettingsHighlightWrapper(
+          sectionId: 'security_lock',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: const _SecurityLockCard(),
+        ),
+        const SizedBox(height: 16),
+        const _SectionTitle('Cross-Device Folder Sync'),
+        SettingsHighlightWrapper(
+          sectionId: 'folder_sync',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: const _FolderSyncCard(),
+        ),
         const SizedBox(height: 16),
         const _SectionTitle('Backup & Auto-Backup'),
-        Consumer(
-          builder: (context, ref, _) {
-            final ab = ref.watch(autoBackupProvider);
-            final abNotifier = ref.read(autoBackupProvider.notifier);
-            return Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Auto-Backup after Workouts'),
-                      subtitle: Text(
-                        ab.folderUri == null
-                            ? 'Choose a folder to enable'
-                            : (ab.folderLabel ?? 'Selected folder'),
-                      ),
-                      value: ab.enabled && ab.folderUri != null,
-                      onChanged: abNotifier.setEnabled,
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.folder_outlined, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            ab.folderUri == null
-                                ? 'No folder selected'
-                                : (ab.folderLabel ?? 'Selected folder'),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+        SettingsHighlightWrapper(
+          sectionId: 'backup_auto',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: Consumer(
+            builder: (context, ref, _) {
+              final ab = ref.watch(autoBackupProvider);
+              final abNotifier = ref.read(autoBackupProvider.notifier);
+              return Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Auto-Backup after Workouts'),
+                        subtitle: Text(
+                          ab.folderUri == null
+                              ? 'Choose a folder to enable'
+                              : (ab.folderLabel ?? 'Selected folder'),
                         ),
-                        TextButton(
-                          onPressed: abNotifier.pickFolder,
-                          child: Text(ab.folderUri == null ? 'Choose' : 'Change'),
-                        ),
-                        if (ab.folderUri != null)
-                          TextButton(
-                            onPressed: ab.isRunning ? null : abNotifier.clearFolder,
-                            child: const Text('Disconnect'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final opt in const [(7, '7d'), (14, '14d'), (30, '30d'), (0, 'All')])
-                          ChoiceChip(
-                            label: Text(opt.$2),
-                            selected: ab.retentionCount == opt.$1,
-                            onSelected: (_) => abNotifier.setRetentionCount(opt.$1),
-                          ),
-                      ],
-                    ),
-                    if (ab.lastRunAt != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Last auto-backup: ${ab.lastRunAt}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        value: ab.enabled && ab.folderUri != null,
+                        onChanged: abNotifier.setEnabled,
                       ),
-                    ],
-                    if (ab.lastError != null && ab.lastError!.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Error: ${ab.lastError}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).colorScheme.error,
+                      Row(
+                        children: [
+                          const Icon(Icons.folder_outlined, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              ab.folderUri == null
+                                  ? 'No folder selected'
+                                  : (ab.folderLabel ?? 'Selected folder'),
+                              overflow: TextOverflow.ellipsis,
                             ),
+                          ),
+                          TextButton(
+                            onPressed: abNotifier.pickFolder,
+                            child: Text(ab.folderUri == null ? 'Choose' : 'Change'),
+                          ),
+                          if (ab.folderUri != null)
+                            TextButton(
+                              onPressed: ab.isRunning ? null : abNotifier.clearFolder,
+                              child: const Text('Disconnect'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final opt in const [(7, '7d'), (14, '14d'), (30, '30d'), (0, 'All')])
+                            ChoiceChip(
+                              label: Text(opt.$2),
+                              selected: ab.retentionCount == opt.$1,
+                              onSelected: (_) => abNotifier.setRetentionCount(opt.$1),
+                            ),
+                        ],
+                      ),
+                      if (ab.lastRunAt != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Last auto-backup: ${ab.lastRunAt}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                      if (ab.lastError != null && ab.lastError!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Error: ${ab.lastError}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      FilledButton.tonalIcon(
+                        icon: ab.isRunning
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.backup_outlined),
+                        label: const Text('Back Up Now'),
+                        onPressed: ab.folderUri == null || ab.isRunning
+                            ? null
+                            : () => abNotifier.runBackup(force: true),
+                      ),
+                      const Divider(height: 20),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.upload_file),
+                        label: const Text('Export JSON Backup'),
+                        onPressed: () => _exportBackup(context, ref),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.download),
+                        label: const Text('Import JSON Backup'),
+                        onPressed: () => _importBackup(context, ref),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    FilledButton.tonalIcon(
-                      icon: ab.isRunning
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.backup_outlined),
-                      label: const Text('Back Up Now'),
-                      onPressed: ab.folderUri == null || ab.isRunning
-                          ? null
-                          : () => abNotifier.runBackup(force: true),
-                    ),
-                    const Divider(height: 20),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.upload_file),
-                      label: const Text('Export JSON Backup'),
-                      onPressed: () => _exportBackup(context, ref),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.download),
-                      label: const Text('Import JSON Backup'),
-                      onPressed: () => _importBackup(context, ref),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
         const SizedBox(height: 16),
         const _SectionTitle('Export Training Data'),
-        const _ExportDataCard(),
-        const SizedBox(height: 16),
-        const _SectionTitle('Cross-Device Folder Sync'),
-        const _FolderSyncCard(),
-        const SizedBox(height: 16),
-        const _SectionTitle('Recently Deleted Workouts'),
-        Consumer(
-          builder: (context, ref, _) {
-            final count =
-                ref.watch(deletedSessionsProvider).valueOrNull?.length ?? 0;
-            return Card(
-              child: ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Recently Deleted (30-Day Trash)'),
-                subtitle: Text(
-                  count == 0
-                      ? 'No deleted workouts'
-                      : '$count workout${count == 1 ? '' : 's'} · tap to restore or purge',
-                ),
-                trailing: count > 0
-                    ? Badge(
-                        label: Text('$count'),
-                        child: const Icon(Icons.chevron_right),
-                      )
-                    : const Icon(Icons.chevron_right),
-                onTap: () => showTrashArchiveSheet(context),
-              ),
-            );
-          },
+        SettingsHighlightWrapper(
+          sectionId: 'export_data',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: const _ExportDataCard(),
         ),
         const SizedBox(height: 16),
-        const _SectionTitle('Diagnostics & Crash Log'),
-        const _DiagnosticsLogCard(),
+        const _SectionTitle('Recovery & Reference'),
+        SettingsHighlightWrapper(
+          sectionId: 'recovery_trash',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: Consumer(
+            builder: (context, ref, _) {
+              final count =
+                  ref.watch(deletedSessionsProvider).valueOrNull?.length ?? 0;
+              return Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('Recently Deleted (30-Day Trash)'),
+                  subtitle: Text(
+                    count == 0
+                        ? 'No deleted workouts'
+                        : '$count workout${count == 1 ? '' : 's'} · tap to restore or purge',
+                  ),
+                  trailing: count > 0
+                      ? Badge(
+                          label: Text('$count'),
+                          child: const Icon(Icons.chevron_right),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: () => showTrashArchiveSheet(context),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        SettingsHighlightWrapper(
+          sectionId: 'guide_reference',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('Training Guide & Glossary'),
+              subtitle: const Text('RIR, e1RM, MV/MEV/MAV/MRV, patterns, WODs & sync'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showGuideGlossarySheet(context),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SettingsHighlightWrapper(
+          sectionId: 'diagnostics_log',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: const _DiagnosticsLogCard(),
+        ),
       ],
     );
   }

@@ -9,11 +9,10 @@ import '../../../data/db/app_database.dart';
 import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
-import '../../../providers/feature_providers.dart';
-import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
 import 'plate_inventory_sheet.dart';
+import 'settings_category.dart';
 
 class _EquipmentCategory {
   final String title;
@@ -31,7 +30,14 @@ class _NewProfileResult {
 }
 
 class SettingsProfilesTab extends ConsumerStatefulWidget {
-  const SettingsProfilesTab({super.key});
+  const SettingsProfilesTab({
+    super.key,
+    this.highlightedSectionId,
+    this.sectionKeys,
+  });
+
+  final String? highlightedSectionId;
+  final Map<String, GlobalKey>? sectionKeys;
 
   @override
   ConsumerState<SettingsProfilesTab> createState() => _SettingsProfilesTabState();
@@ -287,54 +293,73 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
         }
 
         final q = _query.trim().toLowerCase();
-        final isWide = MediaQuery.sizeOf(context).width >= 840;
 
         final profilePaneWidgets = <Widget>[
-          const _MyProfileCard(),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text('Gym Profiles', style: Theme.of(context).textTheme.titleMedium),
-              ),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('New Gym'),
-                onPressed: () async {
-                  final result = await _promptNewProfile(context, profiles, active);
-                  if (result == null || result.name.trim().isEmpty) return;
-                  final id = 'custom-${const Uuid().v4().substring(0, 8)}';
-                  final sorted = result.equipment.toSet().toList()..sort();
-                  await repo.upsertProfile(
-                    EquipmentProfilesCompanion.insert(
-                      id: id,
-                      name: result.name.trim(),
-                      availableJson: Value(jsonEncode(sorted)),
-                      isCustom: const Value(true),
-                      isActive: const Value(false),
-                      updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+          SettingsHighlightWrapper(
+            sectionId: 'gym_profiles',
+            highlightedSectionId: widget.highlightedSectionId,
+            sectionKeys: widget.sectionKeys,
+            child: Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Gym Profiles',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('New Gym'),
+                          onPressed: () async {
+                            final result = await _promptNewProfile(context, profiles, active);
+                            if (result == null || result.name.trim().isEmpty) return;
+                            final id = 'custom-${const Uuid().v4().substring(0, 8)}';
+                            final sorted = result.equipment.toSet().toList()..sort();
+                            await repo.upsertProfile(
+                              EquipmentProfilesCompanion.insert(
+                                id: id,
+                                name: result.name.trim(),
+                                availableJson: Value(jsonEncode(sorted)),
+                                isCustom: const Value(true),
+                                isActive: const Value(false),
+                                updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                              ),
+                            );
+                            await repo.setActiveProfile(id);
+                          },
+                        ),
+                      ],
                     ),
-                  );
-                  await repo.setActiveProfile(id);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in profiles)
-                ChoiceChip(
-                  label: Text('${p.name} (${_decodeEquip(p.availableJson).length})'),
-                  selected: p.isActive,
-                  onSelected: (_) => repo.setActiveProfile(p.id),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in profiles)
+                          ChoiceChip(
+                            label: Text('${p.name} (${_decodeEquip(p.availableJson).length})'),
+                            selected: p.isActive,
+                            onSelected: (_) => repo.setActiveProfile(p.id),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
           if (active != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             () {
               final activeInv = plateInventories[active.id] ??
                   GymPlateInventory(
@@ -347,142 +372,163 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
                   : 'Plates: Home Stock · max ${WorkoutLogic.formatNum(activeInv.maxBarbellLoad(unit))} $unit';
               final activeThemePreset =
                   themeOverrides[active.id] ?? GymThemePreset.inherit;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  active.name,
-                                  style: Theme.of(context).textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  matchingExerciseCount != null
-                                      ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
-                                      : '${activeEquip.length} / $totalCount items selected',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  plateSummary,
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                        color: activeInv.isUnlimited
-                                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                                            : Theme.of(context).colorScheme.primary,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Plate inventory',
-                            icon: const Icon(Icons.donut_large_outlined, size: 20),
-                            onPressed: () async {
-                              final updated = await showPlateInventorySheet(
-                                context,
-                                profileName: active.name,
-                                initial: activeInv,
-                                unit: unit,
-                              );
-                              if (updated != null) {
-                                await ref
-                                    .read(plateInventoriesProvider.notifier)
-                                    .saveInventory(active.id, updated);
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Rename gym profile',
-                            icon: const Icon(Icons.edit_outlined, size: 20),
-                            onPressed: () async {
-                              final renamed = await _promptRenameProfile(context, active.name);
-                              if (renamed == null || renamed.trim().isEmpty) return;
-                              await repo.upsertProfile(
-                                EquipmentProfilesCompanion(
-                                  id: Value(active.id),
-                                  name: Value(renamed.trim()),
-                                  availableJson: Value(active.availableJson),
-                                  isCustom: Value(active.isCustom),
-                                  isActive: Value(active.isActive),
-                                  updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                                ),
-                              );
-                            },
-                          ),
-                          if (profiles.length > 1)
-                            IconButton(
-                              tooltip: 'Delete gym profile',
-                              icon: const Icon(Icons.delete_outline, size: 20),
-                              onPressed: () async {
-                                final confirmed = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: const Text('Delete Gym Profile?'),
-                                    content: Text('Remove "${active.name}"? This cannot be undone.'),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.of(ctx).pop(false),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () => Navigator.of(ctx).pop(true),
-                                        child: const Text('Delete'),
-                                      ),
-                                    ],
+              return SettingsHighlightWrapper(
+                sectionId: 'active_gym',
+                highlightedSectionId: widget.highlightedSectionId,
+                sectionKeys: widget.sectionKeys,
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    active.name,
+                                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                   ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    matchingExerciseCount != null
+                                        ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
+                                        : '${activeEquip.length} / $totalCount items selected',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    plateSummary,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: activeInv.isUnlimited
+                                              ? Theme.of(context).colorScheme.onSurfaceVariant
+                                              : Theme.of(context).colorScheme.primary,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Plate inventory',
+                              icon: const Icon(Icons.donut_large_outlined, size: 20),
+                              onPressed: () async {
+                                final updated = await showPlateInventorySheet(
+                                  context,
+                                  profileName: active.name,
+                                  initial: activeInv,
+                                  unit: unit,
                                 );
-                                if (confirmed == true) {
-                                  await repo.deleteProfile(active.id);
+                                if (updated != null) {
                                   await ref
                                       .read(plateInventoriesProvider.notifier)
-                                      .resetInventory(active.id);
-                                  await ref
-                                      .read(gymThemeOverridesProvider.notifier)
-                                      .setPreset(active.id, GymThemePreset.inherit);
+                                      .saveInventory(active.id, updated);
                                 }
                               },
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: DropdownButtonFormField<GymThemePreset>(
-                          key: ValueKey('gym_theme_${active.id}_${activeThemePreset.id}'),
-                          initialValue: activeThemePreset,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Theme Preset (when Auto-Switch is on)',
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                            helperText: prefs.autoSwitchThemeByGym
-                                ? 'Active: auto-switching enabled in Preferences'
-                                : 'Enable "Auto-Switch Theme by Gym" in Preferences to apply',
-                          ),
-                          items: [
-                            for (final preset in GymThemePreset.values)
-                              DropdownMenuItem(
-                                value: preset,
-                                child: Text(preset.label),
+                            IconButton(
+                              tooltip: 'Rename gym profile',
+                              icon: const Icon(Icons.edit_outlined, size: 20),
+                              onPressed: () async {
+                                final renamed = await _promptRenameProfile(context, active.name);
+                                if (renamed == null || renamed.trim().isEmpty) return;
+                                await repo.upsertProfile(
+                                  EquipmentProfilesCompanion(
+                                    id: Value(active.id),
+                                    name: Value(renamed.trim()),
+                                    availableJson: Value(active.availableJson),
+                                    isCustom: Value(active.isCustom),
+                                    isActive: Value(active.isActive),
+                                    updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                                  ),
+                                );
+                              },
+                            ),
+                            if (profiles.length > 1)
+                              IconButton(
+                                tooltip: 'Delete gym profile',
+                                icon: const Icon(Icons.delete_outline, size: 20),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Delete Gym Profile?'),
+                                      content: Text('Remove "${active.name}"? This cannot be undone.'),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () => Navigator.of(ctx).pop(true),
+                                          child: const Text('Delete'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed == true) {
+                                    await repo.deleteProfile(active.id);
+                                    await ref
+                                        .read(plateInventoriesProvider.notifier)
+                                        .resetInventory(active.id);
+                                    await ref
+                                        .read(gymThemeOverridesProvider.notifier)
+                                        .setPreset(active.id, GymThemePreset.inherit);
+                                  }
+                                },
                               ),
                           ],
-                          onChanged: (next) {
-                            if (next == null) return;
-                            ref
-                                .read(gymThemeOverridesProvider.notifier)
-                                .setPreset(active.id, next);
-                          },
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: DropdownButtonFormField<GymThemePreset>(
+                            key: ValueKey('gym_theme_${active.id}_${activeThemePreset.id}'),
+                            initialValue: activeThemePreset,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Per-Gym Theme Preset',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: [
+                              for (final preset in GymThemePreset.values)
+                                DropdownMenuItem(
+                                  value: preset,
+                                  child: Text(preset.label),
+                                ),
+                            ],
+                            onChanged: (next) {
+                              if (next == null) return;
+                              ref
+                                  .read(gymThemeOverridesProvider.notifier)
+                                  .setPreset(active.id, next);
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text('Auto-Switch Theme by Gym'),
+                            subtitle: const Text(
+                              'Apply this gym’s preset automatically when active',
+                            ),
+                            value: prefs.autoSwitchThemeByGym,
+                            onChanged: ref
+                                .read(appPreferencesProvider.notifier)
+                                .setAutoSwitchThemeByGym,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -611,35 +657,33 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
           ],
         ];
 
-        if (isWide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 390,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: profilePaneWidgets,
-                ),
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: equipmentPaneWidgets,
-                ),
-              ),
-            ],
-          );
-        }
-
-        return ListView(
-          padding: const EdgeInsets.all(16),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...profilePaneWidgets,
             if (equipmentPaneWidgets.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              ...equipmentPaneWidgets,
+              const SizedBox(height: 16),
+              SettingsHighlightWrapper(
+                sectionId: 'equipment_inventory',
+                highlightedSectionId: widget.highlightedSectionId,
+                sectionKeys: widget.sectionKeys,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Equipment Inventory ($totalCount items)',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    ...equipmentPaneWidgets,
+                  ],
+                ),
+              ),
             ],
           ],
         );
@@ -752,120 +796,6 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MyProfileCard extends ConsumerWidget {
-  const _MyProfileCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(profileSummaryProvider);
-    final unit = ref.watch(appPreferencesProvider).weightUnit;
-    final bwText = summary.latestBodyweightKg != null
-        ? '${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(summary.latestBodyweightKg, unit))} $unit'
-        : '—';
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'My Profile',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.monitor_weight_outlined, size: 18),
-                  label: const Text('Log Weight'),
-                  onPressed: () => _logWeight(context, ref, unit),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _ProfileStat('Workouts', '${summary.completedWorkoutsCount}'),
-                _ProfileStat('Bodyweight', bwText),
-                _ProfileStat('1RMs', '${summary.known1RmCount}'),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Active Gym: ${summary.activeGymName} (${summary.activeEquipmentCount} items)',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _logWeight(BuildContext context, WidgetRef ref, String unit) async {
-    final tc = TextEditingController();
-    final val = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Log Bodyweight ($unit)'),
-        content: TextField(
-          controller: tc,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(suffixText: unit),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(double.tryParse(tc.text.trim())),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (val == null || val <= 0) return;
-    final kg = WorkoutLogic.displayToKg(val, unit);
-    if (kg == null) return;
-    await ref.read(dataRepositoryProvider).upsertBodyMetric(
-          BodyMetricsCompanion.insert(
-            id: 'bw_${const Uuid().v4().substring(0, 8)}',
-            date: formatIsoDate(DateTime.now()),
-            weightKg: kg,
-          ),
-        );
-  }
-}
-
-class _ProfileStat extends StatelessWidget {
-  const _ProfileStat(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      ],
     );
   }
 }

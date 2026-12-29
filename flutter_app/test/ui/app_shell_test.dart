@@ -38,10 +38,16 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Preferences'));
+    await tester.tap(find.text('Training & Logger'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('kg'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Appearance & Accessibility'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('225 kg'), findsOneWidget);

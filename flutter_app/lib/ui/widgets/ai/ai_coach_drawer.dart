@@ -189,7 +189,7 @@ class _AiCoachDrawerState extends ConsumerState<AiCoachDrawer> {
                         label: const Text('Configure in Settings'),
                         onPressed: () {
                           Navigator.of(context).maybePop();
-                          context.go('/settings');
+                          context.go('/settings?section=aiCoach');
                         },
                       ),
                     ],
