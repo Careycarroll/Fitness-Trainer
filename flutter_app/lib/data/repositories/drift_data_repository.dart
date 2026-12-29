@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../db/app_database.dart';
 import '../models/backup_payload.dart';
 import '../../engine/sync_merge_engine.dart';
+import '../../services/secure_secret_store.dart';
 import 'data_repository.dart';
 
 const String kSyncTombstonesKey = 'sync_tombstones_v1';
@@ -395,7 +396,10 @@ class DriftDataRepository implements DataRepository {
       final meals = await db.select(db.mealLogs).get();
       final customEx = await db.select(db.customExercises).get();
       final gymSetups = await db.select(db.exerciseGymSetups).get();
-      final settingsMap = {for (final r in settings) r.key: r.valueJson};
+      final settingsMap = {
+        for (final r in settings)
+          if (!SecretRedactor.isSecretSettingKey(r.key)) r.key: r.valueJson,
+      };
       Map<String, String> tombstones = const {};
       final rawTomb = settingsMap[kSyncTombstonesKey];
       if (rawTomb != null && rawTomb.trim().isNotEmpty) {

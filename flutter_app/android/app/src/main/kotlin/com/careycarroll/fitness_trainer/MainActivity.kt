@@ -27,14 +27,14 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.KeyEvent
 import android.view.WindowManager
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
+class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     companion object {
         private const val CHANNEL = "com.careycarroll.fitness_trainer/auto_backup"
         private const val AUDIO_CHANNEL = "com.careycarroll.fitness_trainer/audio_cues"

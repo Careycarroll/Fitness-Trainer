@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'secure_secret_store.dart';
+
 /// Local ring-buffer crash and diagnostic log (`#266`).
 ///
 /// Stores up to [maxEntries] entries (capped at [maxBytes] on disk) in
@@ -74,12 +76,13 @@ class DiagnosticLogService {
 
   Future<void> _append(String level, String tag, String message, [StackTrace? stack]) {
     final ts = DateTime.now().toUtc().toIso8601String();
-    final buf = StringBuffer('[$ts] [$level] [$tag] $message');
+    final safeMessage = SecretRedactor.redact(message);
+    final buf = StringBuffer('[$ts] [$level] [$tag] $safeMessage');
     if (stack != null) {
       final frames = stack
           .toString()
           .split('\n')
-          .map((l) => l.trimRight())
+          .map((l) => SecretRedactor.redact(l.trimRight()))
           .where((l) => l.isNotEmpty)
           .take(8);
       for (final frame in frames) {

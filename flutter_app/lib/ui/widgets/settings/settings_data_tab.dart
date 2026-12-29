@@ -7,8 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/backup_payload.dart';
+import '../../../engine/session_export_engine.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/auto_backup_provider.dart';
+import '../../../providers/export_helpers.dart';
+import '../../../providers/security_providers.dart';
+import '../../../providers/session_providers.dart';
+import '../../../providers/settings_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../services/diagnostic_log_service.dart';
 import 'trash_archive_sheet.dart';
@@ -21,6 +26,9 @@ class SettingsDataSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const _SectionTitle('Privacy & Security'),
+        const _SecurityLockCard(),
+        const SizedBox(height: 16),
         const _SectionTitle('Backup & Auto-Backup'),
         Consumer(
           builder: (context, ref, _) {
@@ -117,6 +125,9 @@ class SettingsDataSection extends ConsumerWidget {
             );
           },
         ),
+        const SizedBox(height: 16),
+        const _SectionTitle('Export Training Data'),
+        const _ExportDataCard(),
         const SizedBox(height: 16),
         const _SectionTitle('Cross-Device Folder Sync'),
         const _FolderSyncCard(),
@@ -530,6 +541,287 @@ class _DiagnosticsLogCardState extends State<_DiagnosticsLogCard> {
                     style: TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                   onPressed: _entries.isEmpty ? null : () => _clearLog(context),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SecurityLockCard extends ConsumerWidget {
+  const _SecurityLockCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final supportedAsync = ref.watch(deviceSupportsLockProvider);
+    final isSupported = supportedAsync.valueOrNull ?? false;
+    final prefs = ref.watch(appPreferencesProvider);
+    final lockState = ref.watch(appLockControllerProvider);
+    final lockCtrl = ref.read(appLockControllerProvider.notifier);
+    final prefsNotifier = ref.read(appPreferencesProvider.notifier);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('App Lock (Biometrics / Passcode)'),
+              subtitle: Text(
+                supportedAsync.isLoading
+                    ? 'Checking device lock screen…'
+                    : isSupported
+                        ? 'Require biometrics or device passcode when opening the app'
+                        : 'No device lock screen configured',
+              ),
+              value: prefs.appLockEnabled,
+              onChanged: (!isSupported && !prefs.appLockEnabled)
+                  ? null
+                  : (enable) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final ok = enable
+                          ? await lockCtrl.enableLock()
+                          : await lockCtrl.disableLock();
+                      if (!ok && context.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              enable
+                                  ? 'Could not enable App Lock. Verification required.'
+                                  : 'Could not disable App Lock. Verification required.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+            ),
+            if (prefs.appLockEnabled) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Re-lock after backgrounding',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('Now')),
+                  ButtonSegment(value: 60, label: Text('1 min')),
+                  ButtonSegment(value: 300, label: Text('5 min')),
+                  ButtonSegment(value: 900, label: Text('15 min')),
+                ],
+                selected: {
+                  const [0, 60, 300, 900].contains(prefs.appLockGraceSec)
+                      ? prefs.appLockGraceSec
+                      : 60,
+                },
+                onSelectionChanged: (s) =>
+                    prefsNotifier.setAppLockGraceSec(s.first),
+              ),
+            ],
+            if (lockState.lastError != null && !lockState.isLocked) ...[
+              const SizedBox(height: 8),
+              Text(
+                lockState.lastError!,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: scheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExportDataCard extends ConsumerStatefulWidget {
+  const _ExportDataCard();
+
+  @override
+  ConsumerState<_ExportDataCard> createState() => _ExportDataCardState();
+}
+
+class _ExportDataCardState extends ConsumerState<_ExportDataCard> {
+  bool _last30DaysOnly = false;
+  bool _busy = false;
+
+  ExportOptions _options() {
+    final prefs = ref.read(appPreferencesProvider);
+    return ExportOptions(
+      weightUnit: prefs.weightUnit,
+      distanceUnit: prefs.distanceUnit,
+    );
+  }
+
+  String? _sinceDateIso() {
+    if (!_last30DaysOnly) return null;
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    return formatIsoDate(cutoff);
+  }
+
+  Future<void> _exportCsv() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(dataRepositoryProvider);
+      final catalog = ref.read(exercisesProvider).valueOrNull ?? const {};
+      final sessions = await loadCompletedExportableSessions(
+        repo: repo,
+        catalog: catalog,
+        sinceDate: _sinceDateIso(),
+      );
+      final csv = SessionExportEngine.toCsv(sessions, options: _options());
+      final today = formatIsoDate(DateTime.now());
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Training History (CSV)',
+        fileName: 'fitness-trainer-history-$today.csv',
+        type: FileType.custom,
+        allowedExtensions: ['csv'],
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+      );
+      if (path != null && !path.startsWith('content://')) {
+        await File(path).writeAsString(csv);
+      }
+      if (path != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Exported ${sessions.length} completed workout(s) to CSV.')),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportObsidian() async {
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Export Obsidian Markdown'),
+        content: const Text(
+          'Export a single combined .md file or write individual dated notes into your Obsidian vault folder.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop('folder'),
+            child: const Text('Vault Folder'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop('single'),
+            child: const Text('Single .md File'),
+          ),
+        ],
+      ),
+    );
+    if (mode == null || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(dataRepositoryProvider);
+      final catalog = ref.read(exercisesProvider).valueOrNull ?? const {};
+      final sessions = await loadCompletedExportableSessions(
+        repo: repo,
+        catalog: catalog,
+        sinceDate: _sinceDateIso(),
+      );
+      final opts = _options();
+      final today = formatIsoDate(DateTime.now());
+
+      if (mode == 'single') {
+        final md = SessionExportEngine.toCombinedObsidianMarkdown(
+          sessions,
+          options: opts,
+        );
+        final path = await FilePicker.platform.saveFile(
+          dialogTitle: 'Export Obsidian Markdown',
+          fileName: 'fitness-trainer-workouts-$today.md',
+          type: FileType.custom,
+          allowedExtensions: ['md'],
+          bytes: Uint8List.fromList(utf8.encode(md)),
+        );
+        if (path != null && !path.startsWith('content://')) {
+          await File(path).writeAsString(md);
+        }
+        if (path != null) {
+          messenger.showSnackBar(
+            SnackBar(content: Text('Exported ${sessions.length} workout(s) to Markdown.')),
+          );
+        }
+      } else {
+        final dirPath = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: 'Choose Obsidian Vault Folder',
+        );
+        if (dirPath == null) return;
+        final bundle = SessionExportEngine.toObsidianBundle(
+          sessions,
+          options: opts,
+        );
+        for (final entry in bundle.entries) {
+          await File('$dirPath/${entry.key}').writeAsString(entry.value);
+        }
+        messenger.showSnackBar(
+          SnackBar(content: Text('Wrote ${bundle.length} Obsidian note(s) to folder.')),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Markdown export failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('All time'),
+                  selected: !_last30DaysOnly,
+                  onSelected: _busy ? null : (_) => setState(() => _last30DaysOnly = false),
+                ),
+                ChoiceChip(
+                  label: const Text('Last 30 days'),
+                  selected: _last30DaysOnly,
+                  onSelected: _busy ? null : (_) => setState(() => _last30DaysOnly = true),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.table_chart_outlined, size: 18),
+                  label: const Text('Export History (CSV)'),
+                  onPressed: _busy ? null : _exportCsv,
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('Export Obsidian Markdown'),
+                  onPressed: _busy ? null : _exportObsidian,
                 ),
               ],
             ),

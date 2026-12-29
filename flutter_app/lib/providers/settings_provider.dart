@@ -76,6 +76,8 @@ class AppPreferencesState {
   final bool autoSwitchThemeByGym;
   final bool colorblindStatusIconsEnabled;
   final bool timerVisualPulseEnabled;
+  final bool appLockEnabled;
+  final int appLockGraceSec;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -111,6 +113,8 @@ class AppPreferencesState {
     this.autoSwitchThemeByGym = false,
     this.colorblindStatusIconsEnabled = false,
     this.timerVisualPulseEnabled = true,
+    this.appLockEnabled = false,
+    this.appLockGraceSec = 60,
   });
 
   AppPreferencesState copyWith({
@@ -147,6 +151,8 @@ class AppPreferencesState {
     bool? autoSwitchThemeByGym,
     bool? colorblindStatusIconsEnabled,
     bool? timerVisualPulseEnabled,
+    bool? appLockEnabled,
+    int? appLockGraceSec,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -190,6 +196,8 @@ class AppPreferencesState {
             colorblindStatusIconsEnabled ?? this.colorblindStatusIconsEnabled,
         timerVisualPulseEnabled:
             timerVisualPulseEnabled ?? this.timerVisualPulseEnabled,
+        appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+        appLockGraceSec: appLockGraceSec ?? this.appLockGraceSec,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -212,6 +220,8 @@ class AppPreferencesState {
         'lightTheme': lightTheme.id,
         'autoSwitchThemeByGym': autoSwitchThemeByGym,
         'colorblindStatusIconsEnabled': colorblindStatusIconsEnabled,
+        'appLockEnabled': appLockEnabled,
+        'appLockGraceSec': appLockGraceSec,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -239,10 +249,14 @@ class AppPreferencesState {
 
 class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   AppPreferencesNotifier(this._repo) : super(const AppPreferencesState()) {
-    _load();
+    _ready = _load();
   }
 
   final DataRepository _repo;
+  late final Future<void> _ready;
+
+  /// Resolves once persisted preferences have loaded from SQLite.
+  Future<void> get ready => _ready;
 
   Future<void> _load() async {
     final prefsRaw = await _repo.getSetting('app_preferences');
@@ -284,6 +298,9 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           colorblindStatusIconsEnabled:
               (j['colorblindStatusIconsEnabled'] as bool?) ??
                   next.colorblindStatusIconsEnabled,
+          appLockEnabled: (j['appLockEnabled'] as bool?) ?? next.appLockEnabled,
+          appLockGraceSec: (j['appLockGraceSec'] as num?)?.toInt() ??
+              next.appLockGraceSec,
         );
       } catch (_) {}
     }
@@ -529,6 +546,16 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setTimerVisualPulseEnabled(bool enabled) async {
     state = state.copyWith(timerVisualPulseEnabled: enabled);
     await _saveTrainingDefaults();
+  }
+
+  Future<void> setAppLockEnabled(bool enabled) async {
+    state = state.copyWith(appLockEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setAppLockGraceSec(int seconds) async {
+    state = state.copyWith(appLockGraceSec: seconds);
+    await _savePrefs();
   }
 }
 

@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -9,9 +12,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/db/app_database.dart';
 import '../../engine/planner_engine.dart';
+import '../../engine/session_export_engine.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/coaching_provider.dart';
 import '../../providers/engine_providers.dart';
+import '../../providers/export_helpers.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
@@ -196,6 +201,12 @@ class LogHomeScreen extends ConsumerWidget {
                       onReschedule: () => _rescheduleSession(context, ref, s),
                       onDuplicateToToday: () => _duplicateToToday(context, ref, s),
                       onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
+                      onExportMarkdown: s.status == 'completed'
+                          ? () => _exportSingleSession(context, ref, s, 'md')
+                          : null,
+                      onExportCsv: s.status == 'completed'
+                          ? () => _exportSingleSession(context, ref, s, 'csv')
+                          : null,
                       onDelete: () => _confirmDeleteSession(context, ref, s),
                       onDeletePlan: (s.status == 'planned' && s.planId != null)
                           ? () => _confirmDeletePlan(context, ref, s)
@@ -647,6 +658,84 @@ class LogHomeScreen extends ConsumerWidget {
     );
     if (picked == null) return;
     await ref.read(dataRepositoryProvider).rescheduleSession(session.id, formatIsoDate(picked));
+  }
+
+  Future<void> _exportSingleSession(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+    String format,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final repo = ref.read(dataRepositoryProvider);
+      final catalog = ref.read(exercisesProvider).valueOrNull ?? const {};
+      final prefs = ref.read(appPreferencesProvider);
+      final blocks = await repo.watchBlocks(session.id).first;
+      final sets = await repo.watchSets(session.id).first;
+      final dto = buildExportableSession(
+        session: session,
+        blocks: blocks,
+        sets: sets,
+        catalog: catalog,
+      );
+      final opts = ExportOptions(
+        weightUnit: prefs.weightUnit,
+        distanceUnit: prefs.distanceUnit,
+      );
+      final content = format == 'csv'
+          ? SessionExportEngine.toCsv([dto], options: opts)
+          : SessionExportEngine.toObsidianMarkdown(dto, options: opts);
+      final ext = format == 'csv' ? 'csv' : 'md';
+      final slug = session.title
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      final fileName = '${session.date}-${slug.isEmpty ? 'workout' : slug}.$ext';
+
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Workout (.$ext)',
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: [ext],
+        bytes: Uint8List.fromList(utf8.encode(content)),
+      );
+      if (path == null) return;
+      if (!path.startsWith('content://')) {
+        await File(path).writeAsString(content);
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text('Exported "${session.title}" to $fileName.')),
+      );
+    } catch (e) {
+      if (format == 'md') {
+        try {
+          final repo = ref.read(dataRepositoryProvider);
+          final catalog = ref.read(exercisesProvider).valueOrNull ?? const {};
+          final prefs = ref.read(appPreferencesProvider);
+          final blocks = await repo.watchBlocks(session.id).first;
+          final sets = await repo.watchSets(session.id).first;
+          final md = SessionExportEngine.toObsidianMarkdown(
+            buildExportableSession(
+              session: session,
+              blocks: blocks,
+              sets: sets,
+              catalog: catalog,
+            ),
+            options: ExportOptions(
+              weightUnit: prefs.weightUnit,
+              distanceUnit: prefs.distanceUnit,
+            ),
+          );
+          await Clipboard.setData(ClipboardData(text: md));
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Copied workout Markdown to clipboard.')),
+          );
+          return;
+        } catch (_) {}
+      }
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
   }
 
   Future<void> _duplicateToToday(

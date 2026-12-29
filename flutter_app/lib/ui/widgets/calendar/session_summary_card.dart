@@ -14,6 +14,8 @@ class SessionSummaryCard extends StatelessWidget {
     this.onViewReplay,
     this.onReopen,
     this.onSaveAsTemplate,
+    this.onExportMarkdown,
+    this.onExportCsv,
     this.onDeletePlan,
   });
 
@@ -26,6 +28,8 @@ class SessionSummaryCard extends StatelessWidget {
   final VoidCallback? onViewReplay;
   final VoidCallback? onReopen;
   final VoidCallback? onSaveAsTemplate;
+  final VoidCallback? onExportMarkdown;
+  final VoidCallback? onExportCsv;
   final VoidCallback? onDeletePlan;
 
   @override
@@ -100,6 +104,10 @@ class SessionSummaryCard extends StatelessWidget {
                     onDuplicateToToday();
                   case 'save_template':
                     onSaveAsTemplate?.call();
+                  case 'export_md':
+                    onExportMarkdown?.call();
+                  case 'export_csv':
+                    onExportCsv?.call();
                   case 'delete':
                     onDelete();
                   case 'delete_plan':
@@ -119,6 +127,16 @@ class SessionSummaryCard extends StatelessWidget {
                   const PopupMenuItem(
                     value: 'save_template',
                     child: Text('Save as Template'),
+                  ),
+                if (session.status == 'completed' && onExportMarkdown != null)
+                  const PopupMenuItem(
+                    value: 'export_md',
+                    child: Text('Export as Markdown (.md)'),
+                  ),
+                if (session.status == 'completed' && onExportCsv != null)
+                  const PopupMenuItem(
+                    value: 'export_csv',
+                    child: Text('Export as CSV (.csv)'),
                   ),
                 const PopupMenuItem(value: 'delete', child: Text('Delete Workout')),
                 if (onDeletePlan != null)

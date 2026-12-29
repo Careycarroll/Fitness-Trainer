@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'providers/app_providers.dart';
+import 'providers/security_providers.dart';
 import 'providers/session_providers.dart';
 import 'providers/settings_provider.dart';
 import 'providers/sync_provider.dart';
@@ -24,6 +25,7 @@ import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/a11y/timer_edge_pulse_overlay.dart';
 import 'ui/widgets/command_palette_dialog.dart';
+import 'ui/widgets/security/app_lock_overlay.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -106,7 +108,11 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final now = DateTime.now();
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      ref.read(appLockControllerProvider.notifier).onAppPaused(now);
+    } else if (state == AppLifecycleState.resumed) {
+      ref.read(appLockControllerProvider.notifier).onAppResumed(now);
       ref.read(restTimerProvider.notifier).syncFromWallClock();
       unawaited(ref.read(syncProvider.notifier).syncIfDue());
     }
@@ -181,8 +187,10 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
           bindings: bindings,
           child: Focus(
             autofocus: true,
-            child: TimerEdgePulseOverlay(
-              child: child ?? const SizedBox.shrink(),
+            child: AppLockOverlay(
+              child: TimerEdgePulseOverlay(
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         );
