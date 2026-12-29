@@ -1,0 +1,557 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../data/models/backup_payload.dart';
+import '../../../providers/app_providers.dart';
+import '../../../providers/auto_backup_provider.dart';
+import '../../../providers/sync_provider.dart';
+import '../../../services/diagnostic_log_service.dart';
+import 'trash_archive_sheet.dart';
+
+class SettingsDataSection extends ConsumerWidget {
+  const SettingsDataSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Backup & Auto-Backup'),
+        Consumer(
+          builder: (context, ref, _) {
+            final ab = ref.watch(autoBackupProvider);
+            final abNotifier = ref.read(autoBackupProvider.notifier);
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Auto-Backup after Workouts'),
+                      subtitle: Text(
+                        ab.folderLabel ?? 'Choose a folder to enable',
+                      ),
+                      value: ab.enabled,
+                      onChanged: abNotifier.setEnabled,
+                    ),
+                    Row(
+                      children: [
+                        const Icon(Icons.folder_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ab.folderLabel ?? 'No folder selected',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: abNotifier.pickFolder,
+                          child: Text(ab.folderUri == null ? 'Choose' : 'Change'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final opt in const [(7, '7d'), (14, '14d'), (30, '30d'), (0, 'All')])
+                          ChoiceChip(
+                            label: Text(opt.$2),
+                            selected: ab.retentionCount == opt.$1,
+                            onSelected: (_) => abNotifier.setRetentionCount(opt.$1),
+                          ),
+                      ],
+                    ),
+                    if (ab.lastRunAt != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Last auto-backup: ${ab.lastRunAt}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    if (ab.lastError != null && ab.lastError!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Error: ${ab.lastError}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    FilledButton.tonalIcon(
+                      icon: ab.isRunning
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.backup_outlined),
+                      label: const Text('Back Up Now'),
+                      onPressed: ab.folderUri == null || ab.isRunning
+                          ? null
+                          : () => abNotifier.runBackup(force: true),
+                    ),
+                    const Divider(height: 20),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.upload_file),
+                      label: const Text('Export JSON Backup'),
+                      onPressed: () => _exportBackup(context, ref),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.download),
+                      label: const Text('Import JSON Backup'),
+                      onPressed: () => _importBackup(context, ref),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        const _SectionTitle('Cross-Device Folder Sync'),
+        const _FolderSyncCard(),
+        const SizedBox(height: 16),
+        const _SectionTitle('Recently Deleted Workouts'),
+        Consumer(
+          builder: (context, ref, _) {
+            final count =
+                ref.watch(deletedSessionsProvider).valueOrNull?.length ?? 0;
+            return Card(
+              child: ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Recently Deleted (30-Day Trash)'),
+                subtitle: Text(
+                  count == 0
+                      ? 'No deleted workouts'
+                      : '$count workout${count == 1 ? '' : 's'} · tap to restore or purge',
+                ),
+                trailing: count > 0
+                    ? Badge(
+                        label: Text('$count'),
+                        child: const Icon(Icons.chevron_right),
+                      )
+                    : const Icon(Icons.chevron_right),
+                onTap: () => showTrashArchiveSheet(context),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        const _SectionTitle('Diagnostics & Crash Log'),
+        const _DiagnosticsLogCard(),
+      ],
+    );
+  }
+
+  Future<void> _exportBackup(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final repo = ref.read(dataRepositoryProvider);
+      final payload = await repo.exportSnapshot();
+      final jsonStr = payload.toPrettyJson();
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Fitness Trainer Backup',
+        fileName: 'fitness_trainer_backup_v3.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (path == null) return;
+      await File(path).writeAsString(jsonStr);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Backup exported (${payload.sessions.length} sessions).')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _importBackup(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      final path = result?.files.single.path;
+      if (path == null) return;
+      final raw = await File(path).readAsString();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final payload = BackupPayload.fromJson(decoded);
+      if (!context.mounted) return;
+      final mode = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore Backup'),
+          content: Text(
+            'Found ${payload.sessions.length} sessions, '
+            '${payload.sets.length} sets, '
+            '${payload.templates.length} templates, '
+            '${payload.customExercises.length} custom exercises, '
+            '${payload.meals.length} meals.\n\n'
+            'Choose how to restore:',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(ctx).colorScheme.error,
+              ),
+              onPressed: () => Navigator.of(ctx).pop('replace'),
+              child: const Text('Replace All Data'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('merge'),
+              child: const Text('Merge'),
+            ),
+          ],
+        ),
+      );
+      if (mode == null) return;
+      final repo = ref.read(dataRepositoryProvider);
+      if (mode == 'merge') {
+        await repo.mergeSnapshot(payload);
+      } else {
+        await repo.importSnapshot(payload);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${mode == 'merge' ? 'Merged' : 'Restored'} ${payload.sessions.length} sessions, '
+            '${payload.templates.length} templates, '
+            '${payload.meals.length} meals, '
+            '${payload.bodyMetrics.length} weights.',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
+    }
+  }
+}
+
+class _FolderSyncCard extends ConsumerWidget {
+  const _FolderSyncCard();
+
+  Future<void> _pickAndRestoreCheckpoint(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(syncProvider.notifier);
+    final checkpoints = await notifier.listCheckpoints();
+    if (!context.mounted) return;
+    if (checkpoints.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pre-sync checkpoints available yet.')),
+      );
+      return;
+    }
+
+    final selected = await showDialog<File>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Pre-Sync Checkpoint'),
+        content: SizedBox(
+          width: 420,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: checkpoints.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final f = checkpoints[i];
+              final name = f.uri.pathSegments.last;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history),
+                title: Text(name, style: const TextStyle(fontSize: 13)),
+                onTap: () => Navigator.of(ctx).pop(f),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    await notifier.restoreCheckpoint(selected);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Restored local database from checkpoint.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(syncProvider);
+    final notifier = ref.read(syncProvider.notifier);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Auto-Sync Shared Folder'),
+              subtitle: Text(
+                sync.folderLabel ?? 'Choose a shared folder (Syncthing, Drive, iCloud, OneDrive)',
+              ),
+              value: sync.enabled,
+              onChanged: notifier.setSyncEnabled,
+            ),
+            if (sync.lastSummary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '${sync.lastSummary}${sync.lastSyncAt != null ? ' · ${sync.lastSyncAt!.substring(0, 16).replaceFirst('T', ' ')}' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            if (sync.lastError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Error: ${sync.lastError}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                ),
+              ),
+            Text(
+              'Zero-conflict per-device file sync${sync.deviceId != null ? ' (${sync.deviceId})' : ''}. Saves a local safety checkpoint before every merge.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: Text(sync.folderUri == null ? 'Choose Folder' : 'Change Folder'),
+                  onPressed: sync.isSyncing ? null : notifier.pickSyncFolder,
+                ),
+                FilledButton.tonalIcon(
+                  icon: sync.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 18),
+                  label: const Text('Sync Now'),
+                  onPressed: sync.folderUri == null || sync.isSyncing
+                      ? null
+                      : notifier.syncNow,
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('Checkpoints'),
+                  onPressed: () => _pickAndRestoreCheckpoint(context, ref),
+                ),
+                if (sync.folderUri != null)
+                  TextButton(
+                    onPressed: sync.isSyncing ? null : notifier.clearSyncFolder,
+                    child: const Text('Disconnect'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DiagnosticsLogCard extends StatefulWidget {
+  const _DiagnosticsLogCard();
+
+  @override
+  State<_DiagnosticsLogCard> createState() => _DiagnosticsLogCardState();
+}
+
+class _DiagnosticsLogCardState extends State<_DiagnosticsLogCard> {
+  List<String> _entries = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final entries = await DiagnosticLogService.instance.readEntries();
+    if (!mounted) return;
+    setState(() {
+      _entries = entries;
+      _loading = false;
+    });
+  }
+
+  String _subtitle() {
+    if (_loading) return 'Loading diagnostic log...';
+    if (_entries.isEmpty) return '0 entries recorded';
+    final last = _entries.last;
+    final closeBracket = last.indexOf(']');
+    final lastTs = closeBracket > 1 ? last.substring(1, closeBracket) : '';
+    return lastTs.isNotEmpty
+        ? '${_entries.length} entries · last $lastTs'
+        : '${_entries.length} entries recorded';
+  }
+
+  Future<void> _viewLog(BuildContext context) async {
+    final text = await DiagnosticLogService.instance.exportText();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Diagnostic Log'),
+        content: SizedBox(
+          width: 640,
+          height: 360,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              text,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copyLog(BuildContext context) async {
+    final text = await DiagnosticLogService.instance.exportText();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diagnostic log copied to clipboard.')),
+    );
+  }
+
+  Future<void> _exportLog(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final text = await DiagnosticLogService.instance.exportText();
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export Diagnostic Log',
+        fileName: 'fitness_trainer_diagnostics.txt',
+        type: FileType.custom,
+        allowedExtensions: ['txt'],
+      );
+      if (path == null) return;
+      await File(path).writeAsString(text);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Diagnostic log exported.')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _clearLog(BuildContext context) async {
+    await DiagnosticLogService.instance.clear();
+    await _refresh();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Diagnostic log cleared.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _subtitle(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.article_outlined, size: 18),
+                  label: const Text('View Log'),
+                  onPressed: () => _viewLog(context),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: const Text('Copy'),
+                  onPressed: () => _copyLog(context),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Export .txt'),
+                  onPressed: () => _exportLog(context),
+                ),
+                TextButton.icon(
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  label: Text(
+                    'Clear',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                  onPressed: _entries.isEmpty ? null : () => _clearLog(context),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}

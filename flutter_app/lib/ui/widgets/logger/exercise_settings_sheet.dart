@@ -28,6 +28,7 @@ Future<void> showExerciseSettingsSheet(
   VoidCallback? onEditGymSetup,
   VoidCallback? onOpenPlateCalculator,
   VoidCallback? onSwap,
+  VoidCallback? onFlagJointTwinge,
   VoidCallback? onDeleteSet,
   String unit = 'lb',
   double? currentWeightStep,
@@ -54,6 +55,7 @@ Future<void> showExerciseSettingsSheet(
       onEditGymSetup: onEditGymSetup,
       onOpenPlateCalculator: onOpenPlateCalculator,
       onSwap: onSwap,
+      onFlagJointTwinge: onFlagJointTwinge,
       onDeleteSet: onDeleteSet,
       unit: unit,
       currentWeightStep: currentWeightStep,
@@ -80,6 +82,7 @@ class _ExerciseSettingsContent extends StatefulWidget {
     this.onEditGymSetup,
     this.onOpenPlateCalculator,
     this.onSwap,
+    this.onFlagJointTwinge,
     this.onDeleteSet,
     this.unit = 'lb',
     this.currentWeightStep,
@@ -102,6 +105,7 @@ class _ExerciseSettingsContent extends StatefulWidget {
   final VoidCallback? onEditGymSetup;
   final VoidCallback? onOpenPlateCalculator;
   final VoidCallback? onSwap;
+  final VoidCallback? onFlagJointTwinge;
   final VoidCallback? onDeleteSet;
   final String unit;
   final double? currentWeightStep;
@@ -145,6 +149,56 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                     fontWeight: FontWeight.bold,
                   ),
             ),
+            if (widget.onSwap != null ||
+                widget.onFlagJointTwinge != null ||
+                widget.onDeleteSet != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (widget.onSwap != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Swap Exercise'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onSwap!();
+                      },
+                    ),
+                  if (widget.onFlagJointTwinge != null)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFD29922),
+                        side: BorderSide(
+                          color: const Color(0xFFD29922).withValues(alpha: 0.6),
+                        ),
+                      ),
+                      icon: const Icon(Icons.healing_outlined, size: 18),
+                      label: const Text('Flag Joint Twinge'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onFlagJointTwinge!();
+                      },
+                    ),
+                  if (widget.onDeleteSet != null)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Delete Set'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onDeleteSet!();
+                      },
+                    ),
+                ],
+              ),
+            ],
             if (widget.onAddChildSet != null) ...[
               const SizedBox(height: 12),
               Text('Add Child Modifier Set', style: Theme.of(context).textTheme.labelLarge),
@@ -311,31 +365,8 @@ class _ExerciseSettingsContentState extends State<_ExerciseSettingsContent> {
                       widget.onOpenPlateCalculator!();
                     },
                   ),
-                if (widget.onSwap != null)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.swap_horiz, size: 18),
-                    label: const Text('Swap Exercise'),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      widget.onSwap!();
-                    },
-                  ),
               ],
             ),
-            if (widget.onDeleteSet != null) ...[
-              const SizedBox(height: 8),
-              TextButton.icon(
-                icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-                label: Text(
-                  'Delete Set',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  widget.onDeleteSet!();
-                },
-              ),
-            ],
           ],
         ),
       ),

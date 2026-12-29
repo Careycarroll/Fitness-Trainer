@@ -207,7 +207,7 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
         blockWeeks: _blockWeeks,
         skillLevel: _skillLevel,
         liftVariance: _liftVariance,
-        avoidJoints: prefs.avoidJoints.toSet(),
+        avoidJoints: prefs.effectiveAvoidJoints,
         seed: DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF,
       ),
       widget.defs,
@@ -594,7 +594,7 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
       skillLevel: 2,
       seed: _seed++,
       defs: widget.defs,
-      avoidJoints: prefs.avoidJoints.toSet(),
+      avoidJoints: prefs.effectiveAvoidJoints,
     );
     setState(() => _generated = res);
   }
@@ -675,10 +675,10 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                   if (v != null) setState(() => _benchmarkId = v);
                 },
               ),
-            if (prefs.avoidJoints.isNotEmpty) ...[
+            if (prefs.effectiveAvoidJoints.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                'Avoiding: ${prefs.avoidJoints.join(", ")}',
+                'Avoiding: ${prefs.effectiveAvoidJoints.map((j) => j.replaceAll("_", " ")).join(", ")}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

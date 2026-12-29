@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../providers/settings_provider.dart';
+import '../../theme/app_theme.dart';
+import 'settings_data_tab.dart';
+
+class SettingsPreferencesTab extends ConsumerWidget {
+  const SettingsPreferencesTab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(appPreferencesProvider);
+    final notifier = ref.read(appPreferencesProvider.notifier);
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+
+    final appearanceColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _PrefSectionTitle('Units'),
+        Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'lb', label: Text('lb')),
+                  ButtonSegment(value: 'kg', label: Text('kg')),
+                ],
+                selected: {prefs.weightUnit},
+                onSelectionChanged: (s) => notifier.setWeightUnit(s.first),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'mi', label: Text('mi')),
+                  ButtonSegment(value: 'km', label: Text('km')),
+                ],
+                selected: {prefs.distanceUnit},
+                onSelectionChanged: (s) => notifier.setDistanceUnit(s.first),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Theme Mode'),
+        SegmentedButton<AppThemeMode>(
+          segments: [
+            for (final mode in AppThemeMode.values)
+              ButtonSegment(value: mode, label: Text(mode.label)),
+          ],
+          selected: {prefs.themeMode},
+          onSelectionChanged: (s) => notifier.setThemeMode(s.first),
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Background Palette'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final theme in AppColorTheme.values)
+              ChoiceChip(
+                label: Text(theme.label),
+                selected: prefs.colorTheme == theme,
+                onSelected: (_) => notifier.setColorTheme(theme),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Accent Color'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final accent in AppAccentColor.values)
+              ChoiceChip(
+                avatar: CircleAvatar(backgroundColor: accent.color, radius: 8),
+                label: Text(accent.label),
+                selected: prefs.accentColor == accent,
+                onSelected: (_) => notifier.setAccentColor(accent),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('UI & Font Scale'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final scale in AppTheme.uiScaleOptions)
+              ChoiceChip(
+                label: Text('${(scale * 100).round()}%'),
+                selected: (prefs.uiScale - scale).abs() < 0.01,
+                onSelected: (_) => notifier.setUiScale(scale),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'Sample: 3 × 8 @ 225 ${prefs.weightUnit}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    const backupColumn = SettingsDataSection();
+
+    if (isWide) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1160),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: appearanceColumn),
+                  const SizedBox(width: 20),
+                  const Expanded(child: backupColumn),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        appearanceColumn,
+        const SizedBox(height: 24),
+        backupColumn,
+      ],
+    );
+  }
+}
+
+class _PrefSectionTitle extends StatelessWidget {
+  const _PrefSectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}

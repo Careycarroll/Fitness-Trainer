@@ -1,9 +1,5 @@
 import 'dart:async' show StreamSubscription, unawaited;
-import 'dart:convert';
-import 'dart:math' as math;
 
-import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,18 +15,18 @@ import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/gym_hud_service.dart';
-import '../theme/app_theme.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 import '../widgets/logger/busy_gym_sheet.dart';
 import '../widgets/logger/card_mode_view.dart';
-import '../widgets/logger/exercise_history_tab.dart';
-import '../widgets/logger/exercise_info_tab.dart';
 import '../widgets/logger/exercise_settings_sheet.dart';
 import '../widgets/logger/fatigue_budget_strip.dart';
 import '../widgets/logger/focus_mode_view.dart';
 import '../widgets/logger/group_settings_sheet.dart';
 import '../widgets/logger/gym_setup_pill.dart';
+import '../widgets/logger/joint_twinge_sheet.dart';
 import '../widgets/logger/list_mode_view.dart';
+import '../widgets/logger/logger_dialogs.dart';
+import '../widgets/logger/logger_options_sheet.dart';
 import '../widgets/logger/plate_calculator_dialog.dart';
 import '../widgets/logger/post_workout_replay_dialog.dart';
 import '../widgets/logger/readiness_checkin_dialog.dart';
@@ -39,7 +35,7 @@ import '../widgets/logger/swap_exercise_sheet.dart';
 import '../widgets/logger/timer_mode_view.dart';
 import '../widgets/logger/wallboard_mode_view.dart';
 
-enum LoggerViewMode { focus, list, card, timer }
+export '../widgets/logger/logger_options_sheet.dart' show LoggerViewMode;
 
 const double kWallboardBreakpointDp = 840.0;
 
@@ -57,7 +53,6 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
   bool _useWallboard = true;
   int _focusedIndex = 0;
 
-  // Block Management Edit Mode state (used in Card view)
   bool _editOrder = false;
   final Set<String> _selectedBlockIds = {};
   String _selectedGroupType = 'superset';
@@ -114,42 +109,76 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     }
   }
 
+  Future<void> _deleteSetWithUndo(
+    BuildContext context,
+    LoggerController ctrl,
+    LoggedSet set,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final currentSets =
+        ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final removedIdx = currentSets.indexWhere((s) => s.id == set.id);
+    final undo = await ctrl.deleteSetWithUndo(set);
+    if (mounted && removedIdx >= 0 && currentSets.length > 1) {
+      final maxIdx = currentSets.length - 2;
+      if (_focusedIndex > maxIdx) {
+        setState(() => _focusedIndex = maxIdx);
+      } else if (removedIdx < _focusedIndex && _focusedIndex > 0) {
+        setState(() => _focusedIndex = _focusedIndex - 1);
+      }
+    }
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text('Set removed'),
+        action: SnackBarAction(label: 'Undo', onPressed: undo),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.listen<AppPreferencesState>(appPreferencesProvider, (prev, next) {
-      if (prev?.keepScreenOn != next.keepScreenOn) {
-        unawaited(_gymHud.setKeepScreenOn(next.keepScreenOn));
-      }
-      if (prev?.volumeKeyCompleteEnabled != next.volumeKeyCompleteEnabled) {
-        unawaited(_gymHud.setVolumeKeyCapture(next.volumeKeyCompleteEnabled));
-      }
-    });
+    ref.listen<bool>(
+      appPreferencesProvider.select((p) => p.keepScreenOn),
+      (_, next) => unawaited(_gymHud.setKeepScreenOn(next)),
+    );
+    ref.listen<bool>(
+      appPreferencesProvider.select((p) => p.volumeKeyCompleteEnabled),
+      (_, next) => unawaited(_gymHud.setVolumeKeyCapture(next)),
+    );
+
+    final loggerPrefs = ref.watch(
+      appPreferencesProvider.select(
+        (p) => (
+          weightUnit: p.weightUnit,
+          plateIncrementKg: p.plateIncrementKg,
+          plateIncrementLb: p.plateIncrementLb,
+          defaultRestSec: p.defaultRestSec,
+          wodPrepSec: p.wodPrepSec,
+          effectiveAvoidJoints: p.effectiveAvoidJoints,
+          timedAvoidJoints: p.timedAvoidJoints,
+        ),
+      ),
+    );
+
     final blocks =
         ref.watch(sessionBlocksProvider(widget.sessionId)).valueOrNull ?? const <WorkoutBlock>[];
     final sets =
         ref.watch(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
     final exercises = ref.watch(mergedExerciseCatalogProvider);
-    final prefs = ref.watch(appPreferencesProvider);
     final exercisePrefs = ref.watch(exercisePrefsProvider);
     final plateInventory = ref.watch(activePlateInventoryProvider);
     final fatigueSnapshot = ref.watch(liveFatigueBudgetProvider(widget.sessionId));
     final lockedEquip = ref.watch(busyGymLockoutProvider(widget.sessionId));
-    final defaultPlateIncrement =
-        prefs.weightUnit == 'kg' ? prefs.plateIncrementKg : prefs.plateIncrementLb;
-    final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
-    final session = sessions.where((s) => s.id == widget.sessionId).firstOrNull;
+    final defaultPlateIncrement = loggerPrefs.weightUnit == 'kg'
+        ? loggerPrefs.plateIncrementKg
+        : loggerPrefs.plateIncrementLb;
+    final session = ref.watch(sessionByIdProvider(widget.sessionId));
+    final activeProfileBundle = ref.watch(activeEquipmentProfileProvider);
+    final activeProfile = activeProfileBundle.profile;
+    final activeEquip = activeProfileBundle.equipment;
     final ctrl = ref.read(loggerControllerProvider(widget.sessionId));
-
-    final profiles =
-        ref.watch(equipmentProfilesProvider).valueOrNull ?? const <EquipmentProfile>[];
-    final activeProfile = profiles.isEmpty
-        ? null
-        : profiles.firstWhere((p) => p.isActive, orElse: () => profiles.first);
-    final activeEquip = activeProfile == null
-        ? <String>{}
-        : (jsonDecode(activeProfile.availableJson) as List<dynamic>)
-            .map((e) => e.toString())
-            .toSet();
 
     final scheme = Theme.of(context).colorScheme;
     final isWideScreen = MediaQuery.sizeOf(context).width >= kWallboardBreakpointDp;
@@ -162,7 +191,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       appBar: AppBar(
         title: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _renameDialog(context, ctrl, session?.title ?? 'Workout'),
+          onTap: () => showRenameWorkoutDialog(context, ctrl, session?.title ?? 'Workout'),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Row(
@@ -176,11 +205,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Icon(
-                  Icons.edit_outlined,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
+                Icon(Icons.edit_outlined, size: 16, color: scheme.onSurfaceVariant),
               ],
             ),
           ),
@@ -201,7 +226,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               exercises,
               activeEquip,
               lockedEquip,
-              prefs.avoidJoints.toSet(),
+              loggerPrefs.effectiveAvoidJoints,
             ),
           ),
           if (isWideScreen)
@@ -241,7 +266,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           IconButton(
             tooltip: 'View & Workout Options',
             icon: const Icon(Icons.more_vert),
-            onPressed: () => _openLoggerMoreModal(
+            onPressed: () => _openOptions(
               context,
               ctrl: ctrl,
               session: session,
@@ -250,9 +275,12 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               exercises: exercises,
               focusedSet: focusedSet,
               focusedEx: focusedEx,
-              prefs: prefs,
+              isWideScreen: isWideScreen,
+              unit: loggerPrefs.weightUnit,
+              avoidJoints: loggerPrefs.effectiveAvoidJoints,
               activeEquip: activeEquip,
               activeGymName: activeProfile?.name,
+              fatigueSnapshot: fatigueSnapshot,
             ),
           ),
         ],
@@ -260,59 +288,45 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       body: Column(
         children: [
           if (lockedEquip.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFD29922).withValues(alpha: 0.14),
-                border: Border(
-                  bottom: BorderSide(
-                    color: const Color(0xFFD29922).withValues(alpha: 0.45),
-                  ),
-                ),
+            _StatusStrip(
+              icon: Icons.alt_route,
+              color: const Color(0xFFD29922),
+              message: 'Busy Gym: ${lockedEquip.join(', ')} locked',
+              primaryLabel: 'Edit',
+              onPrimary: () => _openBusyGymSheet(
+                context,
+                ctrl,
+                blocks,
+                sets,
+                exercises,
+                activeEquip,
+                lockedEquip,
+                loggerPrefs.effectiveAvoidJoints,
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.alt_route, size: 15, color: Color(0xFFD29922)),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Busy Gym: ${lockedEquip.join(', ')} locked',
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: const Color(0xFFD29922),
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () => _openBusyGymSheet(
-                      context,
-                      ctrl,
-                      blocks,
-                      sets,
-                      exercises,
-                      activeEquip,
-                      lockedEquip,
-                      prefs.avoidJoints.toSet(),
-                    ),
-                    child: const Text('Edit'),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () => ref
-                        .read(busyGymLockoutProvider(widget.sessionId).notifier)
-                        .clear(),
-                    child: const Text('Clear'),
-                  ),
-                ],
+              onClear: () =>
+                  ref.read(busyGymLockoutProvider(widget.sessionId).notifier).clear(),
+            ),
+          if (loggerPrefs.timedAvoidJoints.isNotEmpty)
+            _StatusStrip(
+              icon: Icons.healing_outlined,
+              color: const Color(0xFFD29922),
+              message: 'Protecting: ${loggerPrefs.timedAvoidJoints.keys.map((j) => j.replaceAll('_', ' ')).join(', ')}',
+              primaryLabel: 'Flag',
+              onPrimary: () => _openJointTwingeSheet(
+                context,
+                ctrl,
+                focusedSet,
+                focusedEx,
+                exercises,
+                activeEquip,
+                loggerPrefs.effectiveAvoidJoints,
               ),
+              onClear: () async {
+                final notifier = ref.read(appPreferencesProvider.notifier);
+                for (final joint in loggerPrefs.timedAvoidJoints.keys.toList()) {
+                  await notifier.clearJointTwinge(joint);
+                }
+              },
             ),
           if (!showWallboard && _mode != LoggerViewMode.timer && sets.isNotEmpty)
             FatigueBudgetStrip(
@@ -320,62 +334,18 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               onTap: () => _openFatigueSheet(context, ctrl, fatigueSnapshot),
             ),
           if (_mode == LoggerViewMode.card && _editOrder)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
-              ),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '${_selectedBlockIds.length} selected',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  DropdownButton<String>(
-                    value: _selectedGroupType,
-                    isDense: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 'superset', child: Text('Superset')),
-                      DropdownMenuItem(value: 'circuit', child: Text('Circuit')),
-                      DropdownMenuItem(value: 'emom', child: Text('EMOM')),
-                      DropdownMenuItem(value: 'amrap', child: Text('AMRAP')),
-                      DropdownMenuItem(value: 'for_time', child: Text('For Time')),
-                      DropdownMenuItem(value: 'tabata', child: Text('Tabata')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selectedGroupType = v);
-                    },
-                  ),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.link, size: 16),
-                    label: const Text('Group'),
-                    onPressed: _selectedBlockIds.length >= 2
-                        ? () async {
-                            await ctrl.groupSelectedBlocks(
-                              _selectedBlockIds.toList(),
-                              _selectedGroupType,
-                            );
-                            if (mounted) setState(() => _selectedBlockIds.clear());
-                          }
-                        : null,
-                  ),
-                  if (_selectedBlockIds.isNotEmpty)
-                    TextButton(
-                      onPressed: () => setState(() => _selectedBlockIds.clear()),
-                      child: const Text('Clear'),
-                    ),
-                ],
-              ),
+            _EditOrderToolbar(
+              selectedCount: _selectedBlockIds.length,
+              groupType: _selectedGroupType,
+              onGroupTypeChanged: (v) => setState(() => _selectedGroupType = v),
+              onGroup: () async {
+                await ctrl.groupSelectedBlocks(
+                  _selectedBlockIds.toList(),
+                  _selectedGroupType,
+                );
+                if (mounted) setState(() => _selectedBlockIds.clear());
+              },
+              onClear: () => setState(() => _selectedBlockIds.clear()),
             ),
           Expanded(
             child: showWallboard
@@ -387,20 +357,21 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                     sets: sets,
                     exercises: exercises,
                     focusedIndex: _focusedIndex,
-                    unit: prefs.weightUnit,
+                    unit: loggerPrefs.weightUnit,
                     exercisePrefs: exercisePrefs,
                     plateInventory: plateInventory,
                     defaultPlateIncrement: defaultPlateIncrement,
-                    defaultRestSec: prefs.defaultRestSec,
-                    prepSec: prefs.wodPrepSec,
+                    defaultRestSec: loggerPrefs.defaultRestSec,
+                    prepSec: loggerPrefs.wodPrepSec,
                     onChangeFocus: (i) => setState(() => _focusedIndex = i),
-                    onStepWeight: (s, d) => ctrl.stepWeight(s, d, prefs.weightUnit),
-                    onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, prefs.weightUnit),
+                    onStepWeight: (s, d) => ctrl.stepWeight(s, d, loggerPrefs.weightUnit),
+                    onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, loggerPrefs.weightUnit),
                     onStepReps: ctrl.stepReps,
                     onSetReps: ctrl.setRepsDirect,
                     onSetDuration: ctrl.setDurationSec,
                     onSetRir: ctrl.setRir,
                     onToggleComplete: ctrl.toggleComplete,
+                    onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
                     onOpenSetSettings: (s, ex) => _openSetSettings(
                       context,
                       ctrl,
@@ -408,9 +379,10 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                       ex,
                       exercises,
                       activeEquip,
-                      prefs.avoidJoints.toSet(),
+                      loggerPrefs.effectiveAvoidJoints,
                     ),
-                    onOpenPlateCalculator: (s) => _openPlateCalc(context, ctrl, s, prefs),
+                    onOpenPlateCalculator: (s) =>
+                        _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
                     onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
                       blkId,
                       durationSec: dur,
@@ -419,179 +391,190 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                     ),
                   )
                 : switch (_mode) {
-              LoggerViewMode.focus => FocusModeView(
-                  blocks: blocks,
-                  sets: sets,
-                  exercises: exercises,
-                  focusedIndex: _focusedIndex,
-                  unit: prefs.weightUnit,
-                  exercisePrefs: exercisePrefs,
-                  plateInventory: plateInventory,
-                  defaultPlateIncrement: defaultPlateIncrement,
-                  onChangeFocus: (i) => setState(() => _focusedIndex = i),
-                  onStepWeight: (s, d) => ctrl.stepWeight(s, d, prefs.weightUnit),
-                  onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, prefs.weightUnit),
-                  onStepReps: ctrl.stepReps,
-                  onSetReps: ctrl.setRepsDirect,
-                  onSetDuration: ctrl.setDurationSec,
-                  onToggleComplete: ctrl.toggleComplete,
-                  onOpenSetSettings: (s, ex) => _openSetSettings(
-                    context,
-                    ctrl,
-                    s,
-                    ex,
-                    exercises,
-                    activeEquip,
-                    prefs.avoidJoints.toSet(),
-                  ),
-                  onOpenPlateCalculator: (s) => _openPlateCalc(context, ctrl, s, prefs),
-                ),
-              LoggerViewMode.list => ListModeView(
-                  blocks: blocks,
-                  sets: sets,
-                  exercises: exercises,
-                  unit: prefs.weightUnit,
-                  exercisePrefs: exercisePrefs,
-                  plateInventory: plateInventory,
-                  defaultPlateIncrement: defaultPlateIncrement,
-                  focusedSetId: focusedSet?.id,
-                  onSelectSet: (s) {
-                    final idx = sets.indexWhere((x) => x.id == s.id);
-                    if (idx >= 0) setState(() => _focusedIndex = idx);
-                  },
-                  onStepWeight: (s, d) => ctrl.stepWeight(s, d, prefs.weightUnit),
-                  onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, prefs.weightUnit),
-                  onStepReps: ctrl.stepReps,
-                  onSetReps: ctrl.setRepsDirect,
-                  onSetDuration: ctrl.setDurationSec,
-                  onToggleComplete: ctrl.toggleComplete,
-                  onAddSet: ctrl.addSet,
-                  onOpenSetSettings: (s, ex) => _openSetSettings(
-                    context,
-                    ctrl,
-                    s,
-                    ex,
-                    exercises,
-                    activeEquip,
-                    prefs.avoidJoints.toSet(),
-                  ),
-                  onOpenPlateCalculator: (s) => _openPlateCalc(context, ctrl, s, prefs),
-                  onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
-                    blkId,
-                    durationSec: dur,
-                    roundsCompleted: rounds,
-                    extraReps: extra,
-                  ),
-                ),
-              LoggerViewMode.card => CardModeView(
-                  blocks: blocks,
-                  sets: sets,
-                  exercises: exercises,
-                  unit: prefs.weightUnit,
-                  exercisePrefs: exercisePrefs,
-                  plateInventory: plateInventory,
-                  defaultPlateIncrement: defaultPlateIncrement,
-                  editOrder: _editOrder,
-                  selectedBlockIds: _selectedBlockIds,
-                  onToggleBlockSelection: (id) {
-                    setState(() {
-                      if (_selectedBlockIds.contains(id)) {
-                        _selectedBlockIds.remove(id);
-                      } else {
-                        _selectedBlockIds.add(id);
-                      }
-                    });
-                  },
-                  onMoveBlock: ctrl.moveBlock,
-                  onMoveExerciseInBlock: ctrl.moveExerciseInBlock,
-                  onUnlinkExercise: ctrl.unlinkExercise,
-                  onEditGroupSettings: (blk) async {
-                    final res = await showGroupSettingsSheet(
-                      context,
-                      currentTitle: blk.title,
-                      currentBlockType: blk.blockType,
-                      currentRounds: blk.roundsTarget,
-                      currentTimeCapSec: blk.timeCapSec,
-                      currentRestSec: blk.restBetweenRoundsSec,
-                    );
-                    if (res != null) {
-                      await ctrl.updateGroupSettings(
-                        blk.id,
-                        title: res.title,
-                        blockType: res.blockType,
-                        roundsTarget: res.roundsTarget,
-                        timeCapSec: res.timeCapSec,
-                        restBetweenRoundsSec: res.restBetweenRoundsSec,
-                      );
-                    }
-                  },
-                  onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
-                    blkId,
-                    durationSec: dur,
-                    roundsCompleted: rounds,
-                    extraReps: extra,
-                  ),
-                  onStepWeight: (s, d) => ctrl.stepWeight(s, d, prefs.weightUnit),
-                  onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, prefs.weightUnit),
-                  onStepReps: ctrl.stepReps,
-                  onSetReps: ctrl.setRepsDirect,
-                  onToggleComplete: ctrl.toggleComplete,
-                  onAddSet: ctrl.addSet,
-                  onOpenSetSettings: (s, ex) => _openSetSettings(
-                    context,
-                    ctrl,
-                    s,
-                    ex,
-                    exercises,
-                    activeEquip,
-                    prefs.avoidJoints.toSet(),
-                  ),
-                  onOpenPlateCalculator: (s) => _openPlateCalc(context, ctrl, s, prefs),
-                  onOpenExerciseHistoryInfo: (blkId, ex) =>
-                      _openExerciseHistoryInfoSheet(context, ctrl, blkId, ex, prefs.weightUnit),
-                  onSwapExercise: (blkId, target) async {
-                    final replacement = await showSwapExerciseSheet(
-                      context,
-                      target: target,
-                      catalog: exercises.values,
-                      availableEquipment: activeEquip,
-                      avoidJoints: prefs.avoidJoints.toSet(),
-                    );
-                    if (replacement != null) {
-                      await ctrl.swapExercise(blkId, target.id, replacement);
-                    }
-                  },
-                  onDeleteBlock: (blk, blkSets) async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final undo = await ctrl.deleteBlockWithUndo(blk, blkSets);
-                    messenger.clearSnackBars();
-                    messenger.showSnackBar(
-                      SnackBar(
-                        duration: const Duration(seconds: 5),
-                        content: Text('Deleted "${blk.title ?? 'Block'}"'),
-                        action: SnackBarAction(label: 'Undo', onPressed: undo),
+                    LoggerViewMode.focus => FocusModeView(
+                        blocks: blocks,
+                        sets: sets,
+                        exercises: exercises,
+                        focusedIndex: _focusedIndex,
+                        unit: loggerPrefs.weightUnit,
+                        exercisePrefs: exercisePrefs,
+                        plateInventory: plateInventory,
+                        defaultPlateIncrement: defaultPlateIncrement,
+                        onChangeFocus: (i) => setState(() => _focusedIndex = i),
+                        onStepWeight: (s, d) => ctrl.stepWeight(s, d, loggerPrefs.weightUnit),
+                        onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, loggerPrefs.weightUnit),
+                        onStepReps: ctrl.stepReps,
+                        onSetReps: ctrl.setRepsDirect,
+                        onSetDuration: ctrl.setDurationSec,
+                        onToggleComplete: ctrl.toggleComplete,
+                        onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
+                        onOpenSetSettings: (s, ex) => _openSetSettings(
+                          context,
+                          ctrl,
+                          s,
+                          ex,
+                          exercises,
+                          activeEquip,
+                          loggerPrefs.effectiveAvoidJoints,
+                        ),
+                        onOpenPlateCalculator: (s) =>
+                            _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
                       ),
-                    );
+                    LoggerViewMode.list => ListModeView(
+                        blocks: blocks,
+                        sets: sets,
+                        exercises: exercises,
+                        unit: loggerPrefs.weightUnit,
+                        exercisePrefs: exercisePrefs,
+                        plateInventory: plateInventory,
+                        defaultPlateIncrement: defaultPlateIncrement,
+                        focusedSetId: focusedSet?.id,
+                        onSelectSet: (s) {
+                          final idx = sets.indexWhere((x) => x.id == s.id);
+                          if (idx >= 0) setState(() => _focusedIndex = idx);
+                        },
+                        onStepWeight: (s, d) => ctrl.stepWeight(s, d, loggerPrefs.weightUnit),
+                        onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, loggerPrefs.weightUnit),
+                        onStepReps: ctrl.stepReps,
+                        onSetReps: ctrl.setRepsDirect,
+                        onSetDuration: ctrl.setDurationSec,
+                        onToggleComplete: ctrl.toggleComplete,
+                        onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
+                        onAddSet: ctrl.addSet,
+                        onOpenSetSettings: (s, ex) => _openSetSettings(
+                          context,
+                          ctrl,
+                          s,
+                          ex,
+                          exercises,
+                          activeEquip,
+                          loggerPrefs.effectiveAvoidJoints,
+                        ),
+                        onOpenPlateCalculator: (s) =>
+                            _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
+                        onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
+                          blkId,
+                          durationSec: dur,
+                          roundsCompleted: rounds,
+                          extraReps: extra,
+                        ),
+                      ),
+                    LoggerViewMode.card => CardModeView(
+                        blocks: blocks,
+                        sets: sets,
+                        exercises: exercises,
+                        unit: loggerPrefs.weightUnit,
+                        exercisePrefs: exercisePrefs,
+                        plateInventory: plateInventory,
+                        defaultPlateIncrement: defaultPlateIncrement,
+                        editOrder: _editOrder,
+                        selectedBlockIds: _selectedBlockIds,
+                        onToggleBlockSelection: (id) {
+                          setState(() {
+                            if (!_selectedBlockIds.remove(id)) {
+                              _selectedBlockIds.add(id);
+                            }
+                          });
+                        },
+                        onMoveBlock: ctrl.moveBlock,
+                        onMoveExerciseInBlock: ctrl.moveExerciseInBlock,
+                        onUnlinkExercise: ctrl.unlinkExercise,
+                        onEditGroupSettings: (blk) async {
+                          final res = await showGroupSettingsSheet(
+                            context,
+                            currentTitle: blk.title,
+                            currentBlockType: blk.blockType,
+                            currentRounds: blk.roundsTarget,
+                            currentTimeCapSec: blk.timeCapSec,
+                            currentRestSec: blk.restBetweenRoundsSec,
+                          );
+                          if (res != null) {
+                            await ctrl.updateGroupSettings(
+                              blk.id,
+                              title: res.title,
+                              blockType: res.blockType,
+                              roundsTarget: res.roundsTarget,
+                              timeCapSec: res.timeCapSec,
+                              restBetweenRoundsSec: res.restBetweenRoundsSec,
+                            );
+                          }
+                        },
+                        onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
+                          blkId,
+                          durationSec: dur,
+                          roundsCompleted: rounds,
+                          extraReps: extra,
+                        ),
+                        onStepWeight: (s, d) => ctrl.stepWeight(s, d, loggerPrefs.weightUnit),
+                        onSetWeight: (s, v) => ctrl.setWeightDirect(s, v, loggerPrefs.weightUnit),
+                        onStepReps: ctrl.stepReps,
+                        onSetReps: ctrl.setRepsDirect,
+                        onToggleComplete: ctrl.toggleComplete,
+                        onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
+                        onAddSet: ctrl.addSet,
+                        onOpenSetSettings: (s, ex) => _openSetSettings(
+                          context,
+                          ctrl,
+                          s,
+                          ex,
+                          exercises,
+                          activeEquip,
+                          loggerPrefs.effectiveAvoidJoints,
+                        ),
+                        onOpenPlateCalculator: (s) =>
+                            _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
+                        onOpenExerciseHistoryInfo: (blkId, ex) =>
+                            showExerciseHistoryInfoSheet(
+                          context,
+                          ctrl: ctrl,
+                          sessionId: widget.sessionId,
+                          blockId: blkId,
+                          ex: ex,
+                          unit: loggerPrefs.weightUnit,
+                        ),
+                        onSwapExercise: (blkId, target) async {
+                          final replacement = await showSwapExerciseSheet(
+                            context,
+                            target: target,
+                            catalog: exercises.values,
+                            availableEquipment: activeEquip,
+                            avoidJoints: loggerPrefs.effectiveAvoidJoints,
+                          );
+                          if (replacement != null) {
+                            await ctrl.swapExercise(blkId, target.id, replacement);
+                          }
+                        },
+                        onDeleteBlock: (blk, blkSets) async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final undo = await ctrl.deleteBlockWithUndo(blk, blkSets);
+                          messenger.clearSnackBars();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              duration: const Duration(seconds: 5),
+                              content: Text('Deleted "${blk.title ?? 'Block'}"'),
+                              action: SnackBarAction(label: 'Undo', onPressed: undo),
+                            ),
+                          );
+                        },
+                      ),
+                    LoggerViewMode.timer => TimerModeView(
+                        blocks: blocks,
+                        sets: sets,
+                        exercises: exercises,
+                        focusedIndex: _focusedIndex,
+                        unit: loggerPrefs.weightUnit,
+                        defaultRestSec: loggerPrefs.defaultRestSec,
+                        prepSec: loggerPrefs.wodPrepSec,
+                        onChangeFocus: (i) => setState(() => _focusedIndex = i),
+                        onToggleComplete: ctrl.toggleComplete,
+                        onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
+                          blkId,
+                          durationSec: dur,
+                          roundsCompleted: rounds,
+                          extraReps: extra,
+                        ),
+                      ),
                   },
-                ),
-              LoggerViewMode.timer => TimerModeView(
-                  blocks: blocks,
-                  sets: sets,
-                  exercises: exercises,
-                  focusedIndex: _focusedIndex,
-                  unit: prefs.weightUnit,
-                  defaultRestSec: prefs.defaultRestSec,
-                  prepSec: prefs.wodPrepSec,
-                  onChangeFocus: (i) => setState(() => _focusedIndex = i),
-                  onToggleComplete: ctrl.toggleComplete,
-                  onSaveWodScore: (blkId, dur, rounds, extra) => ctrl.saveWodScore(
-                    blkId,
-                    durationSec: dur,
-                    roundsCompleted: rounds,
-                    extraReps: extra,
-                  ),
-                ),
-            },
           ),
           if (!showWallboard && _mode != LoggerViewMode.timer) const RestTimerBar(),
         ],
@@ -599,7 +582,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     );
   }
 
-  Future<void> _openLoggerMoreModal(
+  Future<void> _openOptions(
     BuildContext context, {
     required LoggerController ctrl,
     required WorkoutSession? session,
@@ -608,14 +591,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     required Map<String, ExerciseDef> exercises,
     required LoggedSet? focusedSet,
     required ExerciseDef? focusedEx,
-    required AppPreferencesState prefs,
+    required bool isWideScreen,
+    required String unit,
+    required Set<String> avoidJoints,
     required Set<String> activeEquip,
     required String? activeGymName,
+    required LiveFatigueSnapshot fatigueSnapshot,
   }) async {
-    final unit = prefs.weightUnit;
-    final inc = unit == 'kg' ? 2.5 : 5.0;
-
-    // Compute live best estimated 1RM for the currently active exercise
     double best1RmKg = 0.0;
     if (focusedSet != null) {
       for (final s in sets.where((x) => x.exerciseId == focusedSet.exerciseId)) {
@@ -624,463 +606,222 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         if (est > best1RmKg) best1RmKg = est;
       }
     }
-    final ref1RmDisp = WorkoutLogic.kgToDisplay(best1RmKg, unit);
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        final scheme = Theme.of(ctx).colorScheme;
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 420,
-              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          focusedEx?.name ?? session?.title ?? 'Workout Options',
-                          style: Theme.of(ctx)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'View Layout',
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      if (MediaQuery.sizeOf(context).width >= kWallboardBreakpointDp)
-                        ChoiceChip(
-                          avatar: const Icon(Icons.view_sidebar_outlined, size: 16),
-                          label: const Text('Wallboard'),
-                          selected: _useWallboard,
-                          onSelected: (_) {
-                            Navigator.of(ctx).pop();
-                            setState(() {
-                              _useWallboard = true;
-                              _editOrder = false;
-                              _selectedBlockIds.clear();
-                            });
-                          },
-                        ),
-                      for (final entry in const [
-                        (LoggerViewMode.focus, 'Focus', Icons.center_focus_strong_outlined),
-                        (LoggerViewMode.list, 'List', Icons.view_list_outlined),
-                        (LoggerViewMode.card, 'Card', Icons.view_agenda_outlined),
-                        (LoggerViewMode.timer, 'Timer', Icons.timer_outlined),
-                      ])
-                        ChoiceChip(
-                          avatar: Icon(entry.$3, size: 16),
-                          label: Text(entry.$2),
-                          selected: !_useWallboard && _mode == entry.$1,
-                          onSelected: (_) {
-                            Navigator.of(ctx).pop();
-                            setState(() {
-                              _useWallboard = false;
-                              _mode = entry.$1;
-                              if (_mode != LoggerViewMode.card) {
-                                _editOrder = false;
-                                _selectedBlockIds.clear();
-                              }
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Gym HUD',
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                  Consumer(
-                    builder: (hudCtx, modalRef, _) {
-                      final livePrefs = modalRef.watch(appPreferencesProvider);
-                      final prefsNotifier = modalRef.read(appPreferencesProvider.notifier);
-                      final isOled = livePrefs.colorTheme == AppColorTheme.blackout;
-                      return Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          FilterChip(
-                            avatar: const Icon(Icons.visibility_outlined, size: 16),
-                            label: const Text('Keep Awake'),
-                            selected: livePrefs.keepScreenOn,
-                            onSelected: prefsNotifier.setKeepScreenOn,
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.contrast, size: 16),
-                            label: const Text('OLED Black'),
-                            selected: isOled,
-                            onSelected: (enabled) async {
-                              if (enabled) {
-                                await prefsNotifier.setColorTheme(AppColorTheme.blackout);
-                                await prefsNotifier.setThemeMode(AppThemeMode.dark);
-                              } else {
-                                await prefsNotifier.setColorTheme(AppColorTheme.slateBlue);
-                              }
-                            },
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.vibration, size: 16),
-                            label: const Text('Haptics'),
-                            selected: livePrefs.hapticsEnabled,
-                            onSelected: prefsNotifier.setHapticsEnabled,
-                          ),
-                          if (defaultTargetPlatform == TargetPlatform.android)
-                            FilterChip(
-                              avatar: const Icon(Icons.volume_down_outlined, size: 16),
-                              label: const Text('Vol-Down Complete'),
-                              selected: livePrefs.volumeKeyCompleteEnabled,
-                              onSelected: prefsNotifier.setVolumeKeyCompleteEnabled,
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                  if (ref1RmDisp > 0 && focusedSet != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Est. 1RM: ~${WorkoutLogic.formatNum(ref1RmDisp)} $unit',
-                            style: Theme.of(ctx)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 6),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final pct in const [65, 70, 75, 80, 85, 90]) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: OutlinedButton(
-                                      style: OutlinedButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        final w = math.max(
-                                          inc,
-                                          ((ref1RmDisp * (pct / 100.0)) / inc).round() * inc,
-                                        );
-                                        Navigator.of(ctx).pop();
-                                        ctrl.setWeightDirect(focusedSet, w, unit);
-                                      },
-                                      child: Text(
-                                        '$pct% · ${WorkoutLogic.formatNum(math.max(inc, ((ref1RmDisp * (pct / 100.0)) / inc).round() * inc))}',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (focusedSet != null && focusedEx != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Exercise Tools',
-                      style: Theme.of(ctx)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.calculate_outlined, size: 18),
-                      label: const Text('Plate Calculator'),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        _openPlateCalc(context, ctrl, focusedSet, prefs);
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.info_outline, size: 18),
-                      label: const Text('History & Info'),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        _openExerciseHistoryInfoSheet(
-                          context,
-                          ctrl,
-                          focusedSet.blockId,
-                          focusedEx,
-                          unit,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.history, size: 18),
-                      label: const Text('Copy Last Session'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        final messenger = ScaffoldMessenger.of(context);
-                        final copied =
-                            await ctrl.copyLastSession(focusedSet.blockId, focusedEx.id);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              copied > 0
-                                  ? 'Copied $copied set(s) from last session.'
-                                  : 'No prior session found.',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.whatshot_outlined, size: 18),
-                      label: const Text('+ Warm-up Sets'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        await ctrl.addWarmupSets(focusedSet.blockId, focusedEx.id);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Added 3 warm-up sets.')),
-                          );
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.swap_horiz, size: 18),
-                      label: const Text('Swap Exercise'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        final replacement = await showSwapExerciseSheet(
-                          context,
-                          target: focusedEx,
-                          catalog: exercises.values,
-                          availableEquipment: activeEquip,
-                          avoidJoints: prefs.avoidJoints.toSet(),
-                        );
-                        if (replacement != null) {
-                          await ctrl.swapExercise(focusedSet.blockId, focusedEx.id, replacement);
-                        }
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Text(
-                    'Workout',
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add Exercise'),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      _openAddExercise(context, ctrl, blocks, sets, exercises);
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    icon: Icon(_editOrder ? Icons.check : Icons.edit_outlined, size: 18),
-                    label: Text(_editOrder ? 'Done Editing Blocks' : 'Edit / Group Blocks'),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      setState(() {
-                        _editOrder = !_editOrder;
-                        if (_editOrder) {
-                          _useWallboard = false;
-                          _mode = LoggerViewMode.card;
-                        } else {
-                          _selectedBlockIds.clear();
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.drive_file_rename_outline, size: 18),
-                    label: const Text('Rename Workout'),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      _renameDialog(context, ctrl, session?.title ?? 'Workout');
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.note_alt_outlined, size: 18),
-                    label: const Text('Location & Workout Notes'),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      _editSessionMetaDialog(context, ctrl, session, activeGymName);
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Builder(
-                    builder: (_) {
-                      final checkIn = ref.read(readinessProvider)[widget.sessionId];
-                      final label = checkIn != null
-                          ? 'Readiness: ${checkIn.score} (${checkIn.tier.name[0].toUpperCase()}${checkIn.tier.name.substring(1)})'
-                          : 'Readiness Check-In';
-                      return OutlinedButton.icon(
-                        icon: const Icon(Icons.bolt_outlined, size: 18),
-                        label: Text(label),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          final messenger = ScaffoldMessenger.of(context);
-                          final result = await showReadinessCheckInDialog(
-                            context,
-                            sessionId: widget.sessionId,
-                            date: session?.date ?? DateTime.now().toIso8601String().substring(0, 10),
-                            initial: checkIn,
-                          );
-                          if (result == null) return;
-                          await ref.read(readinessProvider.notifier).saveCheckIn(result.checkIn);
-                          if (result.applyScaling) {
-                            final scaled = await ctrl.applyReadinessScaling(result.plan);
-                            messenger.clearSnackBars();
-                            messenger.showSnackBar(
-                              SnackBar(
-                                duration: const Duration(seconds: 5),
-                                content: Text(
-                                  'Applied ${result.plan.label}: ${scaled.updatedSets} scaled'
-                                  '${scaled.trimmedSets > 0 ? ', ${scaled.trimmedSets} trimmed' : ''}',
-                                ),
-                                action: SnackBarAction(
-                                  label: 'Undo',
-                                  onPressed: scaled.undo,
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Builder(
-                    builder: (_) {
-                      final snap = ref.read(liveFatigueBudgetProvider(widget.sessionId));
-                      final usedStr = snap.completedFatigue % 1 == 0
-                          ? snap.completedFatigue.toInt().toString()
-                          : snap.completedFatigue.toStringAsFixed(1);
-                      final budStr = snap.effectiveBudget % 1 == 0
-                          ? snap.effectiveBudget.toInt().toString()
-                          : snap.effectiveBudget.toStringAsFixed(1);
-                      final mrvTag = snap.overMrvCount > 0
-                          ? '${snap.overMrvCount} over MRV'
-                          : (snap.willExceedMrvCount > 0
-                              ? '${snap.willExceedMrvCount} → MRV'
-                              : 'MRV OK');
-                      return OutlinedButton.icon(
-                        icon: const Icon(Icons.speed, size: 18),
-                        label: Text('Fatigue: $usedStr / $budStr · $mrvTag'),
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          _openFatigueSheet(context, ctrl, snap);
-                        },
-                      );
-                    },
-                  ),
-                  if (session?.status == 'completed') ...[
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.emoji_events_outlined, size: 18),
-                      label: const Text('View Workout Replay'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        final replay = await ctrl.buildReplayForSession(widget.sessionId);
-                        if (context.mounted) {
-                          await showPostWorkoutReplay(
-                            context,
-                            data: replay,
-                            onSaveAsTemplate: sets.isNotEmpty
-                                ? () => _saveAsTemplateDialog(context, session, sets)
-                                : null,
-                          );
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.replay, size: 18),
-                      label: const Text('Reopen Workout'),
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        await ctrl.reopenSession();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Workout reopened.')),
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                  if (sets.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                      label: const Text('Save as Template'),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        _saveAsTemplateDialog(context, session, sets);
-                      },
-                    ),
-                  ],
-                ],
-              ),
+    final checkIn = ref.read(readinessProvider)[widget.sessionId];
+    final readinessLabel = checkIn != null
+        ? 'Readiness: ${checkIn.score} (${checkIn.tier.name[0].toUpperCase()}${checkIn.tier.name.substring(1)})'
+        : 'Readiness Check-In';
+    final usedStr = fatigueSnapshot.completedFatigue % 1 == 0
+        ? fatigueSnapshot.completedFatigue.toInt().toString()
+        : fatigueSnapshot.completedFatigue.toStringAsFixed(1);
+    final budStr = fatigueSnapshot.effectiveBudget % 1 == 0
+        ? fatigueSnapshot.effectiveBudget.toInt().toString()
+        : fatigueSnapshot.effectiveBudget.toStringAsFixed(1);
+    final mrvTag = fatigueSnapshot.overMrvCount > 0
+        ? '${fatigueSnapshot.overMrvCount} over MRV'
+        : (fatigueSnapshot.willExceedMrvCount > 0
+            ? '${fatigueSnapshot.willExceedMrvCount} → MRV'
+            : 'MRV OK');
+
+    await showLoggerOptionsSheet(
+      context,
+      title: focusedEx?.name ?? session?.title ?? 'Workout Options',
+      isWideScreen: isWideScreen,
+      useWallboard: _useWallboard,
+      currentMode: _mode,
+      isCompleted: session?.status == 'completed',
+      hasSets: sets.isNotEmpty,
+      editOrder: _editOrder,
+      focusedSet: focusedSet,
+      focusedEx: focusedEx,
+      unit: unit,
+      best1RmKg: best1RmKg,
+      readinessLabel: readinessLabel,
+      fatigueLabel: 'Fatigue: $usedStr / $budStr · $mrvTag',
+      onSelectWallboard: () => setState(() {
+        _useWallboard = true;
+        _editOrder = false;
+        _selectedBlockIds.clear();
+      }),
+      onSelectMode: (next) => setState(() {
+        _useWallboard = false;
+        _mode = next;
+        if (_mode != LoggerViewMode.card) {
+          _editOrder = false;
+          _selectedBlockIds.clear();
+        }
+      }),
+      onApply1RmPercentWeight: (w) {
+        if (focusedSet != null) ctrl.setWeightDirect(focusedSet, w, unit);
+      },
+      onOpenPlateCalculator: () {
+        if (focusedSet != null) _openPlateCalc(context, ctrl, focusedSet, unit);
+      },
+      onOpenHistoryInfo: () {
+        if (focusedSet != null && focusedEx != null) {
+          showExerciseHistoryInfoSheet(
+            context,
+            ctrl: ctrl,
+            sessionId: widget.sessionId,
+            blockId: focusedSet.blockId,
+            ex: focusedEx,
+            unit: unit,
+          );
+        }
+      },
+      onSwapExercise: () async {
+        if (focusedSet == null || focusedEx == null) return;
+        final replacement = await showSwapExerciseSheet(
+          context,
+          target: focusedEx,
+          catalog: exercises.values,
+          availableEquipment: activeEquip,
+          avoidJoints: avoidJoints,
+        );
+        if (replacement != null) {
+          await ctrl.swapExercise(focusedSet.blockId, focusedEx.id, replacement);
+        }
+      },
+      onFlagJointTwinge: () => _openJointTwingeSheet(
+        context,
+        ctrl,
+        focusedSet,
+        focusedEx,
+        exercises,
+        activeEquip,
+        avoidJoints,
+      ),
+      onCopyLastSession: () async {
+        if (focusedSet == null || focusedEx == null) return;
+        final messenger = ScaffoldMessenger.of(context);
+        final copied = await ctrl.copyLastSession(focusedSet.blockId, focusedEx.id);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              copied > 0 ? 'Copied $copied set(s) from last session.' : 'No prior session found.',
             ),
           ),
         );
       },
+      onAddWarmupSets: () async {
+        if (focusedSet == null || focusedEx == null) return;
+        final messenger = ScaffoldMessenger.of(context);
+        await ctrl.addWarmupSets(focusedSet.blockId, focusedEx.id);
+        messenger.showSnackBar(const SnackBar(content: Text('Added 3 warm-up sets.')));
+      },
+      onDeleteFocusedSet: focusedSet != null
+          ? () => _deleteSetWithUndo(context, ctrl, focusedSet)
+          : null,
+      onAddExercise: () => _openAddExercise(context, ctrl, blocks, sets, exercises),
+      onToggleEditBlocks: () => setState(() {
+        _editOrder = !_editOrder;
+        if (_editOrder) {
+          _useWallboard = false;
+          _mode = LoggerViewMode.card;
+        } else {
+          _selectedBlockIds.clear();
+        }
+      }),
+      onRenameWorkout: () => showRenameWorkoutDialog(context, ctrl, session?.title ?? 'Workout'),
+      onEditSessionMeta: () => showSessionMetaDialog(context, ctrl, session, activeGymName),
+      onOpenReadiness: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        final result = await showReadinessCheckInDialog(
+          context,
+          sessionId: widget.sessionId,
+          date: session?.date ?? DateTime.now().toIso8601String().substring(0, 10),
+          initial: checkIn,
+        );
+        if (result == null) return;
+        await ref.read(readinessProvider.notifier).saveCheckIn(result.checkIn);
+        if (result.applyScaling) {
+          final scaled = await ctrl.applyReadinessScaling(result.plan);
+          messenger.clearSnackBars();
+          messenger.showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 5),
+              content: Text(
+                'Applied ${result.plan.label}: ${scaled.updatedSets} scaled'
+                '${scaled.trimmedSets > 0 ? ', ${scaled.trimmedSets} trimmed' : ''}',
+              ),
+              action: SnackBarAction(label: 'Undo', onPressed: scaled.undo),
+            ),
+          );
+        }
+      },
+      onOpenFatigue: () => _openFatigueSheet(context, ctrl, fatigueSnapshot),
+      onSaveAsTemplate: () => showSaveAsTemplateDialog(context, ref, session, sets),
+      onViewReplay: () async {
+        final replay = await ctrl.buildReplayForSession(widget.sessionId);
+        if (context.mounted) {
+          await showPostWorkoutReplay(
+            context,
+            data: replay,
+            onSaveAsTemplate: sets.isNotEmpty
+                ? () => showSaveAsTemplateDialog(context, ref, session, sets)
+                : null,
+          );
+        }
+      },
+      onReopenWorkout: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        await ctrl.reopenSession();
+        messenger.showSnackBar(const SnackBar(content: Text('Workout reopened.')));
+      },
     );
+  }
+
+  Future<void> _openJointTwingeSheet(
+    BuildContext context,
+    LoggerController ctrl,
+    LoggedSet? focusedSet,
+    ExerciseDef? focusedEx,
+    Map<String, ExerciseDef> exercises,
+    Set<String> activeEquip,
+    Set<String> avoidJoints,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showJointTwingeSheet(
+      context,
+      focusedExercise: focusedEx,
+      catalog: exercises.values,
+      availableEquipment: activeEquip,
+      existingAvoidJoints: avoidJoints,
+    );
+    if (result == null || result.joints.isEmpty) return;
+
+    final notifier = ref.read(appPreferencesProvider.notifier);
+    for (final joint in result.joints) {
+      await notifier.flagJointTwinge(joint, days: result.days);
+    }
+
+    final swapTo = result.swapTo;
+    if (swapTo != null && focusedSet != null && focusedEx != null) {
+      final prevEx = focusedEx;
+      await ctrl.swapExercise(focusedSet.blockId, focusedEx.id, swapTo);
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text(
+            'Flagged ${result.joints.join(', ').replaceAll('_', ' ')} & swapped to ${swapTo.name}',
+          ),
+          action: SnackBarAction(
+            label: 'Undo Swap',
+            onPressed: () => ctrl.swapExercise(focusedSet.blockId, swapTo.id, prevEx),
+          ),
+        ),
+      );
+    } else {
+      final durLabel = result.days == null ? 'until cleared' : 'for ${result.days}d';
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Protecting ${result.joints.join(', ').replaceAll('_', ' ')} $durLabel.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _openBusyGymSheet(
@@ -1102,9 +843,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       initialLocked: lockedEquip,
       avoidJoints: avoidJoints,
       onLockedChanged: (next) {
-        final notifier =
-            ref.read(busyGymLockoutProvider(widget.sessionId).notifier);
-        notifier
+        ref.read(busyGymLockoutProvider(widget.sessionId).notifier)
           ..clear()
           ..lockAll(next);
       },
@@ -1118,10 +857,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 'Re-routed ${res.swappedExercises + res.deferredBlocks} '
                 '(${res.swappedExercises} swapped, ${res.deferredBlocks} deferred)',
               ),
-              action: SnackBarAction(
-                label: 'Undo',
-                onPressed: res.undo,
-              ),
+              action: SnackBarAction(label: 'Undo', onPressed: res.undo),
             ),
           );
         }
@@ -1160,10 +896,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           : 'No trimmable working sets remain.',
                     ),
                     action: result.trimmedSets > 0
-                        ? SnackBarAction(
-                            label: 'Undo',
-                            onPressed: result.undo,
-                          )
+                        ? SnackBarAction(label: 'Undo', onPressed: result.undo)
                         : null,
                   ),
                 );
@@ -1201,57 +934,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       targetOptions: opts,
     );
     if (picked != null) {
-      await ctrl.addExercise(
-        picked.exercise,
-        targetBlockId: picked.targetBlockId,
-      );
-    }
-  }
-
-  Future<void> _saveAsTemplateDialog(
-    BuildContext context,
-    WorkoutSession? session,
-    List<LoggedSet> sets,
-  ) async {
-    final exIds = <String>[];
-    for (final s in sets) {
-      if (!exIds.contains(s.exerciseId)) exIds.add(s.exerciseId);
-    }
-    final tc = TextEditingController(text: session?.title ?? 'My Template');
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save as Template'),
-        content: TextField(
-          controller: tc,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Template Name',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(tc.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.isEmpty) return;
-    await ref.read(dataRepositoryProvider).upsertTemplate(
-          WorkoutTemplatesCompanion(
-            id: Value('tpl_${DateTime.now().millisecondsSinceEpoch}'),
-            name: Value(name),
-            summary: Value('${exIds.length} exercises'),
-            exerciseIdsJson: Value(jsonEncode(exIds)),
-          ),
-        );
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved template "$name"')),
-      );
+      await ctrl.addExercise(picked.exercise, targetBlockId: picked.targetBlockId);
     }
   }
 
@@ -1259,80 +942,24 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     BuildContext context,
     LoggerController ctrl,
     LoggedSet set,
-    AppPreferencesState prefs,
+    String unit,
   ) async {
     final inv = ref.read(activePlateInventoryProvider);
     final ex = ref.read(mergedExerciseCatalogProvider)[set.exerciseId];
     final bar = ex != null
-        ? inv.barWeightFor(ex.equipment, prefs.weightUnit)
-        : (prefs.weightUnit == 'kg' ? inv.barWeightKg : inv.barWeightLb);
-    final curDisp = WorkoutLogic.kgToDisplay(set.weightKg, prefs.weightUnit);
+        ? inv.barWeightFor(ex.equipment, unit)
+        : (unit == 'kg' ? inv.barWeightKg : inv.barWeightLb);
+    final curDisp = WorkoutLogic.kgToDisplay(set.weightKg, unit);
     final total = await showPlateCalculatorDialog(
       context,
-      unit: prefs.weightUnit,
+      unit: unit,
       initialBarWeight: bar,
       inventory: inv,
       initialTargetWeight: curDisp > 0 ? curDisp : null,
     );
     if (total != null) {
-      await ctrl.setWeightDirect(set, total, prefs.weightUnit);
+      await ctrl.setWeightDirect(set, total, unit);
     }
-  }
-
-  Future<void> _openExerciseHistoryInfoSheet(
-    BuildContext context,
-    LoggerController ctrl,
-    String blockId,
-    ExerciseDef ex,
-    String unit,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.72,
-        child: DefaultTabController(
-          length: 2,
-          child: Column(
-            children: [
-              const TabBar(
-                tabs: [
-                  Tab(text: 'History'),
-                  Tab(text: 'Info & Form'),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    ExerciseHistoryTab(
-                      exerciseId: ex.id,
-                      excludeSessionId: widget.sessionId,
-                      unit: unit,
-                      onCopyLastSession: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final copied = await ctrl.copyLastSession(blockId, ex.id);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              copied > 0
-                                  ? 'Copied $copied set(s) from last session.'
-                                  : 'No prior session found.',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    ExerciseInfoTab(exercise: ex),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _openSetSettings(
@@ -1394,14 +1021,14 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         await ctrl.addWarmupSets(set.blockId, set.exerciseId);
         messenger.showSnackBar(const SnackBar(content: Text('Added 3 warm-up sets.')));
       },
-      onEditSetNote: () => _editSetNoteDialog(context, ctrl, set),
+      onEditSetNote: () => showSetNoteDialog(context, ctrl, set),
       onEditGymSetup: () => showGymSetupNoteDialog(
         context,
         ref,
         exerciseId: set.exerciseId,
         exerciseName: resolved.name,
       ),
-      onOpenPlateCalculator: () => _openPlateCalc(context, ctrl, set, prefs),
+      onOpenPlateCalculator: () => _openPlateCalc(context, ctrl, set, unit),
       onSwap: () async {
         final replacement = await showSwapExerciseSheet(
           context,
@@ -1414,118 +1041,17 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           await ctrl.swapExercise(set.blockId, set.exerciseId, replacement);
         }
       },
-      onDeleteSet: () async {
-        final undo = await ctrl.deleteSetWithUndo(set);
-        messenger.clearSnackBars();
-        messenger.showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 5),
-            content: const Text('Set deleted'),
-            action: SnackBarAction(label: 'Undo', onPressed: undo),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _editSetNoteDialog(
-    BuildContext context,
-    LoggerController ctrl,
-    LoggedSet set,
-  ) async {
-    final tc = TextEditingController(text: set.notes ?? '');
-    final next = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Set Note'),
-        content: TextField(
-          controller: tc,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Tempo, cues, pain, grip…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(tc.text), child: const Text('Save')),
-        ],
+      onFlagJointTwinge: () => _openJointTwingeSheet(
+        context,
+        ctrl,
+        set,
+        resolved,
+        exercises,
+        activeEquip,
+        avoidJoints,
       ),
+      onDeleteSet: () => _deleteSetWithUndo(context, ctrl, set),
     );
-    if (next != null) {
-      await ctrl.updateSetNotes(set, next.trim().isEmpty ? null : next.trim());
-    }
-  }
-
-  Future<void> _editSessionMetaDialog(
-    BuildContext context,
-    LoggerController ctrl,
-    WorkoutSession? session,
-    String? activeGymName,
-  ) async {
-    final locCtrl = TextEditingController(text: session?.location ?? activeGymName ?? '');
-    final notesCtrl = TextEditingController(text: session?.notes ?? '');
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Workout Details'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: locCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Location / Gym',
-                prefixIcon: Icon(Icons.location_on_outlined),
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: notesCtrl,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Workout Notes',
-                hintText: 'Energy, sleep, tweaks, PRs…',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (saved == true) {
-      await ctrl.updateSessionMeta(
-        location: locCtrl.text.trim(),
-        notes: notesCtrl.text.trim(),
-      );
-    }
-  }
-
-  Future<void> _renameDialog(
-    BuildContext context,
-    LoggerController ctrl,
-    String current,
-  ) async {
-    final tc = TextEditingController(text: current);
-    final next = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Rename Workout'),
-        content: TextField(controller: tc, autofocus: true),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(tc.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (next != null) await ctrl.renameSession(next);
   }
 
   Future<void> _finish(BuildContext context, LoggerController ctrl) async {
@@ -1533,14 +1059,14 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     if (!context.mounted) return;
     final replay = summary.replay;
     if (replay != null) {
-      final sessions = ref.read(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
-      final session = sessions.where((s) => s.id == widget.sessionId).firstOrNull;
-      final sets = ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+      final session = ref.read(sessionByIdProvider(widget.sessionId));
+      final sets =
+          ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
       await showPostWorkoutReplay(
         context,
         data: replay,
         onSaveAsTemplate: sets.isNotEmpty
-            ? () => _saveAsTemplateDialog(context, session, sets)
+            ? () => showSaveAsTemplateDialog(context, ref, session, sets)
             : null,
       );
     } else {
@@ -1573,5 +1099,130 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         context.go('/');
       }
     }
+  }
+}
+
+class _StatusStrip extends StatelessWidget {
+  const _StatusStrip({
+    required this.icon,
+    required this.color,
+    required this.message,
+    required this.primaryLabel,
+    required this.onPrimary,
+    required this.onClear,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String message;
+  final String primaryLabel;
+  final VoidCallback onPrimary;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        border: Border(bottom: BorderSide(color: color.withValues(alpha: 0.45))),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              message,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: onPrimary,
+            child: Text(primaryLabel),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: onClear,
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditOrderToolbar extends StatelessWidget {
+  const _EditOrderToolbar({
+    required this.selectedCount,
+    required this.groupType,
+    required this.onGroupTypeChanged,
+    required this.onGroup,
+    required this.onClear,
+  });
+
+  final int selectedCount;
+  final String groupType;
+  final ValueChanged<String> onGroupTypeChanged;
+  final VoidCallback onGroup;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '$selectedCount selected',
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          DropdownButton<String>(
+            value: groupType,
+            isDense: true,
+            underline: const SizedBox.shrink(),
+            items: const [
+              DropdownMenuItem(value: 'superset', child: Text('Superset')),
+              DropdownMenuItem(value: 'circuit', child: Text('Circuit')),
+              DropdownMenuItem(value: 'emom', child: Text('EMOM')),
+              DropdownMenuItem(value: 'amrap', child: Text('AMRAP')),
+              DropdownMenuItem(value: 'for_time', child: Text('For Time')),
+              DropdownMenuItem(value: 'tabata', child: Text('Tabata')),
+            ],
+            onChanged: (v) {
+              if (v != null) onGroupTypeChanged(v);
+            },
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.link, size: 16),
+            label: const Text('Group'),
+            onPressed: selectedCount >= 2 ? onGroup : null,
+          ),
+          if (selectedCount > 0)
+            TextButton(onPressed: onClear, child: const Text('Clear')),
+        ],
+      ),
+    );
   }
 }

@@ -29,6 +29,7 @@ class FocusModeView extends StatelessWidget {
     required this.onToggleComplete,
     required this.onOpenSetSettings,
     required this.onOpenPlateCalculator,
+    this.onDeleteSet,
   });
 
   final List<WorkoutBlock> blocks;
@@ -48,6 +49,7 @@ class FocusModeView extends StatelessWidget {
   final ValueChanged<LoggedSet> onToggleComplete;
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
+  final ValueChanged<LoggedSet>? onDeleteSet;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +157,12 @@ class FocusModeView extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (activeSet.isComplete == 0 && onDeleteSet != null)
+                      IconButton(
+                        tooltip: 'Remove set',
+                        icon: Icon(Icons.delete_outline, color: scheme.error),
+                        onPressed: () => onDeleteSet!(activeSet),
+                      ),
                     IconButton(
                       tooltip: 'Set Options',
                       icon: const Icon(Icons.more_vert),

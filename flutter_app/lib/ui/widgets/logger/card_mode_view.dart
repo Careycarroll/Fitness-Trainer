@@ -47,6 +47,7 @@ class CardModeView extends StatelessWidget {
     required this.onOpenExerciseHistoryInfo,
     required this.onSwapExercise,
     required this.onDeleteBlock,
+    this.onDeleteSet,
   });
 
   final List<WorkoutBlock> blocks;
@@ -75,6 +76,7 @@ class CardModeView extends StatelessWidget {
   final void Function(String blockId, ExerciseDef ex) onOpenExerciseHistoryInfo;
   final void Function(String blockId, ExerciseDef target) onSwapExercise;
   final void Function(WorkoutBlock block, List<LoggedSet> blockSets) onDeleteBlock;
+  final ValueChanged<LoggedSet>? onDeleteSet;
 
   @override
   Widget build(BuildContext context) {
@@ -461,7 +463,9 @@ class CardModeView extends StatelessWidget {
       inventory: plateInventory,
     );
 
-    return Padding(
+    final scheme = Theme.of(context).colorScheme;
+    final isDone = st.isComplete == 1;
+    final rowContent = Padding(
       padding: EdgeInsets.only(left: isChild ? 18 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,11 +537,24 @@ class CardModeView extends StatelessWidget {
                 icon: const Icon(Icons.add, size: 18),
                 onPressed: () => onStepReps(st, 1),
               ),
+              if (!isDone && onDeleteSet != null)
+                IconButton(
+                  tooltip: 'Remove set',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.remove_circle_outline,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  onPressed: () => onDeleteSet!(st),
+                ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
-                  st.isComplete == 1 ? Icons.check_circle : Icons.check_circle_outline,
-                  color: st.isComplete == 1 ? const Color(0xFF3FB950) : null,
+                  isDone ? Icons.check_circle : Icons.check_circle_outline,
+                  color: isDone ? const Color(0xFF3FB950) : null,
                 ),
                 onPressed: () => onToggleComplete(st),
               ),
@@ -569,5 +586,23 @@ class CardModeView extends StatelessWidget {
         ],
       ),
     );
+    if (!isDone && onDeleteSet != null) {
+      return Dismissible(
+        key: ValueKey('card_del_${st.id}'),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 16),
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+        ),
+        onDismissed: (_) => onDeleteSet!(st),
+        child: rowContent,
+      );
+    }
+    return rowContent;
   }
 }

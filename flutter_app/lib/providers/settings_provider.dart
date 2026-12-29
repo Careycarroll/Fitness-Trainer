@@ -10,6 +10,21 @@ import '../ui/theme/app_theme.dart';
 import 'app_providers.dart';
 import 'feature_providers.dart';
 
+const List<String> kCanonicalJoints = [
+  'shoulder',
+  'elbow',
+  'wrist',
+  'lower_back',
+  'hip',
+  'knee',
+  'ankle',
+];
+
+String _formatIsoDateLocal(DateTime dt) =>
+    '${dt.year.toString().padLeft(4, '0')}-'
+    '${dt.month.toString().padLeft(2, '0')}-'
+    '${dt.day.toString().padLeft(2, '0')}';
+
 class AppPreferencesState {
   final String weightUnit;
   final String distanceUnit;
@@ -20,6 +35,7 @@ class AppPreferencesState {
   final int defaultRestSec;
   final double defaultRir;
   final List<String> avoidJoints;
+  final Map<String, String> timedAvoidJoints;
   final double plateIncrementLb;
   final double plateIncrementKg;
   final double barWeightLb;
@@ -46,6 +62,7 @@ class AppPreferencesState {
     this.defaultRestSec = 90,
     this.defaultRir = 2.0,
     this.avoidJoints = const [],
+    this.timedAvoidJoints = const {},
     this.plateIncrementLb = 5.0,
     this.plateIncrementKg = 2.5,
     this.barWeightLb = 45.0,
@@ -73,6 +90,7 @@ class AppPreferencesState {
     int? defaultRestSec,
     double? defaultRir,
     List<String>? avoidJoints,
+    Map<String, String>? timedAvoidJoints,
     double? plateIncrementLb,
     double? plateIncrementKg,
     double? barWeightLb,
@@ -99,6 +117,7 @@ class AppPreferencesState {
         defaultRestSec: defaultRestSec ?? this.defaultRestSec,
         defaultRir: defaultRir ?? this.defaultRir,
         avoidJoints: avoidJoints ?? this.avoidJoints,
+        timedAvoidJoints: timedAvoidJoints ?? this.timedAvoidJoints,
         plateIncrementLb: plateIncrementLb ?? this.plateIncrementLb,
         plateIncrementKg: plateIncrementKg ?? this.plateIncrementKg,
         barWeightLb: barWeightLb ?? this.barWeightLb,
@@ -121,6 +140,19 @@ class AppPreferencesState {
             rirAdaptiveRestEnabled ?? this.rirAdaptiveRestEnabled,
       );
 
+  Set<String> effectiveAvoidJointsAt([DateTime? now]) {
+    final today = _formatIsoDateLocal(now ?? DateTime.now());
+    final active = <String>{...avoidJoints};
+    for (final entry in timedAvoidJoints.entries) {
+      if (entry.value.compareTo(today) >= 0) {
+        active.add(entry.key);
+      }
+    }
+    return active;
+  }
+
+  Set<String> get effectiveAvoidJoints => effectiveAvoidJointsAt();
+
   Map<String, dynamic> toPrefsJson() => {
         'weightUnit': weightUnit,
         'distanceUnit': distanceUnit,
@@ -128,6 +160,7 @@ class AppPreferencesState {
         'colorTheme': colorTheme.id,
         'accentColor': accentColor.id,
         'uiScale': uiScale,
+        'timedAvoidJoints': timedAvoidJoints,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -166,6 +199,17 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
     if (prefsRaw != null) {
       try {
         final j = jsonDecode(prefsRaw) as Map<String, dynamic>;
+        final today = _formatIsoDateLocal(DateTime.now());
+        final rawTimed = j['timedAvoidJoints'] as Map<String, dynamic>?;
+        final activeTimed = <String, String>{};
+        if (rawTimed != null) {
+          for (final entry in rawTimed.entries) {
+            final exp = entry.value.toString();
+            if (exp.compareTo(today) >= 0) {
+              activeTimed[entry.key] = exp;
+            }
+          }
+        }
         next = next.copyWith(
           weightUnit: (j['weightUnit'] as String?) ?? next.weightUnit,
           distanceUnit: (j['distanceUnit'] as String?) ?? next.distanceUnit,
@@ -173,6 +217,7 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           colorTheme: AppColorTheme.fromId(j['colorTheme'] as String?),
           accentColor: AppAccentColor.fromId(j['accentColor'] as String?),
           uiScale: (j['uiScale'] as num?)?.toDouble() ?? next.uiScale,
+          timedAvoidJoints: activeTimed,
         );
       } catch (_) {}
     }
@@ -268,6 +313,39 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
     }
     state = state.copyWith(avoidJoints: next);
     await _saveTrainingDefaults();
+  }
+
+  Future<void> flagJointTwinge(String joint, {int? days, DateTime? now}) async {
+    if (days == null) {
+      final nextPerm = List<String>.from(state.avoidJoints);
+      if (!nextPerm.contains(joint)) nextPerm.add(joint);
+      final nextTimed = Map<String, String>.from(state.timedAvoidJoints)
+        ..remove(joint);
+      state = state.copyWith(avoidJoints: nextPerm, timedAvoidJoints: nextTimed);
+      await _saveTrainingDefaults();
+      await _savePrefs();
+      return;
+    }
+    final expiry = _formatIsoDateLocal(
+      (now ?? DateTime.now()).add(Duration(days: days)),
+    );
+    final nextTimed = Map<String, String>.from(state.timedAvoidJoints)
+      ..[joint] = expiry;
+    state = state.copyWith(timedAvoidJoints: nextTimed);
+    await _savePrefs();
+  }
+
+  Future<void> clearJointTwinge(String joint, {bool alsoPermanent = false}) async {
+    final nextTimed = Map<String, String>.from(state.timedAvoidJoints)
+      ..remove(joint);
+    if (alsoPermanent) {
+      final nextPerm = List<String>.from(state.avoidJoints)..remove(joint);
+      state = state.copyWith(avoidJoints: nextPerm, timedAvoidJoints: nextTimed);
+      await _saveTrainingDefaults();
+    } else {
+      state = state.copyWith(timedAvoidJoints: nextTimed);
+    }
+    await _savePrefs();
   }
 
   Future<void> setPlateIncrementLb(double v) async {

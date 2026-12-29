@@ -44,6 +44,7 @@ class ListModeView extends StatelessWidget {
     required this.onOpenSetSettings,
     required this.onOpenPlateCalculator,
     required this.onSaveWodScore,
+    this.onDeleteSet,
   });
 
   final List<WorkoutBlock> blocks;
@@ -65,6 +66,7 @@ class ListModeView extends StatelessWidget {
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
   final Future<void> Function(String blockId, int durationSec, int? rounds, int? extraReps) onSaveWodScore;
+  final ValueChanged<LoggedSet>? onDeleteSet;
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +366,7 @@ class ListModeView extends StatelessWidget {
         ? scheme.primary
         : (isDone ? const Color(0xFF3FB950).withValues(alpha: 0.5) : scheme.outlineVariant);
 
-    return Padding(
+    final rowContent = Padding(
       padding: EdgeInsets.only(left: isChild ? 16 : 0),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -455,6 +457,19 @@ class ListModeView extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (!isDone && onDeleteSet != null)
+                    IconButton(
+                      tooltip: 'Remove set',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        Icons.remove_circle_outline,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      onPressed: () => onDeleteSet!(st),
+                    ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: Icon(
@@ -493,6 +508,24 @@ class ListModeView extends StatelessWidget {
         ),
       ),
     );
+    if (!isDone && onDeleteSet != null) {
+      return Dismissible(
+        key: ValueKey('list_del_${st.id}'),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 16),
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+        ),
+        onDismissed: (_) => onDeleteSet!(st),
+        child: rowContent,
+      );
+    }
+    return rowContent;
   }
 }
 

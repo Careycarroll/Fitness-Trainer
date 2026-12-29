@@ -46,6 +46,7 @@ class WallboardModeView extends ConsumerWidget {
     required this.onOpenSetSettings,
     required this.onOpenPlateCalculator,
     required this.onSaveWodScore,
+    this.onDeleteSet,
   });
 
   final String sessionId;
@@ -71,6 +72,7 @@ class WallboardModeView extends ConsumerWidget {
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
   final void Function(String blockId, int durationSec, int? rounds, int? extraReps) onSaveWodScore;
+  final ValueChanged<LoggedSet>? onDeleteSet;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -203,6 +205,12 @@ class WallboardModeView extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (activeSet.isComplete == 0 && onDeleteSet != null)
+                      IconButton(
+                        tooltip: 'Remove set',
+                        icon: Icon(Icons.delete_outline, color: scheme.error),
+                        onPressed: () => onDeleteSet!(activeSet),
+                      ),
                     IconButton(
                       tooltip: 'Set Options',
                       icon: const Icon(Icons.more_vert),
@@ -326,7 +334,9 @@ class WallboardModeView extends ConsumerWidget {
                     },
                   ),
 
-                if (ref.watch(appPreferencesProvider).showWallboardRirStrip &&
+                if (ref.watch(
+                      appPreferencesProvider.select((p) => p.showWallboardRirStrip),
+                    ) &&
                     !isTime &&
                     !isCond) ...[
                   const SizedBox(height: 16),
@@ -421,11 +431,15 @@ class WallboardModeView extends ConsumerWidget {
     LoggedSet activeSet,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    final prefs = ref.watch(appPreferencesProvider);
+    final rirPrefs = ref.watch(
+      appPreferencesProvider.select(
+        (p) => (defaultRir: p.defaultRir, hapticsEnabled: p.hapticsEnabled),
+      ),
+    );
     final currentRir = activeSet.rir;
     final badgeText = currentRir != null
         ? 'RIR ${currentRir >= 4.0 ? '4+' : WorkoutLogic.formatNum(currentRir)}'
-        : 'Target ${WorkoutLogic.formatNum(prefs.defaultRir)}';
+        : 'Target ${WorkoutLogic.formatNum(rirPrefs.defaultRir)}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -491,7 +505,7 @@ class WallboardModeView extends ConsumerWidget {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(10),
                         onTap: () {
-                          if (prefs.hapticsEnabled) {
+                          if (rirPrefs.hapticsEnabled) {
                             try {
                               HapticFeedback.selectionClick();
                             } catch (_) {}
@@ -530,7 +544,9 @@ class WallboardModeView extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final wodState = ref.watch(wodTimerProvider);
     final wodNotifier = ref.read(wodTimerProvider.notifier);
-    final voiceEnabled = ref.watch(appPreferencesProvider).timerVoiceEnabled;
+    final voiceEnabled = ref.watch(
+      appPreferencesProvider.select((p) => p.timerVoiceEnabled),
+    );
     final prefsNotifier = ref.read(appPreferencesProvider.notifier);
 
     final blkSets = sets.where((s) => s.blockId == blk.id).toList();
@@ -738,7 +754,9 @@ class WallboardModeView extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final restState = ref.watch(restTimerProvider);
     final restNotifier = ref.read(restTimerProvider.notifier);
-    final voiceEnabled = ref.watch(appPreferencesProvider).timerVoiceEnabled;
+    final voiceEnabled = ref.watch(
+      appPreferencesProvider.select((p) => p.timerVoiceEnabled),
+    );
     final prefsNotifier = ref.read(appPreferencesProvider.notifier);
     final restSec = activeSet.restSec ?? defaultRestSec;
 

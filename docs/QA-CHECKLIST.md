@@ -185,3 +185,19 @@
   - Start a rest or WOD timer, navigate to **Log**, **Plan**, **Trends**, **Catalog**, **Templates**, **Meals**, or **Settings** (both wide rail and compact bottom nav layouts), and confirm `ActiveTimerMiniBar` stays pinned at the bottom with `44dp+` controls (`+15s`, `Pause`/`Resume`, `Skip`/`Reset`).
   - Tap the mini-timer bar's label area and confirm it jumps straight back to `/session/:id`.
   - Run `flutter test test/providers/timer_persistence_test.dart test/ui/active_timer_mini_bar_test.dart`.
+
+## 30-Day Soft-Delete Archive & Cross-Device Folder Sync (M21 Wave A: #247, #245)
+- [ ] **30-Day Soft-Delete Archive (`#247`):**
+  - Delete a workout from **Log Home** and confirm the dialog says *"Move to Recently Deleted? You can restore this workout for 30 days in Settings → Data & Backup."*
+  - Confirm a 5-second **Undo** snackbar appears and tapping **Undo** restores the workout immediately.
+  - Delete a completed workout without tapping Undo; confirm it disappears from **Log Home**, calendar dots, and **Trends** volume/e1RM totals.
+  - Open **Settings → Preferences → Recently Deleted Workouts** (verify the live count badge), confirm the workout shows days remaining (`30d left`), tap **Restore**, and verify its original `completed`/`planned` status, blocks, and sets return intact.
+  - Use **Delete Forever** (with confirmation) or **Empty Trash** and confirm the workout is permanently removed and a tombstone is recorded under `sync_tombstones_v1`.
+  - Run `flutter test test/data/soft_delete_archive_test.dart`.
+- [ ] **Safe Folder-Based Cross-Device Sync (`#245`):**
+  - Open **Settings → Preferences → Cross-Device Folder Sync**, choose a shared folder (SAF on Android / local directory on macOS), and toggle **Auto-Sync** ON.
+  - Tap **Sync Now** and confirm it writes **only** `fitness_trainer_sync_<deviceId>.json` in the chosen folder (zero conflict copies) and displays the summary (`Up to date · 0 peers` or `+X workouts · Y peers`).
+  - Place a second device's sync file in the same folder and tap **Sync Now**; confirm workouts merge via LWW without overwriting device-local settings (`sync_device_id_v1`, `sync_folder_uri_v1`, active timers), soft-deletes/restores propagate, and permanent tombstones block resurrection.
+  - Open **Checkpoints** in the Sync card, verify a pre-merge safety checkpoint was recorded (up to 5 retained), and confirm restoring a checkpoint rolls local state back cleanly.
+  - Place a malformed `.json` file named `fitness_trainer_sync_broken.json` in the folder and tap **Sync Now**; confirm it skips cleanly (`1 skipped`) and logs to **Diagnostics & Crash Log** without corrupting local data.
+  - Run `flutter test test/engine/sync_merge_engine_test.dart test/services/folder_sync_service_test.dart`.

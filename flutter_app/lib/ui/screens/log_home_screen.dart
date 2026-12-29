@@ -299,7 +299,7 @@ class LogHomeScreen extends ConsumerWidget {
         skillLevel: 2,
         seed: DateTime.now().millisecondsSinceEpoch ~/ 86400000,
         defs: defs,
-        avoidJoints: prefs.avoidJoints.toSet(),
+        avoidJoints: prefs.effectiveAvoidJoints,
       );
 
       final sessId =

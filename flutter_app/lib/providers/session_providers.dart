@@ -53,6 +53,33 @@ final recentSessionsProvider = StreamProvider<List<WorkoutSession>>((ref) {
   return ref.watch(dataRepositoryProvider).watchRecentSessions(limit: 200);
 });
 
+final sessionByIdProvider = Provider.family<WorkoutSession?, String>((ref, sessionId) {
+  return ref.watch(
+    recentSessionsProvider.select(
+      (async) => async.valueOrNull?.where((s) => s.id == sessionId).firstOrNull,
+    ),
+  );
+});
+
+final activeEquipmentProfileProvider =
+    Provider<({EquipmentProfile? profile, Set<String> equipment})>((ref) {
+  final profiles =
+      ref.watch(equipmentProfilesProvider).valueOrNull ?? const <EquipmentProfile>[];
+  if (profiles.isEmpty) {
+    return (profile: null, equipment: const <String>{});
+  }
+  final active = profiles.firstWhere((p) => p.isActive, orElse: () => profiles.first);
+  Set<String> equip;
+  try {
+    equip = (jsonDecode(active.availableJson) as List<dynamic>)
+        .map((e) => e.toString())
+        .toSet();
+  } catch (_) {
+    equip = const <String>{};
+  }
+  return (profile: active, equipment: equip);
+});
+
 class RestTimerState {
   final int remainingSec;
   final int totalSec;
