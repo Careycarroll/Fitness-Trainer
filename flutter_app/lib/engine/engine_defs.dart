@@ -1,5 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
 import '../data/assets/exercise_def.dart';
-import '../data/assets/static_data_loader.dart';
 import '../data/models/backup_payload.dart';
 import 'engine_models.dart';
 
@@ -45,40 +47,102 @@ class EngineDefs {
         staticPrograms: staticPrograms ?? this.staticPrograms,
       );
 
-  static Future<EngineDefs> loadFromAssets(StaticDataLoader loader) async {
-    final exercisesMap = await loader.loadExercises();
-    final stylesJson = await loader.loadStyles();
-    final splitsJson = await loader.loadSplits();
-    final profiles = await loader.loadEquipmentProfiles();
-    final benchmarksJson = await loader.loadBenchmarks();
-    final landmarksJson = await loader.loadLandmarks();
-    final mobilityJson = await loader.loadMobilityFlows();
-    final staticProgJson = await loader.loadStaticPrograms();
+  factory EngineDefs.fromJsonMaps({
+    required Map<String, dynamic> exercisesJson,
+    required Map<String, dynamic> stylesJson,
+    required Map<String, dynamic> splitsJson,
+    required Map<String, dynamic> equipmentJson,
+    required Map<String, dynamic> benchmarksJson,
+    required Map<String, dynamic> landmarksJson,
+    required Map<String, dynamic> mobilityJson,
+    required Map<String, dynamic> staticProgramsJson,
+  }) {
+    final exercises = (exercisesJson['exercises'] as List<dynamic>? ?? const [])
+        .map((e) => ExerciseDef.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final profiles = (equipmentJson['profiles'] as List<dynamic>? ?? const [])
+        .map((e) => BackupProfile.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return EngineDefs.fromParsed(
+      exercises: exercises,
+      stylesJson: stylesJson,
+      splitsJson: splitsJson,
+      equipmentProfiles: profiles,
+      benchmarksJson: benchmarksJson,
+      landmarksJson: landmarksJson,
+      mobilityJson: mobilityJson,
+      staticProgramsJson: staticProgramsJson,
+    );
+  }
 
-    final landmarksRaw = landmarksJson['landmarks'] as Map<String, dynamic>? ?? {};
+  factory EngineDefs.fromParsed({
+    required List<ExerciseDef> exercises,
+    required Map<String, dynamic> stylesJson,
+    required Map<String, dynamic> splitsJson,
+    required List<BackupProfile> equipmentProfiles,
+    required Map<String, dynamic> benchmarksJson,
+    required Map<String, dynamic> landmarksJson,
+    required Map<String, dynamic> mobilityJson,
+    required Map<String, dynamic> staticProgramsJson,
+  }) {
+    final landmarksRaw =
+        landmarksJson['landmarks'] as Map<String, dynamic>? ?? const {};
     final landmarks = landmarksRaw.map(
-      (k, v) => MapEntry(k, VolumeLandmarkDef.fromJson(v as Map<String, dynamic>)),
+      (k, v) =>
+          MapEntry(k, VolumeLandmarkDef.fromJson(v as Map<String, dynamic>)),
     );
 
     return EngineDefs(
-      exercises: exercisesMap.values.toList(),
-      styles: (stylesJson['styles'] as List<dynamic>? ?? [])
+      exercises: exercises,
+      styles: (stylesJson['styles'] as List<dynamic>? ?? const [])
           .map((e) => StyleDef.fromJson(e as Map<String, dynamic>))
           .toList(),
-      splits: (splitsJson['splits'] as List<dynamic>? ?? [])
+      splits: (splitsJson['splits'] as List<dynamic>? ?? const [])
           .map((e) => SplitDef.fromJson(e as Map<String, dynamic>))
           .toList(),
-      equipmentProfiles: profiles,
-      benchmarks: (benchmarksJson['benchmarks'] as List<dynamic>? ?? [])
+      equipmentProfiles: equipmentProfiles,
+      benchmarks: (benchmarksJson['benchmarks'] as List<dynamic>? ?? const [])
           .map((e) => BenchmarkDef.fromJson(e as Map<String, dynamic>))
           .toList(),
       landmarks: landmarks,
-      mobilityFlows: (mobilityJson['flows'] as List<dynamic>? ?? [])
+      mobilityFlows: (mobilityJson['flows'] as List<dynamic>? ?? const [])
           .map((e) => MobilityFlowDef.fromJson(e as Map<String, dynamic>))
           .toList(),
-      staticPrograms: (staticProgJson['programs'] as List<dynamic>? ?? [])
-          .map((e) => StaticProgramDef.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      staticPrograms:
+          (staticProgramsJson['programs'] as List<dynamic>? ?? const [])
+              .map((e) => StaticProgramDef.fromJson(e as Map<String, dynamic>))
+              .toList(),
+    );
+  }
+
+  /// Loads all catalog & rule JSON assets directly from [dataDir] via `dart:io`.
+  static Future<EngineDefs> loadFromDirectory(Directory dataDir) async {
+    Future<Map<String, dynamic>> readJson(String name) async {
+      final file = File('${dataDir.path}/$name');
+      final raw = await file.readAsString();
+      return jsonDecode(raw) as Map<String, dynamic>;
+    }
+
+    final results = await Future.wait<Map<String, dynamic>>([
+      readJson('exercises.seed.json'),
+      readJson('styles.json'),
+      readJson('splits.json'),
+      readJson('equipment.json'),
+      readJson('benchmarks.json'),
+      readJson('landmarks.json'),
+      readJson('mobility-flows.json'),
+      readJson('static_programs.json'),
+    ]);
+
+    return EngineDefs.fromJsonMaps(
+      exercisesJson: results[0],
+      stylesJson: results[1],
+      splitsJson: results[2],
+      equipmentJson: results[3],
+      benchmarksJson: results[4],
+      landmarksJson: results[5],
+      mobilityJson: results[6],
+      staticProgramsJson: results[7],
     );
   }
 }

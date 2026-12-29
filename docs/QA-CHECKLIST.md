@@ -293,3 +293,18 @@
   - Confirm dropping onto the session's current date is rejected.
   - On macOS desktop, verify the native menu bar displays **Fitness Trainer** (About, Preferences `⌘,`, Quit), **Navigate** (`⌘1`–`⌘7`, Command Palette `⌘K`), and **View** (Toggle Command Palette `⌘K`).
   - Run `flutter test test/ui/theme_and_gym_auto_switch_test.dart test/ui/a11y_semantics_and_targets_test.dart test/ui/calendar_drag_drop_test.dart`.
+
+## OS Keychain Boundary, Biometric App Lock & Session Exporters (M22 Wave A: #242, #243, #246)
+- [ ] **OS Keychain Secret Boundary & Redaction (`#242`):**
+  - Confirm secrets flow strictly through `SecureSecretStore` / `KeychainSecretStore` (Android Keystore with `encryptedSharedPreferences: true`; macOS Keychain with `keychain-access-groups` entitlement).
+  - Verify `DiagnosticLogService` masks `AIza...`, `sk-...`, `sk-ant-...`, `Bearer ...`, and `x-api-key` / `authorization` tokens with `[REDACTED]`.
+  - Confirm `DriftDataRepository.exportSnapshot()` strips any rogue `user_settings` keys containing `secret`, `api_key`, `apikey`, `token`, or `password`.
+- [ ] **Optional Biometric / Device-Passcode App Lock (`#243`):**
+  - Verify **Settings → Data & Backup → Privacy & Security → App Lock (Biometrics / Passcode)** defaults **OFF** and stays disabled with `"No device lock screen configured"` on unsupported devices.
+  - On a device with biometrics/PIN/passcode, enable App Lock (requires live verification), pick a grace period (`Now` / `1 min` / `5 min` / `15 min`), background the app shorter than grace (stays unlocked), then longer than grace (locks with opaque `AppLockOverlay` and prompts OS auth on resume).
+  - Confirm cold launch while enabled starts locked and obscures workout/bodyweight/meal data underneath.
+- [ ] **CSV & Obsidian Markdown Session Exporters (`#246`):**
+  - In **Settings → Data & Backup → Export Training Data**, toggle `All time` / `Last 30 days`, export **CSV**, and verify RFC-4180 escaping (commas, quotes, newlines), unit conversion (`lb`/`kg`, `mi`/`km`), and chronological ordering.
+  - Export **Obsidian Markdown** as both a **Single .md File** and a **Vault Folder** (`YYYY-MM-DD-<slug>.md`, collision-disambiguated), verifying YAML frontmatter, sanitized `[[wikilinks]]`, summary callout, conditioning metadata, and `★ PR` flags.
+  - Open a completed session's `⋮` menu on **Log Home** and test **Export as Markdown (.md)** (including clipboard fallback) and **Export as CSV (.csv)**.
+  - Run `flutter test test/services/secure_secret_store_test.dart test/services/app_lock_controller_test.dart test/engine/session_export_engine_test.dart`.

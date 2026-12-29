@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 
+import '../../engine/engine_defs.dart';
 import '../models/backup_payload.dart';
 import 'exercise_def.dart';
 
@@ -101,6 +102,28 @@ class StaticDataLoader {
       (k, v) => MapEntry(k, ExerciseInstruction.fromJson(v as Map<String, dynamic>)),
     );
     return _instructions!;
+  }
+
+  Future<EngineDefs> loadEngineDefs() async {
+    final exercisesMap = await loadExercises();
+    final stylesJson = await loadStyles();
+    final splitsJson = await loadSplits();
+    final profiles = await loadEquipmentProfiles();
+    final benchmarksJson = await loadBenchmarks();
+    final landmarksJson = await loadLandmarks();
+    final mobilityJson = await loadMobilityFlows();
+    final staticProgramsJson = await loadStaticPrograms();
+
+    return EngineDefs.fromParsed(
+      exercises: exercisesMap.values.toList(),
+      stylesJson: stylesJson,
+      splitsJson: splitsJson,
+      equipmentProfiles: profiles,
+      benchmarksJson: benchmarksJson,
+      landmarksJson: landmarksJson,
+      mobilityJson: mobilityJson,
+      staticProgramsJson: staticProgramsJson,
+    );
   }
 
   Future<Map<String, dynamic>> _loadJsonMap(String assetPath) async {

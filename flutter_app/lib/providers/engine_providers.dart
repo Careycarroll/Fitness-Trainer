@@ -22,7 +22,7 @@ final staticProgramsProvider = FutureProvider<List<StaticProgramDef>>((ref) asyn
 
 final engineDefsProvider = FutureProvider<EngineDefs>((ref) async {
   final loader = ref.watch(staticDataLoaderProvider);
-  final base = await EngineDefs.loadFromAssets(loader);
+  final base = await loader.loadEngineDefs();
   final dbProfiles = await ref.watch(equipmentProfilesProvider.future);
   if (dbProfiles.isEmpty) return base;
 

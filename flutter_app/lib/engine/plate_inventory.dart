@@ -237,15 +237,23 @@ class PlateInventoryEngine {
           ? const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25]
           : const [45.0, 35.0, 25.0, 10.0, 5.0, 2.5];
       final res = WorkoutLogic.computePlateLoad(targetWeight, barWeight, plates);
+      final sideSum = res.perSide.fold<double>(0.0, (s, p) => s + p.plate * p.count);
+      final resolved = barWeight + sideSum * 2.0;
+      final achievable = res.achievable && (resolved - targetWeight).abs() <= 0.01;
       final sideText = _formatSide(res.perSide);
       return BoundedPlateResult(
-        achievable: res.achievable,
+        achievable: achievable,
         targetWeight: targetWeight,
-        resolvedWeight: res.achievable ? targetWeight : barWeight,
+        resolvedWeight: resolved,
         perSide: res.perSide,
-        formatted: barWeight == 0.0
-            ? '$sideText per side'
-            : '$sideText per side on a ${WorkoutLogic.formatNum(barWeight)} $unit bar',
+        formatted: achievable
+            ? (barWeight == 0.0
+                ? '$sideText per side'
+                : '$sideText per side on a ${WorkoutLogic.formatNum(barWeight)} $unit bar')
+            : 'Nearest: ${WorkoutLogic.formatNum(resolved)} $unit ($sideText/side)',
+        note: achievable
+            ? null
+            : 'Exact load unavailable — nearest: ${WorkoutLogic.formatNum(resolved)} $unit',
       );
     }
 
