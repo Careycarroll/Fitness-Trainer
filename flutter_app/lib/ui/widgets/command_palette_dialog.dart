@@ -12,8 +12,10 @@ import '../../providers/app_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../shell/app_shell.dart';
 import '../theme/app_theme.dart';
 import 'catalog/exercise_detail_sheet.dart';
+import 'quick_log/quick_log_sheet.dart';
 
 const _uuid = Uuid();
 
@@ -217,6 +219,43 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             equipmentProfileId: activeProfileId,
           );
           widget.router.push('/session/$sessId');
+        },
+      ),
+      _PaletteAction(
+        id: 'act_ai_coach',
+        title: 'Open AI Coach',
+        subtitle: 'Slide-over optional BYOK coaching drawer',
+        category: 'Quick Actions',
+        icon: Icons.auto_awesome_outlined,
+        keywords: 'ai coach chat gemini openai anthropic ollama',
+        onRun: (hostCtx) async {
+          if (hostCtx.mounted) AppShell.openAiCoach(hostCtx);
+        },
+      ),
+      _PaletteAction(
+        id: 'act_quick_log_workout',
+        title: 'Quick Log Workout (NL)',
+        subtitle: 'Parse natural-language sets offline or with AI',
+        category: 'Quick Actions',
+        icon: Icons.bolt_outlined,
+        keywords: 'quick log natural language parse workout sets',
+        onRun: (hostCtx) async {
+          if (hostCtx.mounted) {
+            await showQuickLogSheet(hostCtx, initialMode: QuickLogMode.workout);
+          }
+        },
+      ),
+      _PaletteAction(
+        id: 'act_quick_log_meal',
+        title: 'Quick Log Meal (NL)',
+        subtitle: 'Parse foods against Saved Foods, staples, or AI',
+        category: 'Quick Actions',
+        icon: Icons.fastfood_outlined,
+        keywords: 'quick log natural language parse meal food calories',
+        onRun: (hostCtx) async {
+          if (hostCtx.mounted) {
+            await showQuickLogSheet(hostCtx, initialMode: QuickLogMode.meal);
+          }
         },
       ),
       _PaletteAction(

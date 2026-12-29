@@ -9,12 +9,15 @@ import 'package:uuid/uuid.dart';
 import '../../data/db/app_database.dart';
 import '../../engine/adaptive_tdee_engine.dart';
 import '../../engine/food_staples_engine.dart';
+import '../../engine/saved_food.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/nutrition_providers.dart';
+import '../../providers/saved_foods_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../widgets/quick_log/quick_log_sheet.dart';
 
 const _uuid = Uuid();
 const List<String> _mealSlots = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -209,6 +212,7 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
     final iso = formatIsoDate(_selectedDate);
     final meals = ref.watch(mealsByDateProvider(iso)).valueOrNull ?? const <MealLog>[];
     final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
+    final savedFoods = ref.watch(savedFoodsProvider);
     ref.watch(foodStaplesCatalogProvider);
     final autoTrainingDay = sessions.any((s) => s.date == iso);
     final isTrainingDay = _dayTypeOverride ?? autoTrainingDay;
@@ -423,6 +427,57 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
       },
     );
 
+    final savedFoodsCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Saved Foods',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Save Food'),
+                  onPressed: () => _showSaveFoodDialog(context),
+                ),
+              ],
+            ),
+            if (savedFoods.isEmpty)
+              Text(
+                'Save staple shakes or recipes with aliases (e.g., "my whey") for offline Quick Log parsing.',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final sf in savedFoods)
+                    InputChip(
+                      label: Text('${sf.name} (${sf.calories} kcal)'),
+                      onPressed: () => _showLogSavedFoodDialog(context, sf, iso),
+                      onDeleted: () =>
+                          ref.read(savedFoodsProvider.notifier).deleteFood(sf.id),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+
     final presetsWidgets = <Widget>[
       if (_loadedSettings) ...[
         const SizedBox(height: 10),
@@ -524,6 +579,15 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
         title: const Text('Meal Tracker'),
         actions: [
           IconButton(
+            tooltip: 'Quick Log Meal',
+            icon: const Icon(Icons.bolt_outlined),
+            onPressed: () => showQuickLogSheet(
+              context,
+              initialMode: QuickLogMode.meal,
+              targetDateIso: iso,
+            ),
+          ),
+          IconButton(
             tooltip: 'Edit Macro Targets',
             icon: const Icon(Icons.tune),
             onPressed: () => _showTargetsDialog(context),
@@ -549,6 +613,8 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
                       dailyMacrosCard,
                       const SizedBox(height: 12),
                       adaptiveTdeeCard,
+                      const SizedBox(height: 10),
+                      savedFoodsCard,
                       ...presetsWidgets,
                     ],
                   ),
@@ -594,6 +660,8 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
                 dailyMacrosCard,
                 const SizedBox(height: 12),
                 adaptiveTdeeCard,
+                const SizedBox(height: 10),
+                savedFoodsCard,
                 ...presetsWidgets,
                 const SizedBox(height: 12),
                 for (final slot in _mealSlots) buildSlotCard(slot),
@@ -601,6 +669,204 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
               ],
             ),
     );
+  }
+
+  Future<void> _showSaveFoodDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController();
+    final aliasesCtrl = TextEditingController();
+    final servingCtrl = TextEditingController(text: '1 serving');
+    final gramsCtrl = TextEditingController();
+    final calCtrl = TextEditingController(text: '120');
+    final pCtrl = TextEditingController(text: '24');
+    final cCtrl = TextEditingController(text: '3');
+    final fCtrl = TextEditingController(text: '1');
+    var slot = 'snack';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Save Custom Food'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Food Name'),
+                ),
+                TextField(
+                  controller: aliasesCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Aliases (comma-separated)',
+                    hintText: 'e.g. my whey, protein shake',
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: servingCtrl,
+                        decoration: const InputDecoration(labelText: 'Serving Label'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: gramsCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Grams (opt.)'),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: calCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'kcal'),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TextField(
+                        controller: pCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'P (g)'),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TextField(
+                        controller: cCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'C (g)'),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TextField(
+                        controller: fCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'F (g)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: slot,
+                  decoration: const InputDecoration(labelText: 'Default Slot'),
+                  items: [
+                    for (final s in _mealSlots)
+                      DropdownMenuItem(value: s, child: Text(s)),
+                  ],
+                  onChanged: (v) => setDlg(() => slot = v ?? 'snack'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || nameCtrl.text.trim().isEmpty) return;
+    final aliases = aliasesCtrl.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    await ref.read(savedFoodsProvider.notifier).addFood(
+          name: nameCtrl.text.trim(),
+          aliases: aliases,
+          servingLabel: servingCtrl.text.trim(),
+          servingGrams: double.tryParse(gramsCtrl.text.trim()),
+          calories: int.tryParse(calCtrl.text.trim()) ?? 0,
+          proteinG: int.tryParse(pCtrl.text.trim()) ?? 0,
+          carbsG: int.tryParse(cCtrl.text.trim()) ?? 0,
+          fatG: int.tryParse(fCtrl.text.trim()) ?? 0,
+          defaultSlot: slot,
+        );
+  }
+
+  Future<void> _showLogSavedFoodDialog(
+    BuildContext context,
+    SavedFood food,
+    String iso,
+  ) async {
+    var mult = 1.0;
+    var slot = food.defaultSlot;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final scaled = food.scaled(mult);
+          return AlertDialog(
+            title: Text('Log ${food.name}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final m in const [0.5, 1.0, 1.5, 2.0])
+                      ChoiceChip(
+                        label: Text('${m == m.roundToDouble() ? m.round() : m}×'),
+                        selected: (mult - m).abs() < 0.01,
+                        onSelected: (_) => setDlg(() => mult = m),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '${scaled.calories} kcal · ${scaled.proteinG}g P / ${scaled.carbsG}g C / ${scaled.fatG}g F',
+                  style: Theme.of(ctx).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: slot,
+                  decoration: const InputDecoration(labelText: 'Meal Slot'),
+                  items: [
+                    for (final s in _mealSlots)
+                      DropdownMenuItem(value: s, child: Text(s)),
+                  ],
+                  onChanged: (v) => setDlg(() => slot = v ?? food.defaultSlot),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Log')),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    final scaled = food.scaled(mult);
+    await ref.read(dataRepositoryProvider).upsertMeal(
+          MealLogsCompanion.insert(
+            id: 'meal_${_uuid.v4().substring(0, 8)}',
+            date: iso,
+            name: scaled.name,
+            mealSlot: Value(slot),
+            calories: Value(scaled.calories),
+            proteinG: Value(scaled.proteinG),
+            carbsG: Value(scaled.carbsG),
+            fatG: Value(scaled.fatG),
+          ),
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Logged "${scaled.name}" (${scaled.servingLabel})')),
+      );
+    }
   }
 
   Future<void> _showTargetsDialog(BuildContext context) async {

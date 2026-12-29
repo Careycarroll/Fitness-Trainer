@@ -308,3 +308,33 @@
   - Export **Obsidian Markdown** as both a **Single .md File** and a **Vault Folder** (`YYYY-MM-DD-<slug>.md`, collision-disambiguated), verifying YAML frontmatter, sanitized `[[wikilinks]]`, summary callout, conditioning metadata, and `★ PR` flags.
   - Open a completed session's `⋮` menu on **Log Home** and test **Export as Markdown (.md)** (including clipboard fallback) and **Export as CSV (.csv)**.
   - Run `flutter test test/services/secure_secret_store_test.dart test/services/app_lock_controller_test.dart test/engine/session_export_engine_test.dart`.
+
+## Fuzz Suites, Headless Engine Harness & Standalone CLI (M22 Wave B: #267, #265, #279)
+- [ ] **Decoupled `EngineDefs` & Seeded Fuzz Suites (`#267`):**
+  - Confirm `StaticDataLoader.loadEngineDefs()` and `EngineDefs.loadFromDirectory(...)` produce identical deterministic outputs without pulling Flutter UI imports into pure-Dart runners.
+  - Run `flutter test test/engine/planner_fuzz_test.dart test/engine/plate_inventory_fuzz_test.dart` and verify all seeded planner (`160+60`) and plate-inventory (`520`) runs pass invariants (including bounded stock, unachievable loads, and `resolvedWeight` matching summed plates).
+- [ ] **Headless Engine Harness & Full E2E Loops (`#265`):**
+  - Run `flutter test test/e2e/e2e_training_loop_test.dart` and verify the full end-to-end training loop (`plan → schedule → log → PR/e1RM → progression → replay`) and 2-device sync/tombstone round-trip pass cleanly.
+- [ ] **Standalone Pure-Dart `ft-cli` (`#279`):**
+  - From `flutter_app/`, verify `dart run bin/ft_cli.dart --help` runs standalone with zero Flutter imports.
+  - Test `dart run bin/ft_cli.dart` commands against repository assets/sample backup JSON and run `flutter test test/cli/ft_cli_runner_test.dart`.
+
+## Adaptive Engine, Conditioning Pacer & Offline Nutrition (M22 Wave C: #290, #285, #284, #214, #288)
+- [ ] **Swap & Busy-Gym Load Translation (`#290`):**
+  - Open **Swap Exercise** or **Busy Gym Re-Router** on a strength exercise with a logged weight (e.g., `Barbell Bench Press` at `185 lb`).
+  - Confirm candidate chips show translated load previews (preferring prior history first, otherwise converting barbell ↔ dumbbell/Smith/cable/unilateral while respecting `countBoth`, snapping cleanly to the active plate inventory).
+  - Apply the swap and confirm the replacement working sets adopt the translated load (or clear cleanly for bodyweight lifts).
+- [ ] **Intra-Session Autoregulation (`#285`):**
+  - Enable **Intra-Session Autoregulation** in **Settings → Defaults & 1RM** (defaults **OFF**).
+  - Complete a working set with `RIR >= target + 2` (or `<= target - 1.5` / failure) and confirm the dismissible Autoregulation banner offers a weight bump or drop for remaining incomplete working sets with **Apply** / **Dismiss** and **Undo**.
+  - Verify warm-up sets, drop-set children, sets missing RIR, and zero-load sets never trigger suggestions.
+- [ ] **Conditioning Ghost Pacer & EMOM Work/Rest Splits (`#284`):**
+  - Run a previously completed `For Time`, `RFT`, or `AMRAP` benchmark in **Timer Mode** and verify the **Ghost Pacer** pill compares live pace/rounds against the prior benchmark.
+  - Run an **EMOM** block, tap **Minute Done (Xs)** during each interval, confirm avg work/rest split metrics update live and persist on the block notes (`[emom_splits:[...]]`), and verify **Post-Workout Replay** renders the **Conditioning & Benchmarks** section with PR badges.
+- [ ] **Offline Food Staples Catalog & Barcode Cache (`#214`):**
+  - Open **Meals → Add Meal**, search offline staples across categories (`protein`, `dairy`, `carbs`, `fats`, `fruit_veg`, `supplements`, `prepared`), adjust serving chips (`0.5×`, `1×`, `1.5×`, `2×`), and confirm macros scale accurately offline.
+  - Test barcode lookup dialog against a cached/offline staple code and verify custom lookups cache locally under `custom_food_barcodes`.
+- [ ] **Adaptive TDEE & Fatigue-Budget Coupling (`#288`):**
+  - Open **Meals** and verify the **Adaptive TDEE** card renders `Cut` / `Maintain` / `Lean Bulk` mode selection, reports data readiness (requires `>= 7` logged days ≥500 kcal & `>= 4` weigh-ins over `>= 10` days), and exposes 1-tap **Apply Suggested** once ready.
+  - Confirm **Trends** supports the new **Nutrition** card metrics (`calories`, `protein`, `macro_adherence`, `adaptive_tdee`), and verify **Live Fatigue & MRV Budget** shows a nutrition recovery-budget badge when the TDEE multiplier differs from `1.0`.
+  - Run `flutter test test/engine/load_translation_engine_test.dart test/engine/autoregulation_engine_test.dart test/engine/conditioning_pacer_test.dart test/engine/food_staples_and_tdee_test.dart test/ui/wave_c_widgets_test.dart`.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../widgets/command_palette_dialog.dart';
+import 'app_shell.dart';
 
 Future<void> showMoreSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -20,6 +21,15 @@ Future<void> showMoreSheet(BuildContext context) {
                 onTap: () {
                   Navigator.of(sheetCtx).pop();
                   showCommandPalette(context, router: GoRouter.of(context));
+                },
+              ),
+              _MoreTile(
+                icon: Icons.auto_awesome_outlined,
+                title: 'AI Coach',
+                subtitle: 'Optional BYOK coaching drawer',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  AppShell.openAiCoach(context);
                 },
               ),
               const Divider(height: 1),

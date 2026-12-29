@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../widgets/active_timer_mini_bar.dart';
+import '../widgets/ai/ai_coach_drawer.dart';
 import '../widgets/command_palette_dialog.dart';
 import 'more_sheet.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.location,
@@ -14,6 +15,29 @@ class AppShell extends StatelessWidget {
 
   final String location;
   final Widget child;
+
+  static final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
+
+  static void openAiCoach(BuildContext context) {
+    final state = scaffoldKey.currentState ?? Scaffold.maybeOf(context);
+    if (state != null) {
+      state.openEndDrawer();
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const SizedBox(height: 580, child: AiCoachDrawer()),
+    );
+  }
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  String get location => widget.location;
+  Widget get child => widget.child;
 
   int get _compactSelectedIndex {
     if (location.startsWith('/plan')) return 1;
@@ -43,6 +67,8 @@ class AppShell extends StatelessWidget {
     final mod = shortcutPrefix();
     if (isWide) {
       return Scaffold(
+        key: AppShell.scaffoldKey,
+        endDrawer: const AiCoachDrawer(),
         body: Row(
           children: [
             NavigationRail(
@@ -56,6 +82,19 @@ class AppShell extends StatelessWidget {
                   onPressed: () => showCommandPalette(
                     context,
                     router: GoRouter.of(context),
+                  ),
+                ),
+              ),
+              trailing: Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: IconButton(
+                      tooltip: 'AI Coach',
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                      onPressed: () => AppShell.openAiCoach(context),
+                    ),
                   ),
                 ),
               ),
@@ -151,6 +190,8 @@ class AppShell extends StatelessWidget {
     }
 
     return Scaffold(
+      key: AppShell.scaffoldKey,
+      endDrawer: const AiCoachDrawer(),
       body: Column(
         children: [
           Expanded(child: child),

@@ -79,6 +79,7 @@ class AppPreferencesState {
   final bool appLockEnabled;
   final int appLockGraceSec;
   final bool intraSessionAutoregulationEnabled;
+  final bool weeklyDigestNotificationsEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -117,6 +118,7 @@ class AppPreferencesState {
     this.appLockEnabled = false,
     this.appLockGraceSec = 60,
     this.intraSessionAutoregulationEnabled = false,
+    this.weeklyDigestNotificationsEnabled = true,
   });
 
   AppPreferencesState copyWith({
@@ -156,6 +158,7 @@ class AppPreferencesState {
     bool? appLockEnabled,
     int? appLockGraceSec,
     bool? intraSessionAutoregulationEnabled,
+    bool? weeklyDigestNotificationsEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -204,6 +207,9 @@ class AppPreferencesState {
         intraSessionAutoregulationEnabled:
             intraSessionAutoregulationEnabled ??
                 this.intraSessionAutoregulationEnabled,
+        weeklyDigestNotificationsEnabled:
+            weeklyDigestNotificationsEnabled ??
+                this.weeklyDigestNotificationsEnabled,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -228,6 +234,7 @@ class AppPreferencesState {
         'colorblindStatusIconsEnabled': colorblindStatusIconsEnabled,
         'appLockEnabled': appLockEnabled,
         'appLockGraceSec': appLockGraceSec,
+        'weeklyDigestNotificationsEnabled': weeklyDigestNotificationsEnabled,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -308,6 +315,9 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           appLockEnabled: (j['appLockEnabled'] as bool?) ?? next.appLockEnabled,
           appLockGraceSec: (j['appLockGraceSec'] as num?)?.toInt() ??
               next.appLockGraceSec,
+          weeklyDigestNotificationsEnabled:
+              (j['weeklyDigestNotificationsEnabled'] as bool?) ??
+                  next.weeklyDigestNotificationsEnabled,
         );
       } catch (_) {}
     }
@@ -571,6 +581,11 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setIntraSessionAutoregulationEnabled(bool enabled) async {
     state = state.copyWith(intraSessionAutoregulationEnabled: enabled);
     await _saveTrainingDefaults();
+  }
+
+  Future<void> setWeeklyDigestNotificationsEnabled(bool enabled) async {
+    state = state.copyWith(weeklyDigestNotificationsEnabled: enabled);
+    await _savePrefs();
   }
 }
 

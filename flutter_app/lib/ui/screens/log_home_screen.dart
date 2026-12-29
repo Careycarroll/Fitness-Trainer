@@ -20,13 +20,17 @@ import '../../providers/export_helpers.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/weekly_digest_provider.dart';
+import '../../services/audio_cue_service.dart';
 import '../widgets/calendar/month_calendar_card.dart';
 import '../widgets/calendar/session_summary_card.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
 import '../widgets/dashboard/today_macros_card.dart';
 import '../widgets/dashboard/weekly_consistency_card.dart';
+import '../widgets/dashboard/weekly_digest_card.dart';
 import '../widgets/logger/post_workout_replay_dialog.dart';
 import '../widgets/logger/readiness_checkin_dialog.dart';
+import '../widgets/quick_log/quick_log_sheet.dart';
 
 class LogHomeScreen extends ConsumerWidget {
   const LogHomeScreen({super.key});
@@ -55,11 +59,35 @@ class LogHomeScreen extends ConsumerWidget {
               ..sort((a, b) => b.progressRatio.compareTo(a.progressRatio)))
             .first
         : null;
+    final digest = ref.watch(latestCompletedWeekDigestProvider);
+    final digestNotifsEnabled = ref.watch(
+      appPreferencesProvider.select((p) => p.weeklyDigestNotificationsEnabled),
+    );
+    final digestRepo = ref.read(dataRepositoryProvider);
+    final digestAudioCues = ref.read(audioCueServiceProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      WeeklyDigestNotificationCoordinator.notifyIfDue(
+        repo: digestRepo,
+        audioCues: digestAudioCues,
+        digest: digest,
+        enabled: digestNotifsEnabled,
+      );
+    });
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Workout Log'),
         actions: [
+          IconButton(
+            tooltip: 'Quick Log Workout',
+            icon: const Icon(Icons.bolt_outlined),
+            onPressed: () => showQuickLogSheet(
+              context,
+              initialMode: QuickLogMode.workout,
+              targetDateIso: selectedIso,
+            ),
+          ),
           PopupMenuButton<String>(
             tooltip: 'Schedule options',
             onSelected: (val) {
@@ -380,6 +408,7 @@ class LogHomeScreen extends ConsumerWidget {
           );
 
           final consistencyCard = const WeeklyConsistencyCard();
+          final digestCard = const WeeklyDigestCard();
           final macrosCard = const TodayMacrosCard();
 
           if (isWide) {
@@ -406,6 +435,7 @@ class LogHomeScreen extends ConsumerWidget {
                     child: ListView(
                       children: [
                         if (welcomeBackCard != null) welcomeBackCard,
+                        digestCard,
                         goalsStrip,
                         ...dayWidgets,
                       ],
@@ -425,6 +455,7 @@ class LogHomeScreen extends ConsumerWidget {
               const SizedBox(height: 12),
               consistencyCard,
               const SizedBox(height: 12),
+              digestCard,
               macrosCard,
               const SizedBox(height: 12),
               goalsStrip,

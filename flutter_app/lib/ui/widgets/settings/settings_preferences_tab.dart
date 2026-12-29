@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
 import '../guide/guide_glossary_sheet.dart';
+import 'byok_ai_settings_card.dart';
 import 'settings_data_tab.dart';
 
 class SettingsPreferencesTab extends ConsumerWidget {
@@ -158,6 +159,21 @@ class SettingsPreferencesTab extends ConsumerWidget {
             onChanged: notifier.setGestureShortcutsEnabled,
           ),
         ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Weekly Digest & Coaching'),
+        Card(
+          child: SwitchListTile(
+            title: const Text('Weekly Digest Notification'),
+            subtitle: const Text(
+              'Show a local summary alert when a new training week wraps up',
+            ),
+            value: prefs.weeklyDigestNotificationsEnabled,
+            onChanged: notifier.setWeeklyDigestNotificationsEnabled,
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('AI Coach (Optional BYOK)'),
+        const ByokAiSettingsCard(),
         const SizedBox(height: 20),
         const _PrefSectionTitle('Guide & Reference'),
         Card(
