@@ -89,6 +89,64 @@ class WorkoutLogic {
     return rounded % 1.0 == 0.0 ? rounded.toInt().toString() : rounded.toString();
   }
 
+  static bool isDumbbellExercise(ExerciseDef? ex) =>
+      ex != null &&
+      (ex.loadType == 'dumbbell' || ex.equipment.contains('dumbbell'));
+
+  static bool isKettlebellExercise(ExerciseDef? ex) =>
+      ex != null &&
+      (ex.loadType == 'kettlebell' || ex.equipment.contains('kettlebell'));
+
+  static bool isSingleImplementName(ExerciseDef? ex) {
+    if (ex == null) return false;
+    final name = ex.name.toLowerCase();
+    if (name.contains('goblet') ||
+        name.contains('single-arm') ||
+        name.contains('single arm') ||
+        name.contains('one-arm') ||
+        name.contains('one arm') ||
+        name.contains('suitcase')) {
+      return true;
+    }
+    if (name.contains('unilateral') && ex.unilateral) return true;
+    return false;
+  }
+
+  static bool defaultCountBoth(ExerciseDef? ex) =>
+      (isDumbbellExercise(ex) || isKettlebellExercise(ex)) &&
+      !isSingleImplementName(ex);
+
+  static double volumeLoadMultiplier(
+    ExerciseDef? ex, {
+    bool? countBothOverride,
+  }) =>
+      (countBothOverride ?? defaultCountBoth(ex)) ? 2.0 : 1.0;
+
+  static String weightHeaderLabel(
+    ExerciseDef? ex,
+    String unit, {
+    bool? countBothOverride,
+  }) {
+    if (isDumbbellExercise(ex)) return '$unit per db';
+    if (isKettlebellExercise(ex)) return '$unit per kb';
+    return unit;
+  }
+
+  static double weightStepFor(
+    ExerciseDef? ex,
+    String unit, {
+    double? customStep,
+    double? defaultPlateIncrement,
+  }) {
+    if (customStep != null && customStep > 0) return customStep;
+    final isDbOrIso = ex != null &&
+        (isDumbbellExercise(ex) || isKettlebellExercise(ex) || !ex.isCompound);
+    if (unit == 'kg') {
+      return isDbOrIso ? 1.0 : (defaultPlateIncrement ?? 2.5);
+    }
+    return isDbOrIso ? 2.5 : (defaultPlateIncrement ?? 5.0);
+  }
+
   /// Epley 1RM capped at 12 reps to avoid inflated PR estimates on high-rep sets.
   static double estimate1RmKg(double weightKg, int reps) {
     if (weightKg <= 0.0 || reps <= 0) return 0.0;
@@ -198,7 +256,9 @@ class WorkoutLogic {
     required ExerciseDef target,
     required Iterable<ExerciseDef> catalog,
     Set<String> availableEquipment = const {},
+    Set<String> excludedEquipment = const {},
     Set<String> avoidJoints = const {},
+    Set<String> discourageExerciseIds = const {},
     int limit = 8,
   }) {
     final targetMuscles = target.primaryMuscles.toSet();
@@ -206,7 +266,8 @@ class WorkoutLogic {
         .where((c) =>
             c.id != target.id &&
             c.selectable &&
-            c.jointLoad.every((j) => !avoidJoints.contains(j)))
+            c.jointLoad.every((j) => !avoidJoints.contains(j)) &&
+            c.equipment.every((e) => !excludedEquipment.contains(e)))
         .toList();
 
     final equipFiltered = availableEquipment.isNotEmpty
@@ -226,17 +287,18 @@ class WorkoutLogic {
           cand.pattern == target.pattern;
       final samePattern = cand.pattern == target.pattern;
       final overlap = cand.primaryMuscles.where(targetMuscles.contains).length;
-      final int score;
+      final int baseScore;
       if (sameFamilyAndPattern) {
-        score = 100 + overlap;
+        baseScore = 100 + overlap;
       } else if (samePattern && overlap > 0) {
-        score = 50 + overlap;
+        baseScore = 50 + overlap;
       } else if (overlap > 0) {
-        score = 10 + overlap;
+        baseScore = 10 + overlap;
       } else {
         continue;
       }
-      scored.add(MapEntry(cand, score));
+      final penalty = discourageExerciseIds.contains(cand.id) ? 20 : 0;
+      scored.add(MapEntry(cand, baseScore - penalty));
     }
     scored.sort((a, b) {
       final cmp = b.value.compareTo(a.value);
@@ -347,7 +409,7 @@ class WorkoutLogic {
         totalClock: formatClock(math.max(0, totalSec - clamped)),
         currentRound: roundIdx + 1,
         totalRounds: totalRounds,
-        currentMovement: mvs[roundIdx % mvs.length],
+        currentMovement: isWork ? mvs[roundIdx % mvs.length] : 'Rest',
         nextMovement: completed
             ? 'Finished'
             : (isWork ? 'Rest (10s)' : mvs[(roundIdx + 1) % mvs.length]),
@@ -380,7 +442,7 @@ class WorkoutLogic {
         totalClock: formatClock(math.max(0, totalSec - clamped)),
         currentRound: curRound,
         totalRounds: totalRounds,
-        currentMovement: isWork ? mvs[curStation] : 'Rest · Next: ${mvs[nextStation]}',
+        currentMovement: isWork ? mvs[curStation] : 'Rest',
         nextMovement: completed
             ? 'Finished'
             : (isWork && restSec > 0

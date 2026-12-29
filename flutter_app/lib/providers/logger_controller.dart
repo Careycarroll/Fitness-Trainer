@@ -8,12 +8,14 @@ import 'package:uuid/uuid.dart';
 import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
+import '../engine/busy_gym_rerouter.dart';
 import '../engine/progression_engine.dart';
 import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
 import '../engine/workout_replay.dart';
 import 'app_providers.dart';
 import 'auto_backup_provider.dart';
+import 'busy_gym_provider.dart';
 import 'progression_provider.dart';
 import 'session_providers.dart';
 import 'settings_provider.dart';
@@ -631,6 +633,7 @@ class LoggerController {
       );
     }
     _ref.read(restTimerProvider.notifier).skip();
+    _ref.read(busyGymLockoutProvider(sessionId).notifier).clear();
     unawaited(_ref.read(autoBackupProvider.notifier).runBackup());
 
     final replay = existing != null
@@ -906,6 +909,105 @@ class LoggerController {
       trimmedSets: toTrimIds.length,
       undo: () async {
         await _repo.upsertSets(snapshot);
+      },
+    );
+  }
+
+  Future<({int swappedExercises, int deferredBlocks, Future<void> Function() undo})>
+      applyBusyGymReroute(List<BusyGymRerouteAction> actions) async {
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final allSets = await _repo.watchSets(sessionId).first;
+    final blockSnapshot = allBlocks.map((b) => b.toCompanion(false)).toList();
+    final setSnapshot = allSets.map((s) => s.toCompanion(false)).toList();
+
+    final blockMap = {for (final b in allBlocks) b.id: b};
+    final updatedBlocks = <WorkoutBlocksCompanion>[];
+    final updatedSets = <LoggedSetsCompanion>[];
+    final deferredIds = <String>{};
+    var swapped = 0;
+
+    for (final act in actions) {
+      if (act.type == RerouteActionType.defer) {
+        deferredIds.add(act.blockId);
+        continue;
+      }
+      final rep = act.replacement;
+      if (rep == null) continue;
+
+      final prior = await _repo.getPriorSetsForExercise(
+        rep.id,
+        excludeSessionId: sessionId,
+        limit: 15,
+      );
+      double? priorWeightKg;
+      for (final ps in prior) {
+        if (ps.set.setType != 'warmup' && (ps.set.weightKg ?? 0.0) > 0.0) {
+          priorWeightKg = ps.set.weightKg;
+          break;
+        }
+      }
+
+      final matching = allSets
+          .where((s) =>
+              s.blockId == act.blockId &&
+              s.exerciseId == act.oldExerciseId &&
+              s.isComplete == 0)
+          .toList();
+      if (matching.isEmpty) continue;
+
+      for (final s in matching) {
+        updatedSets.add(
+          s.toCompanion(false).copyWith(
+                exerciseId: Value(rep.id),
+                restSec: Value(rep.restSeconds > 0 ? rep.restSeconds : s.restSec),
+                weightKg: Value(priorWeightKg),
+              ),
+        );
+      }
+
+      final blk = blockMap[act.blockId];
+      if (blk != null && blk.blockType == 'straight') {
+        final blkExIds = allSets
+            .where((s) => s.blockId == blk.id)
+            .map((s) => s.exerciseId)
+            .toSet();
+        if (blkExIds.length == 1 && blkExIds.first == act.oldExerciseId) {
+          updatedBlocks.add(blk.toCompanion(false).copyWith(title: Value(rep.name)));
+        }
+      }
+      swapped++;
+    }
+
+    if (updatedSets.isNotEmpty) {
+      await _repo.upsertSets(updatedSets);
+    }
+
+    if (deferredIds.isNotEmpty) {
+      final keep = allBlocks.where((b) => !deferredIds.contains(b.id)).toList();
+      final move = allBlocks.where((b) => deferredIds.contains(b.id)).toList();
+      final reordered = [...keep, ...move];
+      final titleOverrides = {for (final b in updatedBlocks) b.id.value: b.title};
+      final reorderCompanions = <WorkoutBlocksCompanion>[];
+      for (var i = 0; i < reordered.length; i++) {
+        final b = reordered[i];
+        reorderCompanions.add(
+          b.toCompanion(false).copyWith(
+                orderIndex: Value(i),
+                title: titleOverrides[b.id] ?? Value(b.title),
+              ),
+        );
+      }
+      await _repo.upsertBlocks(reorderCompanions);
+    } else if (updatedBlocks.isNotEmpty) {
+      await _repo.upsertBlocks(updatedBlocks);
+    }
+
+    return (
+      swappedExercises: swapped,
+      deferredBlocks: deferredIds.length,
+      undo: () async {
+        await _repo.upsertBlocks(blockSnapshot);
+        await _repo.upsertSets(setSnapshot);
       },
     );
   }

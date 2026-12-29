@@ -13,6 +13,7 @@ import '../../data/db/app_database.dart';
 import '../../engine/fatigue_budget_engine.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/busy_gym_provider.dart';
 import '../../providers/fatigue_budget_provider.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
@@ -20,6 +21,7 @@ import '../../providers/settings_provider.dart';
 import '../../services/gym_hud_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
+import '../widgets/logger/busy_gym_sheet.dart';
 import '../widgets/logger/card_mode_view.dart';
 import '../widgets/logger/exercise_history_tab.dart';
 import '../widgets/logger/exercise_info_tab.dart';
@@ -129,6 +131,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     final prefs = ref.watch(appPreferencesProvider);
     final exercisePrefs = ref.watch(exercisePrefsProvider);
     final fatigueSnapshot = ref.watch(liveFatigueBudgetProvider(widget.sessionId));
+    final lockedEquip = ref.watch(busyGymLockoutProvider(widget.sessionId));
     final defaultPlateIncrement =
         prefs.weightUnit == 'kg' ? prefs.plateIncrementKg : prefs.plateIncrementLb;
     final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
@@ -181,6 +184,24 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Busy Gym Re-Router',
+            icon: Badge(
+              isLabelVisible: lockedEquip.isNotEmpty,
+              label: Text('${lockedEquip.length}'),
+              child: const Icon(Icons.alt_route),
+            ),
+            onPressed: () => _openBusyGymSheet(
+              context,
+              ctrl,
+              blocks,
+              sets,
+              exercises,
+              activeEquip,
+              lockedEquip,
+              prefs.avoidJoints.toSet(),
+            ),
+          ),
           if (isWideScreen)
             IconButton(
               tooltip: showWallboard ? 'Exit Wallboard' : 'Gym Wallboard',
@@ -236,6 +257,61 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       ),
       body: Column(
         children: [
+          if (lockedEquip.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD29922).withValues(alpha: 0.14),
+                border: Border(
+                  bottom: BorderSide(
+                    color: const Color(0xFFD29922).withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.alt_route, size: 15, color: Color(0xFFD29922)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Busy Gym: ${lockedEquip.join(', ')} locked',
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: const Color(0xFFD29922),
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () => _openBusyGymSheet(
+                      context,
+                      ctrl,
+                      blocks,
+                      sets,
+                      exercises,
+                      activeEquip,
+                      lockedEquip,
+                      prefs.avoidJoints.toSet(),
+                    ),
+                    child: const Text('Edit'),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () => ref
+                        .read(busyGymLockoutProvider(widget.sessionId).notifier)
+                        .clear(),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+            ),
           if (!showWallboard && _mode != LoggerViewMode.timer && sets.isNotEmpty)
             FatigueBudgetStrip(
               snapshot: fatigueSnapshot,
@@ -995,6 +1071,52 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
             ),
           ),
         );
+      },
+    );
+  }
+
+  Future<void> _openBusyGymSheet(
+    BuildContext context,
+    LoggerController ctrl,
+    List<WorkoutBlock> blocks,
+    List<LoggedSet> sets,
+    Map<String, ExerciseDef> exercises,
+    Set<String> activeEquip,
+    Set<String> lockedEquip,
+    Set<String> avoidJoints,
+  ) async {
+    await showBusyGymSheet(
+      context,
+      blocks: blocks,
+      sets: sets,
+      catalog: exercises,
+      availableEquipment: activeEquip,
+      initialLocked: lockedEquip,
+      avoidJoints: avoidJoints,
+      onLockedChanged: (next) {
+        final notifier =
+            ref.read(busyGymLockoutProvider(widget.sessionId).notifier);
+        notifier
+          ..clear()
+          ..lockAll(next);
+      },
+      onApply: (actions) async {
+        final res = await ctrl.applyBusyGymReroute(actions);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 5),
+              content: Text(
+                'Re-routed ${res.swappedExercises + res.deferredBlocks} '
+                '(${res.swappedExercises} swapped, ${res.deferredBlocks} deferred)',
+              ),
+              action: SnackBarAction(
+                label: 'Undo',
+                onPressed: res.undo,
+              ),
+            ),
+          );
+        }
       },
     );
   }

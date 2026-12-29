@@ -8,6 +8,7 @@ Future<ExerciseDef?> showSwapExerciseSheet(
   required ExerciseDef target,
   required Iterable<ExerciseDef> catalog,
   Set<String> availableEquipment = const {},
+  Set<String> excludedEquipment = const {},
   Set<String> avoidJoints = const {},
 }) {
   return showModalBottomSheet<ExerciseDef>(
@@ -18,6 +19,7 @@ Future<ExerciseDef?> showSwapExerciseSheet(
       target: target,
       catalog: catalog,
       availableEquipment: availableEquipment,
+      excludedEquipment: excludedEquipment,
       avoidJoints: avoidJoints,
     ),
   );
@@ -28,12 +30,14 @@ class _SwapExerciseContent extends StatefulWidget {
     required this.target,
     required this.catalog,
     required this.availableEquipment,
+    required this.excludedEquipment,
     required this.avoidJoints,
   });
 
   final ExerciseDef target;
   final Iterable<ExerciseDef> catalog;
   final Set<String> availableEquipment;
+  final Set<String> excludedEquipment;
   final Set<String> avoidJoints;
 
   @override
@@ -49,6 +53,7 @@ class _SwapExerciseContentState extends State<_SwapExerciseContent> {
       target: widget.target,
       catalog: widget.catalog,
       availableEquipment: widget.availableEquipment,
+      excludedEquipment: widget.excludedEquipment,
       avoidJoints: widget.avoidJoints,
       limit: 8,
     );

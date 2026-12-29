@@ -66,3 +66,20 @@
 - [ ] Theme mode, background palette, accent color, units (`lb`/`kg`), and UI scale apply live.
 - [ ] Export JSON Backup writes valid v2 JSON; Import JSON Backup supports **Merge vs Replace** restore with summary counts and handles invalid JSON gracefully.
 - [ ] Cross-platform Auto-Backup (Android SAF / macOS security-scoped bookmark) writes and prunes backups to the chosen folder.
+
+## Live Session Fatigue Budget & MRV Gauge (#209)
+- [ ] In phone/desktop logger modes (`Focus`, `List`, `Card`), confirm the compact `Fatigue X / Y` strip renders at the top with a dual-layer progress bar and MRV status chip (`MRV OK`, `near MRV`, `→ MRV`, or `over MRV`).
+- [ ] Tap the strip to open `Live Fatigue & MRV Budget` sheet/dialog and verify session fatigue breakdown, Readiness adjustment note (when logged), and 7-day rolling muscle MRV bars with `+X rem` projected sets.
+- [ ] When over budget or over MRV, tap **Trim 1 Set from Over-Limit Lifts**, verify 1 trailing incomplete working set is trimmed per qualifying lift, and tap **Undo** to restore.
+- [ ] In Tablet Wallboard mode (`>= 840dp`), confirm the right-pane 7-day muscle volume card shows the tappable `FATIGUE X / Y` header and remaining-set indicators.
+
+## Closed-Loop Progression & Mesocycle Volume Ramp (#198)
+- [ ] Generate a 4-week block in **Planner** and verify week selector chips show phase labels (`W1 · MEV Base`, `W2 · Build (MAV)`, `W3 · Peak (Near MRV)`, `W4 · Deload`).
+- [ ] Verify weekly volume alert chips highlight in red for `over-mrv` and amber for `above-mav` / `under-mv`.
+- [ ] Schedule a block and confirm scheduled workouts persist prescribed `weightKg` values on sets.
+- [ ] Complete a workout and confirm `FinishSummary` propagates next-session load/rep targets to the next upcoming `planned` session containing matching exercises.
+
+## Top 12 Classic Strength & Hypertrophy Presets (#215)
+- [ ] Confirm **Planner → Presets** shows all 12 curated Classic programs first (`GZCLP`, `PHUL`, `PHAT`, `Arnold Split`, `Bodyweight RR`, `Wendler 5/3/1 BBB`, `StrongLifts 5×5`, `Starting Strength`, `nSuns 5/3/1 LP`, `Metallicadpa 6-Day PPL`, `Lyle McDonald GBR`, `The Texas Method`) alongside existing Classic & 13 Jim Stoppani programs (26 total).
+- [ ] Schedule `Wendler 5/3/1 Boring But Big` or `nSuns 5/3/1 LP` and confirm `setRamps` expand into per-set working/AMRAP rows (`setType = 'amrap'` on top sets).
+- [ ] Schedule `GZCLP` and confirm T1/T3 final sets show the AMRAP badge (`+`).
