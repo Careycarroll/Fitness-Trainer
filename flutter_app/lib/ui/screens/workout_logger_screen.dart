@@ -10,8 +10,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/assets/exercise_def.dart';
 import '../../data/db/app_database.dart';
+import '../../engine/fatigue_budget_engine.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/fatigue_budget_provider.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
@@ -22,6 +24,7 @@ import '../widgets/logger/card_mode_view.dart';
 import '../widgets/logger/exercise_history_tab.dart';
 import '../widgets/logger/exercise_info_tab.dart';
 import '../widgets/logger/exercise_settings_sheet.dart';
+import '../widgets/logger/fatigue_budget_strip.dart';
 import '../widgets/logger/focus_mode_view.dart';
 import '../widgets/logger/group_settings_sheet.dart';
 import '../widgets/logger/list_mode_view.dart';
@@ -125,6 +128,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     final exercises = ref.watch(mergedExerciseCatalogProvider);
     final prefs = ref.watch(appPreferencesProvider);
     final exercisePrefs = ref.watch(exercisePrefsProvider);
+    final fatigueSnapshot = ref.watch(liveFatigueBudgetProvider(widget.sessionId));
     final defaultPlateIncrement =
         prefs.weightUnit == 'kg' ? prefs.plateIncrementKg : prefs.plateIncrementLb;
     final sessions = ref.watch(recentSessionsProvider).valueOrNull ?? const <WorkoutSession>[];
@@ -232,6 +236,11 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       ),
       body: Column(
         children: [
+          if (!showWallboard && _mode != LoggerViewMode.timer && sets.isNotEmpty)
+            FatigueBudgetStrip(
+              snapshot: fatigueSnapshot,
+              onTap: () => _openFatigueSheet(context, ctrl, fatigueSnapshot),
+            ),
           if (_mode == LoggerViewMode.card && _editOrder)
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -293,6 +302,9 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           Expanded(
             child: showWallboard
                 ? WallboardModeView(
+                    sessionId: widget.sessionId,
+                    onOpenFatigueSheet: () =>
+                        _openFatigueSheet(context, ctrl, fatigueSnapshot),
                     blocks: blocks,
                     sets: sets,
                     exercises: exercises,
@@ -908,6 +920,31 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                       );
                     },
                   ),
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (_) {
+                      final snap = ref.read(liveFatigueBudgetProvider(widget.sessionId));
+                      final usedStr = snap.completedFatigue % 1 == 0
+                          ? snap.completedFatigue.toInt().toString()
+                          : snap.completedFatigue.toStringAsFixed(1);
+                      final budStr = snap.effectiveBudget % 1 == 0
+                          ? snap.effectiveBudget.toInt().toString()
+                          : snap.effectiveBudget.toStringAsFixed(1);
+                      final mrvTag = snap.overMrvCount > 0
+                          ? '${snap.overMrvCount} over MRV'
+                          : (snap.willExceedMrvCount > 0
+                              ? '${snap.willExceedMrvCount} → MRV'
+                              : 'MRV OK');
+                      return OutlinedButton.icon(
+                        icon: const Icon(Icons.speed, size: 18),
+                        label: Text('Fatigue: $usedStr / $budStr · $mrvTag'),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _openFatigueSheet(context, ctrl, snap);
+                        },
+                      );
+                    },
+                  ),
                   if (session?.status == 'completed') ...[
                     const SizedBox(height: 6),
                     OutlinedButton.icon(
@@ -959,6 +996,50 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openFatigueSheet(
+    BuildContext context,
+    LoggerController ctrl,
+    LiveFatigueSnapshot snapshot,
+  ) async {
+    await showFatigueBudgetSheet(
+      context,
+      snapshot: snapshot,
+      onTrimExcessSets: snapshot.hasTrimRecommendation
+          ? () async {
+              final overMuscles = snapshot.muscles
+                  .where((m) =>
+                      m.currentZone == LiveMrvZone.overMrv || m.willExceedMrv)
+                  .map((m) => m.muscle)
+                  .toSet();
+              final result = await ctrl.trimExcessFatigueSets(
+                overMrvMuscles: overMuscles,
+                overFatigueBudget:
+                    snapshot.currentZone == FatigueZone.overBudget ||
+                        snapshot.projectedZone == FatigueZone.overBudget,
+              );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    duration: const Duration(seconds: 5),
+                    content: Text(
+                      result.trimmedSets > 0
+                          ? 'Trimmed ${result.trimmedSets} set${result.trimmedSets == 1 ? '' : 's'} from over-limit lifts.'
+                          : 'No trimmable working sets remain.',
+                    ),
+                    action: result.trimmedSets > 0
+                        ? SnackBarAction(
+                            label: 'Undo',
+                            onPressed: result.undo,
+                          )
+                        : null,
+                  ),
+                );
+              }
+            }
+          : null,
     );
   }
 

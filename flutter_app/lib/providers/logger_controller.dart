@@ -501,21 +501,24 @@ class LoggerController {
   Future<void> toggleComplete(LoggedSet set) async {
     final nowComplete = set.isComplete == 0 ? 1 : 0;
     var isPr = 0;
+    List<LoggedSet> allSets = const [];
 
-    if (nowComplete == 1 && (set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
-      final this1Rm = WorkoutLogic.estimate1RmKg(set.weightKg!, set.reps!);
-      final allSets = await _repo.watchSets(sessionId).first;
-      final bestPrior = allSets
-          .where((s) =>
-              s.id != set.id &&
-              s.exerciseId == set.exerciseId &&
-              s.isComplete == 1 &&
-              (s.weightKg ?? 0) > 0 &&
-              (s.reps ?? 0) > 0)
-          .map((s) => WorkoutLogic.estimate1RmKg(s.weightKg!, s.reps!))
-          .fold<double>(0.0, (a, b) => a > b ? a : b);
-      if (this1Rm > bestPrior && bestPrior > 0.0) {
-        isPr = 1;
+    if (nowComplete == 1) {
+      allSets = await _repo.watchSets(sessionId).first;
+      if ((set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
+        final this1Rm = WorkoutLogic.estimate1RmKg(set.weightKg!, set.reps!);
+        final bestPrior = allSets
+            .where((s) =>
+                s.id != set.id &&
+                s.exerciseId == set.exerciseId &&
+                s.isComplete == 1 &&
+                (s.weightKg ?? 0) > 0 &&
+                (s.reps ?? 0) > 0)
+            .map((s) => WorkoutLogic.estimate1RmKg(s.weightKg!, s.reps!))
+            .fold<double>(0.0, (a, b) => a > b ? a : b);
+        if (this1Rm > bestPrior && bestPrior > 0.0) {
+          isPr = 1;
+        }
       }
     }
 
@@ -539,7 +542,6 @@ class LoggerController {
       }
       final rest = set.restSec ?? _prefs.defaultRestSec;
       if (rest > 0) {
-        final allSets = await _repo.watchSets(sessionId).first;
         final nextIncomplete = allSets
             .where((s) => s.id != set.id && s.isComplete == 0 && s.orderIndex > set.orderIndex)
             .firstOrNull;
@@ -754,6 +756,66 @@ class LoggerController {
 
     return (
       updatedSets: toUpdate.length,
+      trimmedSets: toTrimIds.length,
+      undo: () async {
+        await _repo.upsertSets(snapshot);
+      },
+    );
+  }
+
+  Future<({int trimmedSets, Future<void> Function() undo})>
+      trimExcessFatigueSets({
+    required Set<String> overMrvMuscles,
+    required bool overFatigueBudget,
+  }) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final snapshot = allSets.map((s) => s.toCompanion(false)).toList();
+    final catalog = _ref.read(mergedExerciseCatalogProvider);
+
+    final byGroup = <String, List<LoggedSet>>{};
+    final completedWorkingCount = <String, int>{};
+    for (final s in allSets) {
+      if (s.setType == 'warmup' || s.parentSetId != null) continue;
+      final key = '${s.blockId}::${s.exerciseId}';
+      if (s.isComplete == 1) {
+        completedWorkingCount[key] = (completedWorkingCount[key] ?? 0) + 1;
+      } else {
+        byGroup.putIfAbsent(key, () => []).add(s);
+      }
+    }
+
+    var candidateKeys = byGroup.keys.toList();
+    if (overMrvMuscles.isNotEmpty) {
+      candidateKeys = candidateKeys.where((key) {
+        final exId = byGroup[key]!.first.exerciseId;
+        final ex = catalog[exId];
+        if (ex == null) return false;
+        return ex.primaryMuscles.any(overMrvMuscles.contains);
+      }).toList();
+    } else if (overFatigueBudget) {
+      candidateKeys.sort((a, b) {
+        final exA = catalog[byGroup[a]!.first.exerciseId];
+        final exB = catalog[byGroup[b]!.first.exerciseId];
+        return (exB?.fatigueCost ?? 2).compareTo(exA?.fatigueCost ?? 2);
+      });
+    } else {
+      candidateKeys = const [];
+    }
+
+    final toTrimIds = <String>[];
+    for (final key in candidateKeys) {
+      final group = byGroup[key]!
+        ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+      final totalWorking = (completedWorkingCount[key] ?? 0) + group.length;
+      if (totalWorking <= 1 || group.isEmpty) continue;
+      toTrimIds.add(group.last.id);
+    }
+
+    for (final id in toTrimIds) {
+      await _repo.deleteSet(id);
+    }
+
+    return (
       trimmedSets: toTrimIds.length,
       undo: () async {
         await _repo.upsertSets(snapshot);
