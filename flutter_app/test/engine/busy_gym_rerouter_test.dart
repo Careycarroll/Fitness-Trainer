@@ -41,6 +41,7 @@ LoggedSet _set(String id, String blkId, String exId, {int isComplete = 0}) =>
       setType: 'working',
       isComplete: isComplete,
       isPr: 0,
+      updatedAt: '',
     );
 
 void main() {

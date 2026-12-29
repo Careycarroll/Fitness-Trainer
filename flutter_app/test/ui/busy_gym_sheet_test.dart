@@ -41,6 +41,7 @@ void main() {
       setType: 'working',
       isComplete: 0,
       isPr: 0,
+      updatedAt: '',
     ),
   ];
   final catalog = {bbSquat.id: bbSquat, gobSquat.id: gobSquat};

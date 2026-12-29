@@ -51,6 +51,12 @@ final mergedExerciseCatalogProvider = Provider<Map<String, ExerciseDef>>((ref) {
       repLow: c.repLow,
       repHigh: c.repHigh,
       restSeconds: c.restSeconds,
+      fatigueCost: c.fatigueCost,
+      loadType: c.loadType,
+      isCompound: c.isCompound,
+      jointLoad: (jsonDecode(c.jointLoadJson) as List<dynamic>)
+          .map((e) => e.toString())
+          .toList(),
     );
   }
   return merged;
@@ -79,6 +85,25 @@ ExerciseDef resolveExerciseDisplay(
 
 final equipmentProfilesProvider = StreamProvider<List<EquipmentProfile>>((ref) {
   return ref.watch(dataRepositoryProvider).watchProfiles();
+});
+
+final activeEquipmentProfileIdProvider = Provider<String?>((ref) {
+  final profiles = ref.watch(equipmentProfilesProvider).valueOrNull;
+  if (profiles == null || profiles.isEmpty) return null;
+  final active = profiles.where((p) => p.isActive);
+  return active.isNotEmpty ? active.first.id : profiles.first.id;
+});
+
+final activeGymSetupNotesProvider = StreamProvider<Map<String, String>>((ref) {
+  final profileId = ref.watch(activeEquipmentProfileIdProvider);
+  if (profileId == null) return Stream.value(const <String, String>{});
+  return ref
+      .watch(dataRepositoryProvider)
+      .watchExerciseGymSetups(profileId)
+      .map((rows) => {
+            for (final r in rows)
+              if (r.setupNote.trim().isNotEmpty) r.exerciseId: r.setupNote,
+          });
 });
 
 final seedBootstrapProvider = FutureProvider<void>((ref) async {

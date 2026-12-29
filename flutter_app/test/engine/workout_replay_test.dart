@@ -23,6 +23,7 @@ WorkoutSession _session({
       startedAt: startedAt,
       completedAt: completedAt,
       location: location,
+      updatedAt: '',
     );
 
 LoggedSet _set({
@@ -48,6 +49,7 @@ LoggedSet _set({
       rir: rir,
       isComplete: isComplete,
       isPr: isPr,
+      updatedAt: '',
     );
 
 void main() {

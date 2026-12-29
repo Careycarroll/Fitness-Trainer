@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+@TableIndex(name: 'idx_workout_sessions_date_status', columns: {#date, #status})
+@TableIndex(name: 'idx_workout_sessions_plan_status', columns: {#planId, #status})
 class WorkoutSessions extends Table {
   TextColumn get id => text()();
   TextColumn get date => text()();
@@ -16,11 +18,14 @@ class WorkoutSessions extends Table {
   RealColumn get sessionRpe => real().nullable()();
   RealColumn get bodyweightKg => real().nullable()();
   TextColumn get notes => text().nullable()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  TextColumn get deviceId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_workout_blocks_session_order', columns: {#sessionId, #orderIndex})
 class WorkoutBlocks extends Table {
   TextColumn get id => text()();
   TextColumn get sessionId => text()();
@@ -37,8 +42,16 @@ class WorkoutBlocks extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => [
+        'FOREIGN KEY (session_id) REFERENCES workout_sessions(id) ON DELETE CASCADE',
+      ];
 }
 
+@TableIndex(name: 'idx_logged_sets_session_order', columns: {#sessionId, #orderIndex})
+@TableIndex(name: 'idx_logged_sets_exercise_complete', columns: {#exerciseId, #isComplete})
+@TableIndex(name: 'idx_logged_sets_block', columns: {#blockId})
 class LoggedSets extends Table {
   TextColumn get id => text()();
   TextColumn get sessionId => text()();
@@ -58,9 +71,17 @@ class LoggedSets extends Table {
   TextColumn get parentSetId => text().nullable()();
   IntColumn get dropIndex => integer().nullable()();
   TextColumn get notes => text().nullable()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  TextColumn get deviceId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => [
+        'FOREIGN KEY (session_id) REFERENCES workout_sessions(id) ON DELETE CASCADE',
+        'FOREIGN KEY (block_id) REFERENCES workout_blocks(id) ON DELETE CASCADE',
+      ];
 }
 
 class EquipmentProfiles extends Table {
@@ -94,15 +115,19 @@ class WorkoutTemplates extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_body_metrics_date', columns: {#date})
 class BodyMetrics extends Table {
   TextColumn get id => text()();
   TextColumn get date => text()();
   RealColumn get weightKg => real()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  TextColumn get deviceId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_meal_logs_date', columns: {#date})
 class MealLogs extends Table {
   TextColumn get id => text()();
   TextColumn get date => text()();
@@ -112,6 +137,8 @@ class MealLogs extends Table {
   IntColumn get proteinG => integer().withDefault(const Constant(0))();
   IntColumn get carbsG => integer().withDefault(const Constant(0))();
   IntColumn get fatG => integer().withDefault(const Constant(0))();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  TextColumn get deviceId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -130,7 +157,26 @@ class CustomExercises extends Table {
   IntColumn get restSeconds => integer().withDefault(const Constant(90))();
   TextColumn get instructions => text().nullable()();
   TextColumn get createdAt => text().withDefault(const Constant(''))();
+  IntColumn get fatigueCost => integer().withDefault(const Constant(2))();
+  TextColumn get loadType => text().withDefault(const Constant('external'))();
+  BoolColumn get isCompound => boolean().withDefault(const Constant(false))();
+  TextColumn get jointLoadJson => text().withDefault(const Constant('[]'))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+class ExerciseGymSetups extends Table {
+  TextColumn get exerciseId => text()();
+  TextColumn get equipmentProfileId => text()();
+  TextColumn get setupNote => text()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {exerciseId, equipmentProfileId};
+
+  @override
+  List<String> get customConstraints => [
+        'FOREIGN KEY (equipment_profile_id) REFERENCES equipment_profiles(id) ON DELETE CASCADE',
+      ];
 }

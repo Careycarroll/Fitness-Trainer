@@ -84,22 +84,33 @@ class DriftDataRepository implements DataRepository {
         );
   }
 
+  String _nowIso() => DateTime.now().toUtc().toIso8601String();
+
   @override
   Future<void> upsertSession(WorkoutSessionsCompanion session) async {
-    await db.into(db.workoutSessions).insertOnConflictUpdate(session);
+    await db.into(db.workoutSessions).insertOnConflictUpdate(
+          session.copyWith(updatedAt: Value(_nowIso())),
+        );
   }
 
   @override
   Future<void> upsertSessions(List<WorkoutSessionsCompanion> sessions) async {
+    final now = _nowIso();
     await db.batch((b) {
-      b.insertAllOnConflictUpdate(db.workoutSessions, sessions);
+      b.insertAllOnConflictUpdate(
+        db.workoutSessions,
+        sessions.map((s) => s.copyWith(updatedAt: Value(now))).toList(),
+      );
     });
   }
 
   @override
   Future<void> rescheduleSession(String sessionId, String newDate) async {
     await (db.update(db.workoutSessions)..where((t) => t.id.equals(sessionId)))
-        .write(WorkoutSessionsCompanion(date: Value(newDate)));
+        .write(WorkoutSessionsCompanion(
+      date: Value(newDate),
+      updatedAt: Value(_nowIso()),
+    ));
   }
 
   @override
@@ -160,8 +171,12 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> upsertSets(List<LoggedSetsCompanion> sets) async {
+    final now = _nowIso();
     await db.batch((b) {
-      b.insertAllOnConflictUpdate(db.loggedSets, sets);
+      b.insertAllOnConflictUpdate(
+        db.loggedSets,
+        sets.map((s) => s.copyWith(updatedAt: Value(now))).toList(),
+      );
     });
   }
 
@@ -242,6 +257,7 @@ class DriftDataRepository implements DataRepository {
       final metrics = await db.select(db.bodyMetrics).get();
       final meals = await db.select(db.mealLogs).get();
       final customEx = await db.select(db.customExercises).get();
+      final gymSetups = await db.select(db.exerciseGymSetups).get();
 
       return BackupPayload(
         version: 2,
@@ -360,6 +376,20 @@ class DriftDataRepository implements DataRepository {
                   restSeconds: e.restSeconds,
                   instructions: e.instructions,
                   createdAt: e.createdAt,
+                  fatigueCost: e.fatigueCost,
+                  loadType: e.loadType,
+                  isCompound: e.isCompound,
+                  jointLoad: (jsonDecode(e.jointLoadJson) as List<dynamic>)
+                      .map((x) => x.toString())
+                      .toList(),
+                ))
+            .toList(),
+        exerciseGymSetups: gymSetups
+            .map((g) => BackupExerciseGymSetup(
+                  exerciseId: g.exerciseId,
+                  equipmentProfileId: g.equipmentProfileId,
+                  setupNote: g.setupNote,
+                  updatedAt: g.updatedAt,
                 ))
             .toList(),
       );
@@ -372,6 +402,7 @@ class DriftDataRepository implements DataRepository {
       await db.delete(db.loggedSets).go();
       await db.delete(db.workoutBlocks).go();
       await db.delete(db.workoutSessions).go();
+      await db.delete(db.exerciseGymSetups).go();
       await db.delete(db.equipmentProfiles).go();
       await db.delete(db.userSettings).go();
       await db.delete(db.workoutTemplates).go();
@@ -519,6 +550,21 @@ class DriftDataRepository implements DataRepository {
                   restSeconds: Value(e.restSeconds),
                   instructions: Value(e.instructions),
                   createdAt: Value(e.createdAt),
+                  fatigueCost: Value(e.fatigueCost),
+                  loadType: Value(e.loadType),
+                  isCompound: Value(e.isCompound),
+                  jointLoadJson: Value(jsonEncode(e.jointLoad)),
+                )),
+          );
+        }
+        if (payload.exerciseGymSetups.isNotEmpty) {
+          b.insertAll(
+            db.exerciseGymSetups,
+            payload.exerciseGymSetups.map((g) => ExerciseGymSetupsCompanion.insert(
+                  exerciseId: g.exerciseId,
+                  equipmentProfileId: g.equipmentProfileId,
+                  setupNote: g.setupNote,
+                  updatedAt: Value(g.updatedAt),
                 )),
           );
         }
@@ -677,6 +723,22 @@ class DriftDataRepository implements DataRepository {
                   restSeconds: Value(e.restSeconds),
                   instructions: Value(e.instructions),
                   createdAt: Value(e.createdAt),
+                  fatigueCost: Value(e.fatigueCost),
+                  loadType: Value(e.loadType),
+                  isCompound: Value(e.isCompound),
+                  jointLoadJson: Value(jsonEncode(e.jointLoad)),
+                )),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+        if (payload.exerciseGymSetups.isNotEmpty) {
+          b.insertAll(
+            db.exerciseGymSetups,
+            payload.exerciseGymSetups.map((g) => ExerciseGymSetupsCompanion.insert(
+                  exerciseId: g.exerciseId,
+                  equipmentProfileId: g.equipmentProfileId,
+                  setupNote: g.setupNote,
+                  updatedAt: Value(g.updatedAt),
                 )),
             mode: InsertMode.insertOrIgnore,
           );
@@ -700,6 +762,29 @@ class DriftDataRepository implements DataRepository {
   @override
   Future<void> deleteCustomExercise(String id) async {
     await (db.delete(db.customExercises)..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Stream<List<ExerciseGymSetup>> watchExerciseGymSetups(String equipmentProfileId) {
+    return (db.select(db.exerciseGymSetups)
+          ..where((t) => t.equipmentProfileId.equals(equipmentProfileId)))
+        .watch();
+  }
+
+  @override
+  Future<void> upsertExerciseGymSetup(ExerciseGymSetupsCompanion setup) async {
+    await db.into(db.exerciseGymSetups).insertOnConflictUpdate(
+          setup.copyWith(updatedAt: Value(_nowIso())),
+        );
+  }
+
+  @override
+  Future<void> deleteExerciseGymSetup(String exerciseId, String equipmentProfileId) async {
+    await (db.delete(db.exerciseGymSetups)
+          ..where((t) =>
+              t.exerciseId.equals(exerciseId) &
+              t.equipmentProfileId.equals(equipmentProfileId)))
+        .go();
   }
 
   @override
@@ -793,7 +878,9 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> upsertBodyMetric(BodyMetricsCompanion metric) async {
-    await db.into(db.bodyMetrics).insertOnConflictUpdate(metric);
+    await db.into(db.bodyMetrics).insertOnConflictUpdate(
+          metric.copyWith(updatedAt: Value(_nowIso())),
+        );
   }
 
   @override
@@ -819,7 +906,9 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> upsertMeal(MealLogsCompanion meal) async {
-    await db.into(db.mealLogs).insertOnConflictUpdate(meal);
+    await db.into(db.mealLogs).insertOnConflictUpdate(
+          meal.copyWith(updatedAt: Value(_nowIso())),
+        );
   }
 
   @override

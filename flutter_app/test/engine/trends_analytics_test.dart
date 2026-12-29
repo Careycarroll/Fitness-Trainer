@@ -31,6 +31,7 @@ CompletedSetWithDate _mkSet({
       rir: rir,
       isComplete: 1,
       isPr: isPr,
+      updatedAt: '',
     ),
   );
 }

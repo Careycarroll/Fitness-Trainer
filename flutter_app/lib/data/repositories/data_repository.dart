@@ -77,6 +77,11 @@ abstract class DataRepository {
   Future<void> upsertCustomExercise(CustomExercisesCompanion entry);
   Future<void> deleteCustomExercise(String id);
 
+  // Per-Gym Machine Pin & Seat Setups
+  Stream<List<ExerciseGymSetup>> watchExerciseGymSetups(String equipmentProfileId);
+  Future<void> upsertExerciseGymSetup(ExerciseGymSetupsCompanion setup);
+  Future<void> deleteExerciseGymSetup(String exerciseId, String equipmentProfileId);
+
   // Prior History & Non-Destructive Backup Merge
   Future<List<CompletedSetWithDate>> getPriorSetsForExercise(
     String exerciseId, {

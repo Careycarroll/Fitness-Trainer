@@ -32,6 +32,7 @@ void main() {
           reps: 5, // ~151.67 kg e1RM
           isComplete: 1,
           isPr: 0,
+          updatedAt: '',
         ),
       ),
     ]);

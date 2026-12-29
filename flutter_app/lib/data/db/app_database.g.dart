@@ -162,6 +162,29 @@ class $WorkoutSessionsTable extends WorkoutSessions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -179,6 +202,8 @@ class $WorkoutSessionsTable extends WorkoutSessions
     sessionRpe,
     bodyweightKg,
     notes,
+    updatedAt,
+    deviceId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -297,6 +322,18 @@ class $WorkoutSessionsTable extends WorkoutSessions
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    }
     return context;
   }
 
@@ -371,6 +408,15 @@ class $WorkoutSessionsTable extends WorkoutSessions
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      updatedAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}updated_at'],
+          )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      ),
     );
   }
 
@@ -396,6 +442,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
   final double? sessionRpe;
   final double? bodyweightKg;
   final String? notes;
+  final String updatedAt;
+  final String? deviceId;
   const WorkoutSession({
     required this.id,
     required this.date,
@@ -412,6 +460,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     this.sessionRpe,
     this.bodyweightKg,
     this.notes,
+    required this.updatedAt,
+    this.deviceId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -450,6 +500,10 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    map['updated_at'] = Variable<String>(updatedAt);
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
     }
     return map;
   }
@@ -497,6 +551,11 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
               : Value(bodyweightKg),
       notes:
           notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      updatedAt: Value(updatedAt),
+      deviceId:
+          deviceId == null && nullToAbsent
+              ? const Value.absent()
+              : Value(deviceId),
     );
   }
 
@@ -523,6 +582,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
       sessionRpe: serializer.fromJson<double?>(json['sessionRpe']),
       bodyweightKg: serializer.fromJson<double?>(json['bodyweightKg']),
       notes: serializer.fromJson<String?>(json['notes']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
     );
   }
   @override
@@ -544,6 +605,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
       'sessionRpe': serializer.toJson<double?>(sessionRpe),
       'bodyweightKg': serializer.toJson<double?>(bodyweightKg),
       'notes': serializer.toJson<String?>(notes),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deviceId': serializer.toJson<String?>(deviceId),
     };
   }
 
@@ -563,6 +626,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     Value<double?> sessionRpe = const Value.absent(),
     Value<double?> bodyweightKg = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    String? updatedAt,
+    Value<String?> deviceId = const Value.absent(),
   }) => WorkoutSession(
     id: id ?? this.id,
     date: date ?? this.date,
@@ -583,6 +648,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     sessionRpe: sessionRpe.present ? sessionRpe.value : this.sessionRpe,
     bodyweightKg: bodyweightKg.present ? bodyweightKg.value : this.bodyweightKg,
     notes: notes.present ? notes.value : this.notes,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
   );
   WorkoutSession copyWithCompanion(WorkoutSessionsCompanion data) {
     return WorkoutSession(
@@ -613,6 +680,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
               ? data.bodyweightKg.value
               : this.bodyweightKg,
       notes: data.notes.present ? data.notes.value : this.notes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
   }
 
@@ -633,7 +702,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
           ..write('location: $location, ')
           ..write('sessionRpe: $sessionRpe, ')
           ..write('bodyweightKg: $bodyweightKg, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
           ..write(')'))
         .toString();
   }
@@ -655,6 +726,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     sessionRpe,
     bodyweightKg,
     notes,
+    updatedAt,
+    deviceId,
   );
   @override
   bool operator ==(Object other) =>
@@ -674,7 +747,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
           other.location == this.location &&
           other.sessionRpe == this.sessionRpe &&
           other.bodyweightKg == this.bodyweightKg &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
 }
 
 class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
@@ -693,6 +768,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
   final Value<double?> sessionRpe;
   final Value<double?> bodyweightKg;
   final Value<String?> notes;
+  final Value<String> updatedAt;
+  final Value<String?> deviceId;
   final Value<int> rowid;
   const WorkoutSessionsCompanion({
     this.id = const Value.absent(),
@@ -710,6 +787,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     this.sessionRpe = const Value.absent(),
     this.bodyweightKg = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutSessionsCompanion.insert({
@@ -728,6 +807,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     this.sessionRpe = const Value.absent(),
     this.bodyweightKg = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        date = Value(date),
@@ -748,6 +829,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     Expression<double>? sessionRpe,
     Expression<double>? bodyweightKg,
     Expression<String>? notes,
+    Expression<String>? updatedAt,
+    Expression<String>? deviceId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -767,6 +850,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
       if (sessionRpe != null) 'session_rpe': sessionRpe,
       if (bodyweightKg != null) 'bodyweight_kg': bodyweightKg,
       if (notes != null) 'notes': notes,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -787,6 +872,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     Value<double?>? sessionRpe,
     Value<double?>? bodyweightKg,
     Value<String?>? notes,
+    Value<String>? updatedAt,
+    Value<String?>? deviceId,
     Value<int>? rowid,
   }) {
     return WorkoutSessionsCompanion(
@@ -805,6 +892,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
       sessionRpe: sessionRpe ?? this.sessionRpe,
       bodyweightKg: bodyweightKg ?? this.bodyweightKg,
       notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -857,6 +946,12 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -881,6 +976,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
           ..write('sessionRpe: $sessionRpe, ')
           ..write('bodyweightKg: $bodyweightKg, ')
           ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1833,6 +1930,29 @@ class $LoggedSetsTable extends LoggedSets
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1853,6 +1973,8 @@ class $LoggedSetsTable extends LoggedSets
     parentSetId,
     dropIndex,
     notes,
+    updatedAt,
+    deviceId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1990,6 +2112,18 @@ class $LoggedSetsTable extends LoggedSets
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    }
     return context;
   }
 
@@ -2079,6 +2213,15 @@ class $LoggedSetsTable extends LoggedSets
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      updatedAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}updated_at'],
+          )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      ),
     );
   }
 
@@ -2107,6 +2250,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
   final String? parentSetId;
   final int? dropIndex;
   final String? notes;
+  final String updatedAt;
+  final String? deviceId;
   const LoggedSet({
     required this.id,
     required this.sessionId,
@@ -2126,6 +2271,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
     this.parentSetId,
     this.dropIndex,
     this.notes,
+    required this.updatedAt,
+    this.deviceId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2167,6 +2314,10 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    map['updated_at'] = Variable<String>(updatedAt);
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
     }
     return map;
   }
@@ -2213,6 +2364,11 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
               : Value(dropIndex),
       notes:
           notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      updatedAt: Value(updatedAt),
+      deviceId:
+          deviceId == null && nullToAbsent
+              ? const Value.absent()
+              : Value(deviceId),
     );
   }
 
@@ -2240,6 +2396,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
       parentSetId: serializer.fromJson<String?>(json['parentSetId']),
       dropIndex: serializer.fromJson<int?>(json['dropIndex']),
       notes: serializer.fromJson<String?>(json['notes']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
     );
   }
   @override
@@ -2264,6 +2422,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
       'parentSetId': serializer.toJson<String?>(parentSetId),
       'dropIndex': serializer.toJson<int?>(dropIndex),
       'notes': serializer.toJson<String?>(notes),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deviceId': serializer.toJson<String?>(deviceId),
     };
   }
 
@@ -2286,6 +2446,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
     Value<String?> parentSetId = const Value.absent(),
     Value<int?> dropIndex = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    String? updatedAt,
+    Value<String?> deviceId = const Value.absent(),
   }) => LoggedSet(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -2305,6 +2467,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
     parentSetId: parentSetId.present ? parentSetId.value : this.parentSetId,
     dropIndex: dropIndex.present ? dropIndex.value : this.dropIndex,
     notes: notes.present ? notes.value : this.notes,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
   );
   LoggedSet copyWithCompanion(LoggedSetsCompanion data) {
     return LoggedSet(
@@ -2332,6 +2496,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
           data.parentSetId.present ? data.parentSetId.value : this.parentSetId,
       dropIndex: data.dropIndex.present ? data.dropIndex.value : this.dropIndex,
       notes: data.notes.present ? data.notes.value : this.notes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
   }
 
@@ -2355,7 +2521,9 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
           ..write('isPr: $isPr, ')
           ..write('parentSetId: $parentSetId, ')
           ..write('dropIndex: $dropIndex, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
           ..write(')'))
         .toString();
   }
@@ -2380,6 +2548,8 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
     parentSetId,
     dropIndex,
     notes,
+    updatedAt,
+    deviceId,
   );
   @override
   bool operator ==(Object other) =>
@@ -2402,7 +2572,9 @@ class LoggedSet extends DataClass implements Insertable<LoggedSet> {
           other.isPr == this.isPr &&
           other.parentSetId == this.parentSetId &&
           other.dropIndex == this.dropIndex &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
 }
 
 class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
@@ -2424,6 +2596,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
   final Value<String?> parentSetId;
   final Value<int?> dropIndex;
   final Value<String?> notes;
+  final Value<String> updatedAt;
+  final Value<String?> deviceId;
   final Value<int> rowid;
   const LoggedSetsCompanion({
     this.id = const Value.absent(),
@@ -2444,6 +2618,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
     this.parentSetId = const Value.absent(),
     this.dropIndex = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LoggedSetsCompanion.insert({
@@ -2465,6 +2641,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
     this.parentSetId = const Value.absent(),
     this.dropIndex = const Value.absent(),
     this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionId = Value(sessionId),
@@ -2490,6 +2668,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
     Expression<String>? parentSetId,
     Expression<int>? dropIndex,
     Expression<String>? notes,
+    Expression<String>? updatedAt,
+    Expression<String>? deviceId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2511,6 +2691,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
       if (parentSetId != null) 'parent_set_id': parentSetId,
       if (dropIndex != null) 'drop_index': dropIndex,
       if (notes != null) 'notes': notes,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2534,6 +2716,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
     Value<String?>? parentSetId,
     Value<int?>? dropIndex,
     Value<String?>? notes,
+    Value<String>? updatedAt,
+    Value<String?>? deviceId,
     Value<int>? rowid,
   }) {
     return LoggedSetsCompanion(
@@ -2555,6 +2739,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
       parentSetId: parentSetId ?? this.parentSetId,
       dropIndex: dropIndex ?? this.dropIndex,
       notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2616,6 +2802,12 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2643,6 +2835,8 @@ class LoggedSetsCompanion extends UpdateCompanion<LoggedSet> {
           ..write('parentSetId: $parentSetId, ')
           ..write('dropIndex: $dropIndex, ')
           ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3691,8 +3885,37 @@ class $BodyMetricsTable extends BodyMetrics
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, date, weightKg];
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    date,
+    weightKg,
+    updatedAt,
+    deviceId,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3726,6 +3949,18 @@ class $BodyMetricsTable extends BodyMetrics
     } else if (isInserting) {
       context.missing(_weightKgMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    }
     return context;
   }
 
@@ -3750,6 +3985,15 @@ class $BodyMetricsTable extends BodyMetrics
             DriftSqlType.double,
             data['${effectivePrefix}weight_kg'],
           )!,
+      updatedAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}updated_at'],
+          )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      ),
     );
   }
 
@@ -3763,10 +4007,14 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
   final String id;
   final String date;
   final double weightKg;
+  final String updatedAt;
+  final String? deviceId;
   const BodyMetric({
     required this.id,
     required this.date,
     required this.weightKg,
+    required this.updatedAt,
+    this.deviceId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3774,6 +4022,10 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
     map['id'] = Variable<String>(id);
     map['date'] = Variable<String>(date);
     map['weight_kg'] = Variable<double>(weightKg);
+    map['updated_at'] = Variable<String>(updatedAt);
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
+    }
     return map;
   }
 
@@ -3782,6 +4034,11 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
       id: Value(id),
       date: Value(date),
       weightKg: Value(weightKg),
+      updatedAt: Value(updatedAt),
+      deviceId:
+          deviceId == null && nullToAbsent
+              ? const Value.absent()
+              : Value(deviceId),
     );
   }
 
@@ -3794,6 +4051,8 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
       id: serializer.fromJson<String>(json['id']),
       date: serializer.fromJson<String>(json['date']),
       weightKg: serializer.fromJson<double>(json['weightKg']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
     );
   }
   @override
@@ -3803,20 +4062,31 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
       'id': serializer.toJson<String>(id),
       'date': serializer.toJson<String>(date),
       'weightKg': serializer.toJson<double>(weightKg),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deviceId': serializer.toJson<String?>(deviceId),
     };
   }
 
-  BodyMetric copyWith({String? id, String? date, double? weightKg}) =>
-      BodyMetric(
-        id: id ?? this.id,
-        date: date ?? this.date,
-        weightKg: weightKg ?? this.weightKg,
-      );
+  BodyMetric copyWith({
+    String? id,
+    String? date,
+    double? weightKg,
+    String? updatedAt,
+    Value<String?> deviceId = const Value.absent(),
+  }) => BodyMetric(
+    id: id ?? this.id,
+    date: date ?? this.date,
+    weightKg: weightKg ?? this.weightKg,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
+  );
   BodyMetric copyWithCompanion(BodyMetricsCompanion data) {
     return BodyMetric(
       id: data.id.present ? data.id.value : this.id,
       date: data.date.present ? data.date.value : this.date,
       weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
   }
 
@@ -3825,37 +4095,47 @@ class BodyMetric extends DataClass implements Insertable<BodyMetric> {
     return (StringBuffer('BodyMetric(')
           ..write('id: $id, ')
           ..write('date: $date, ')
-          ..write('weightKg: $weightKg')
+          ..write('weightKg: $weightKg, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, date, weightKg);
+  int get hashCode => Object.hash(id, date, weightKg, updatedAt, deviceId);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is BodyMetric &&
           other.id == this.id &&
           other.date == this.date &&
-          other.weightKg == this.weightKg);
+          other.weightKg == this.weightKg &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
 }
 
 class BodyMetricsCompanion extends UpdateCompanion<BodyMetric> {
   final Value<String> id;
   final Value<String> date;
   final Value<double> weightKg;
+  final Value<String> updatedAt;
+  final Value<String?> deviceId;
   final Value<int> rowid;
   const BodyMetricsCompanion({
     this.id = const Value.absent(),
     this.date = const Value.absent(),
     this.weightKg = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BodyMetricsCompanion.insert({
     required String id,
     required String date,
     required double weightKg,
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        date = Value(date),
@@ -3864,12 +4144,16 @@ class BodyMetricsCompanion extends UpdateCompanion<BodyMetric> {
     Expression<String>? id,
     Expression<String>? date,
     Expression<double>? weightKg,
+    Expression<String>? updatedAt,
+    Expression<String>? deviceId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (date != null) 'date': date,
       if (weightKg != null) 'weight_kg': weightKg,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3878,12 +4162,16 @@ class BodyMetricsCompanion extends UpdateCompanion<BodyMetric> {
     Value<String>? id,
     Value<String>? date,
     Value<double>? weightKg,
+    Value<String>? updatedAt,
+    Value<String?>? deviceId,
     Value<int>? rowid,
   }) {
     return BodyMetricsCompanion(
       id: id ?? this.id,
       date: date ?? this.date,
       weightKg: weightKg ?? this.weightKg,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3900,6 +4188,12 @@ class BodyMetricsCompanion extends UpdateCompanion<BodyMetric> {
     if (weightKg.present) {
       map['weight_kg'] = Variable<double>(weightKg.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3912,6 +4206,8 @@ class BodyMetricsCompanion extends UpdateCompanion<BodyMetric> {
           ..write('id: $id, ')
           ..write('date: $date, ')
           ..write('weightKg: $weightKg, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4006,6 +4302,29 @@ class $MealLogsTable extends MealLogs with TableInfo<$MealLogsTable, MealLog> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4016,6 +4335,8 @@ class $MealLogsTable extends MealLogs with TableInfo<$MealLogsTable, MealLog> {
     proteinG,
     carbsG,
     fatG,
+    updatedAt,
+    deviceId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4080,6 +4401,18 @@ class $MealLogsTable extends MealLogs with TableInfo<$MealLogsTable, MealLog> {
         fatG.isAcceptableOrUnknown(data['fat_g']!, _fatGMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    }
     return context;
   }
 
@@ -4129,6 +4462,15 @@ class $MealLogsTable extends MealLogs with TableInfo<$MealLogsTable, MealLog> {
             DriftSqlType.int,
             data['${effectivePrefix}fat_g'],
           )!,
+      updatedAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}updated_at'],
+          )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      ),
     );
   }
 
@@ -4147,6 +4489,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
   final int proteinG;
   final int carbsG;
   final int fatG;
+  final String updatedAt;
+  final String? deviceId;
   const MealLog({
     required this.id,
     required this.date,
@@ -4156,6 +4500,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
     required this.proteinG,
     required this.carbsG,
     required this.fatG,
+    required this.updatedAt,
+    this.deviceId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4168,6 +4514,10 @@ class MealLog extends DataClass implements Insertable<MealLog> {
     map['protein_g'] = Variable<int>(proteinG);
     map['carbs_g'] = Variable<int>(carbsG);
     map['fat_g'] = Variable<int>(fatG);
+    map['updated_at'] = Variable<String>(updatedAt);
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
+    }
     return map;
   }
 
@@ -4181,6 +4531,11 @@ class MealLog extends DataClass implements Insertable<MealLog> {
       proteinG: Value(proteinG),
       carbsG: Value(carbsG),
       fatG: Value(fatG),
+      updatedAt: Value(updatedAt),
+      deviceId:
+          deviceId == null && nullToAbsent
+              ? const Value.absent()
+              : Value(deviceId),
     );
   }
 
@@ -4198,6 +4553,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
       proteinG: serializer.fromJson<int>(json['proteinG']),
       carbsG: serializer.fromJson<int>(json['carbsG']),
       fatG: serializer.fromJson<int>(json['fatG']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
     );
   }
   @override
@@ -4212,6 +4569,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
       'proteinG': serializer.toJson<int>(proteinG),
       'carbsG': serializer.toJson<int>(carbsG),
       'fatG': serializer.toJson<int>(fatG),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deviceId': serializer.toJson<String?>(deviceId),
     };
   }
 
@@ -4224,6 +4583,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
     int? proteinG,
     int? carbsG,
     int? fatG,
+    String? updatedAt,
+    Value<String?> deviceId = const Value.absent(),
   }) => MealLog(
     id: id ?? this.id,
     date: date ?? this.date,
@@ -4233,6 +4594,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
     proteinG: proteinG ?? this.proteinG,
     carbsG: carbsG ?? this.carbsG,
     fatG: fatG ?? this.fatG,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
   );
   MealLog copyWithCompanion(MealLogsCompanion data) {
     return MealLog(
@@ -4244,6 +4607,8 @@ class MealLog extends DataClass implements Insertable<MealLog> {
       proteinG: data.proteinG.present ? data.proteinG.value : this.proteinG,
       carbsG: data.carbsG.present ? data.carbsG.value : this.carbsG,
       fatG: data.fatG.present ? data.fatG.value : this.fatG,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
     );
   }
 
@@ -4257,14 +4622,26 @@ class MealLog extends DataClass implements Insertable<MealLog> {
           ..write('calories: $calories, ')
           ..write('proteinG: $proteinG, ')
           ..write('carbsG: $carbsG, ')
-          ..write('fatG: $fatG')
+          ..write('fatG: $fatG, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, date, name, mealSlot, calories, proteinG, carbsG, fatG);
+  int get hashCode => Object.hash(
+    id,
+    date,
+    name,
+    mealSlot,
+    calories,
+    proteinG,
+    carbsG,
+    fatG,
+    updatedAt,
+    deviceId,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4276,7 +4653,9 @@ class MealLog extends DataClass implements Insertable<MealLog> {
           other.calories == this.calories &&
           other.proteinG == this.proteinG &&
           other.carbsG == this.carbsG &&
-          other.fatG == this.fatG);
+          other.fatG == this.fatG &&
+          other.updatedAt == this.updatedAt &&
+          other.deviceId == this.deviceId);
 }
 
 class MealLogsCompanion extends UpdateCompanion<MealLog> {
@@ -4288,6 +4667,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
   final Value<int> proteinG;
   final Value<int> carbsG;
   final Value<int> fatG;
+  final Value<String> updatedAt;
+  final Value<String?> deviceId;
   final Value<int> rowid;
   const MealLogsCompanion({
     this.id = const Value.absent(),
@@ -4298,6 +4679,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
     this.proteinG = const Value.absent(),
     this.carbsG = const Value.absent(),
     this.fatG = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MealLogsCompanion.insert({
@@ -4309,6 +4692,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
     this.proteinG = const Value.absent(),
     this.carbsG = const Value.absent(),
     this.fatG = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        date = Value(date),
@@ -4322,6 +4707,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
     Expression<int>? proteinG,
     Expression<int>? carbsG,
     Expression<int>? fatG,
+    Expression<String>? updatedAt,
+    Expression<String>? deviceId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4333,6 +4720,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
       if (proteinG != null) 'protein_g': proteinG,
       if (carbsG != null) 'carbs_g': carbsG,
       if (fatG != null) 'fat_g': fatG,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deviceId != null) 'device_id': deviceId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4346,6 +4735,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
     Value<int>? proteinG,
     Value<int>? carbsG,
     Value<int>? fatG,
+    Value<String>? updatedAt,
+    Value<String?>? deviceId,
     Value<int>? rowid,
   }) {
     return MealLogsCompanion(
@@ -4357,6 +4748,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
       proteinG: proteinG ?? this.proteinG,
       carbsG: carbsG ?? this.carbsG,
       fatG: fatG ?? this.fatG,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deviceId: deviceId ?? this.deviceId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4388,6 +4781,12 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
     if (fatG.present) {
       map['fat_g'] = Variable<int>(fatG.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4405,6 +4804,8 @@ class MealLogsCompanion extends UpdateCompanion<MealLog> {
           ..write('proteinG: $proteinG, ')
           ..write('carbsG: $carbsG, ')
           ..write('fatG: $fatG, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deviceId: $deviceId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4549,6 +4950,57 @@ class $CustomExercisesTable extends CustomExercises
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _fatigueCostMeta = const VerificationMeta(
+    'fatigueCost',
+  );
+  @override
+  late final GeneratedColumn<int> fatigueCost = GeneratedColumn<int>(
+    'fatigue_cost',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(2),
+  );
+  static const VerificationMeta _loadTypeMeta = const VerificationMeta(
+    'loadType',
+  );
+  @override
+  late final GeneratedColumn<String> loadType = GeneratedColumn<String>(
+    'load_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('external'),
+  );
+  static const VerificationMeta _isCompoundMeta = const VerificationMeta(
+    'isCompound',
+  );
+  @override
+  late final GeneratedColumn<bool> isCompound = GeneratedColumn<bool>(
+    'is_compound',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_compound" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _jointLoadJsonMeta = const VerificationMeta(
+    'jointLoadJson',
+  );
+  @override
+  late final GeneratedColumn<String> jointLoadJson = GeneratedColumn<String>(
+    'joint_load_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4563,6 +5015,10 @@ class $CustomExercisesTable extends CustomExercises
     restSeconds,
     instructions,
     createdAt,
+    fatigueCost,
+    loadType,
+    isCompound,
+    jointLoadJson,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4669,6 +5125,36 @@ class $CustomExercisesTable extends CustomExercises
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('fatigue_cost')) {
+      context.handle(
+        _fatigueCostMeta,
+        fatigueCost.isAcceptableOrUnknown(
+          data['fatigue_cost']!,
+          _fatigueCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('load_type')) {
+      context.handle(
+        _loadTypeMeta,
+        loadType.isAcceptableOrUnknown(data['load_type']!, _loadTypeMeta),
+      );
+    }
+    if (data.containsKey('is_compound')) {
+      context.handle(
+        _isCompoundMeta,
+        isCompound.isAcceptableOrUnknown(data['is_compound']!, _isCompoundMeta),
+      );
+    }
+    if (data.containsKey('joint_load_json')) {
+      context.handle(
+        _jointLoadJsonMeta,
+        jointLoadJson.isAcceptableOrUnknown(
+          data['joint_load_json']!,
+          _jointLoadJsonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4735,6 +5221,26 @@ class $CustomExercisesTable extends CustomExercises
             DriftSqlType.string,
             data['${effectivePrefix}created_at'],
           )!,
+      fatigueCost:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.int,
+            data['${effectivePrefix}fatigue_cost'],
+          )!,
+      loadType:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}load_type'],
+          )!,
+      isCompound:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.bool,
+            data['${effectivePrefix}is_compound'],
+          )!,
+      jointLoadJson:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}joint_load_json'],
+          )!,
     );
   }
 
@@ -4757,6 +5263,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
   final int restSeconds;
   final String? instructions;
   final String createdAt;
+  final int fatigueCost;
+  final String loadType;
+  final bool isCompound;
+  final String jointLoadJson;
   const CustomExercise({
     required this.id,
     required this.name,
@@ -4770,6 +5280,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
     required this.restSeconds,
     this.instructions,
     required this.createdAt,
+    required this.fatigueCost,
+    required this.loadType,
+    required this.isCompound,
+    required this.jointLoadJson,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4792,6 +5306,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
       map['instructions'] = Variable<String>(instructions);
     }
     map['created_at'] = Variable<String>(createdAt);
+    map['fatigue_cost'] = Variable<int>(fatigueCost);
+    map['load_type'] = Variable<String>(loadType);
+    map['is_compound'] = Variable<bool>(isCompound);
+    map['joint_load_json'] = Variable<String>(jointLoadJson);
     return map;
   }
 
@@ -4816,6 +5334,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
               ? const Value.absent()
               : Value(instructions),
       createdAt: Value(createdAt),
+      fatigueCost: Value(fatigueCost),
+      loadType: Value(loadType),
+      isCompound: Value(isCompound),
+      jointLoadJson: Value(jointLoadJson),
     );
   }
 
@@ -4839,6 +5361,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
       restSeconds: serializer.fromJson<int>(json['restSeconds']),
       instructions: serializer.fromJson<String?>(json['instructions']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
+      fatigueCost: serializer.fromJson<int>(json['fatigueCost']),
+      loadType: serializer.fromJson<String>(json['loadType']),
+      isCompound: serializer.fromJson<bool>(json['isCompound']),
+      jointLoadJson: serializer.fromJson<String>(json['jointLoadJson']),
     );
   }
   @override
@@ -4857,6 +5383,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
       'restSeconds': serializer.toJson<int>(restSeconds),
       'instructions': serializer.toJson<String?>(instructions),
       'createdAt': serializer.toJson<String>(createdAt),
+      'fatigueCost': serializer.toJson<int>(fatigueCost),
+      'loadType': serializer.toJson<String>(loadType),
+      'isCompound': serializer.toJson<bool>(isCompound),
+      'jointLoadJson': serializer.toJson<String>(jointLoadJson),
     };
   }
 
@@ -4873,6 +5403,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
     int? restSeconds,
     Value<String?> instructions = const Value.absent(),
     String? createdAt,
+    int? fatigueCost,
+    String? loadType,
+    bool? isCompound,
+    String? jointLoadJson,
   }) => CustomExercise(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -4886,6 +5420,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
     restSeconds: restSeconds ?? this.restSeconds,
     instructions: instructions.present ? instructions.value : this.instructions,
     createdAt: createdAt ?? this.createdAt,
+    fatigueCost: fatigueCost ?? this.fatigueCost,
+    loadType: loadType ?? this.loadType,
+    isCompound: isCompound ?? this.isCompound,
+    jointLoadJson: jointLoadJson ?? this.jointLoadJson,
   );
   CustomExercise copyWithCompanion(CustomExercisesCompanion data) {
     return CustomExercise(
@@ -4917,6 +5455,15 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
               ? data.instructions.value
               : this.instructions,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      fatigueCost:
+          data.fatigueCost.present ? data.fatigueCost.value : this.fatigueCost,
+      loadType: data.loadType.present ? data.loadType.value : this.loadType,
+      isCompound:
+          data.isCompound.present ? data.isCompound.value : this.isCompound,
+      jointLoadJson:
+          data.jointLoadJson.present
+              ? data.jointLoadJson.value
+              : this.jointLoadJson,
     );
   }
 
@@ -4934,7 +5481,11 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
           ..write('repHigh: $repHigh, ')
           ..write('restSeconds: $restSeconds, ')
           ..write('instructions: $instructions, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('fatigueCost: $fatigueCost, ')
+          ..write('loadType: $loadType, ')
+          ..write('isCompound: $isCompound, ')
+          ..write('jointLoadJson: $jointLoadJson')
           ..write(')'))
         .toString();
   }
@@ -4953,6 +5504,10 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
     restSeconds,
     instructions,
     createdAt,
+    fatigueCost,
+    loadType,
+    isCompound,
+    jointLoadJson,
   );
   @override
   bool operator ==(Object other) =>
@@ -4969,7 +5524,11 @@ class CustomExercise extends DataClass implements Insertable<CustomExercise> {
           other.repHigh == this.repHigh &&
           other.restSeconds == this.restSeconds &&
           other.instructions == this.instructions &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.fatigueCost == this.fatigueCost &&
+          other.loadType == this.loadType &&
+          other.isCompound == this.isCompound &&
+          other.jointLoadJson == this.jointLoadJson);
 }
 
 class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
@@ -4985,6 +5544,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
   final Value<int> restSeconds;
   final Value<String?> instructions;
   final Value<String> createdAt;
+  final Value<int> fatigueCost;
+  final Value<String> loadType;
+  final Value<bool> isCompound;
+  final Value<String> jointLoadJson;
   final Value<int> rowid;
   const CustomExercisesCompanion({
     this.id = const Value.absent(),
@@ -4999,6 +5562,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
     this.restSeconds = const Value.absent(),
     this.instructions = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.fatigueCost = const Value.absent(),
+    this.loadType = const Value.absent(),
+    this.isCompound = const Value.absent(),
+    this.jointLoadJson = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomExercisesCompanion.insert({
@@ -5014,6 +5581,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
     this.restSeconds = const Value.absent(),
     this.instructions = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.fatigueCost = const Value.absent(),
+    this.loadType = const Value.absent(),
+    this.isCompound = const Value.absent(),
+    this.jointLoadJson = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -5031,6 +5602,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
     Expression<int>? restSeconds,
     Expression<String>? instructions,
     Expression<String>? createdAt,
+    Expression<int>? fatigueCost,
+    Expression<String>? loadType,
+    Expression<bool>? isCompound,
+    Expression<String>? jointLoadJson,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5047,6 +5622,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
       if (restSeconds != null) 'rest_seconds': restSeconds,
       if (instructions != null) 'instructions': instructions,
       if (createdAt != null) 'created_at': createdAt,
+      if (fatigueCost != null) 'fatigue_cost': fatigueCost,
+      if (loadType != null) 'load_type': loadType,
+      if (isCompound != null) 'is_compound': isCompound,
+      if (jointLoadJson != null) 'joint_load_json': jointLoadJson,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5064,6 +5643,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
     Value<int>? restSeconds,
     Value<String?>? instructions,
     Value<String>? createdAt,
+    Value<int>? fatigueCost,
+    Value<String>? loadType,
+    Value<bool>? isCompound,
+    Value<String>? jointLoadJson,
     Value<int>? rowid,
   }) {
     return CustomExercisesCompanion(
@@ -5079,6 +5662,10 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
       restSeconds: restSeconds ?? this.restSeconds,
       instructions: instructions ?? this.instructions,
       createdAt: createdAt ?? this.createdAt,
+      fatigueCost: fatigueCost ?? this.fatigueCost,
+      loadType: loadType ?? this.loadType,
+      isCompound: isCompound ?? this.isCompound,
+      jointLoadJson: jointLoadJson ?? this.jointLoadJson,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5124,6 +5711,18 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
     if (createdAt.present) {
       map['created_at'] = Variable<String>(createdAt.value);
     }
+    if (fatigueCost.present) {
+      map['fatigue_cost'] = Variable<int>(fatigueCost.value);
+    }
+    if (loadType.present) {
+      map['load_type'] = Variable<String>(loadType.value);
+    }
+    if (isCompound.present) {
+      map['is_compound'] = Variable<bool>(isCompound.value);
+    }
+    if (jointLoadJson.present) {
+      map['joint_load_json'] = Variable<String>(jointLoadJson.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5145,6 +5744,344 @@ class CustomExercisesCompanion extends UpdateCompanion<CustomExercise> {
           ..write('restSeconds: $restSeconds, ')
           ..write('instructions: $instructions, ')
           ..write('createdAt: $createdAt, ')
+          ..write('fatigueCost: $fatigueCost, ')
+          ..write('loadType: $loadType, ')
+          ..write('isCompound: $isCompound, ')
+          ..write('jointLoadJson: $jointLoadJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ExerciseGymSetupsTable extends ExerciseGymSetups
+    with TableInfo<$ExerciseGymSetupsTable, ExerciseGymSetup> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ExerciseGymSetupsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _exerciseIdMeta = const VerificationMeta(
+    'exerciseId',
+  );
+  @override
+  late final GeneratedColumn<String> exerciseId = GeneratedColumn<String>(
+    'exercise_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _equipmentProfileIdMeta =
+      const VerificationMeta('equipmentProfileId');
+  @override
+  late final GeneratedColumn<String> equipmentProfileId =
+      GeneratedColumn<String>(
+        'equipment_profile_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _setupNoteMeta = const VerificationMeta(
+    'setupNote',
+  );
+  @override
+  late final GeneratedColumn<String> setupNote = GeneratedColumn<String>(
+    'setup_note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    exerciseId,
+    equipmentProfileId,
+    setupNote,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'exercise_gym_setups';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ExerciseGymSetup> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('exercise_id')) {
+      context.handle(
+        _exerciseIdMeta,
+        exerciseId.isAcceptableOrUnknown(data['exercise_id']!, _exerciseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseIdMeta);
+    }
+    if (data.containsKey('equipment_profile_id')) {
+      context.handle(
+        _equipmentProfileIdMeta,
+        equipmentProfileId.isAcceptableOrUnknown(
+          data['equipment_profile_id']!,
+          _equipmentProfileIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_equipmentProfileIdMeta);
+    }
+    if (data.containsKey('setup_note')) {
+      context.handle(
+        _setupNoteMeta,
+        setupNote.isAcceptableOrUnknown(data['setup_note']!, _setupNoteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_setupNoteMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {exerciseId, equipmentProfileId};
+  @override
+  ExerciseGymSetup map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ExerciseGymSetup(
+      exerciseId:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}exercise_id'],
+          )!,
+      equipmentProfileId:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}equipment_profile_id'],
+          )!,
+      setupNote:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}setup_note'],
+          )!,
+      updatedAt:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}updated_at'],
+          )!,
+    );
+  }
+
+  @override
+  $ExerciseGymSetupsTable createAlias(String alias) {
+    return $ExerciseGymSetupsTable(attachedDatabase, alias);
+  }
+}
+
+class ExerciseGymSetup extends DataClass
+    implements Insertable<ExerciseGymSetup> {
+  final String exerciseId;
+  final String equipmentProfileId;
+  final String setupNote;
+  final String updatedAt;
+  const ExerciseGymSetup({
+    required this.exerciseId,
+    required this.equipmentProfileId,
+    required this.setupNote,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['exercise_id'] = Variable<String>(exerciseId);
+    map['equipment_profile_id'] = Variable<String>(equipmentProfileId);
+    map['setup_note'] = Variable<String>(setupNote);
+    map['updated_at'] = Variable<String>(updatedAt);
+    return map;
+  }
+
+  ExerciseGymSetupsCompanion toCompanion(bool nullToAbsent) {
+    return ExerciseGymSetupsCompanion(
+      exerciseId: Value(exerciseId),
+      equipmentProfileId: Value(equipmentProfileId),
+      setupNote: Value(setupNote),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ExerciseGymSetup.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ExerciseGymSetup(
+      exerciseId: serializer.fromJson<String>(json['exerciseId']),
+      equipmentProfileId: serializer.fromJson<String>(
+        json['equipmentProfileId'],
+      ),
+      setupNote: serializer.fromJson<String>(json['setupNote']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'exerciseId': serializer.toJson<String>(exerciseId),
+      'equipmentProfileId': serializer.toJson<String>(equipmentProfileId),
+      'setupNote': serializer.toJson<String>(setupNote),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+    };
+  }
+
+  ExerciseGymSetup copyWith({
+    String? exerciseId,
+    String? equipmentProfileId,
+    String? setupNote,
+    String? updatedAt,
+  }) => ExerciseGymSetup(
+    exerciseId: exerciseId ?? this.exerciseId,
+    equipmentProfileId: equipmentProfileId ?? this.equipmentProfileId,
+    setupNote: setupNote ?? this.setupNote,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ExerciseGymSetup copyWithCompanion(ExerciseGymSetupsCompanion data) {
+    return ExerciseGymSetup(
+      exerciseId:
+          data.exerciseId.present ? data.exerciseId.value : this.exerciseId,
+      equipmentProfileId:
+          data.equipmentProfileId.present
+              ? data.equipmentProfileId.value
+              : this.equipmentProfileId,
+      setupNote: data.setupNote.present ? data.setupNote.value : this.setupNote,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExerciseGymSetup(')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('equipmentProfileId: $equipmentProfileId, ')
+          ..write('setupNote: $setupNote, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(exerciseId, equipmentProfileId, setupNote, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ExerciseGymSetup &&
+          other.exerciseId == this.exerciseId &&
+          other.equipmentProfileId == this.equipmentProfileId &&
+          other.setupNote == this.setupNote &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ExerciseGymSetupsCompanion extends UpdateCompanion<ExerciseGymSetup> {
+  final Value<String> exerciseId;
+  final Value<String> equipmentProfileId;
+  final Value<String> setupNote;
+  final Value<String> updatedAt;
+  final Value<int> rowid;
+  const ExerciseGymSetupsCompanion({
+    this.exerciseId = const Value.absent(),
+    this.equipmentProfileId = const Value.absent(),
+    this.setupNote = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ExerciseGymSetupsCompanion.insert({
+    required String exerciseId,
+    required String equipmentProfileId,
+    required String setupNote,
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : exerciseId = Value(exerciseId),
+       equipmentProfileId = Value(equipmentProfileId),
+       setupNote = Value(setupNote);
+  static Insertable<ExerciseGymSetup> custom({
+    Expression<String>? exerciseId,
+    Expression<String>? equipmentProfileId,
+    Expression<String>? setupNote,
+    Expression<String>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (exerciseId != null) 'exercise_id': exerciseId,
+      if (equipmentProfileId != null)
+        'equipment_profile_id': equipmentProfileId,
+      if (setupNote != null) 'setup_note': setupNote,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ExerciseGymSetupsCompanion copyWith({
+    Value<String>? exerciseId,
+    Value<String>? equipmentProfileId,
+    Value<String>? setupNote,
+    Value<String>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ExerciseGymSetupsCompanion(
+      exerciseId: exerciseId ?? this.exerciseId,
+      equipmentProfileId: equipmentProfileId ?? this.equipmentProfileId,
+      setupNote: setupNote ?? this.setupNote,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (exerciseId.present) {
+      map['exercise_id'] = Variable<String>(exerciseId.value);
+    }
+    if (equipmentProfileId.present) {
+      map['equipment_profile_id'] = Variable<String>(equipmentProfileId.value);
+    }
+    if (setupNote.present) {
+      map['setup_note'] = Variable<String>(setupNote.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ExerciseGymSetupsCompanion(')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('equipmentProfileId: $equipmentProfileId, ')
+          ..write('setupNote: $setupNote, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5170,6 +6107,40 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CustomExercisesTable customExercises = $CustomExercisesTable(
     this,
   );
+  late final $ExerciseGymSetupsTable exerciseGymSetups =
+      $ExerciseGymSetupsTable(this);
+  late final Index idxWorkoutSessionsDateStatus = Index(
+    'idx_workout_sessions_date_status',
+    'CREATE INDEX idx_workout_sessions_date_status ON workout_sessions (date, status)',
+  );
+  late final Index idxWorkoutSessionsPlanStatus = Index(
+    'idx_workout_sessions_plan_status',
+    'CREATE INDEX idx_workout_sessions_plan_status ON workout_sessions (plan_id, status)',
+  );
+  late final Index idxWorkoutBlocksSessionOrder = Index(
+    'idx_workout_blocks_session_order',
+    'CREATE INDEX idx_workout_blocks_session_order ON workout_blocks (session_id, order_index)',
+  );
+  late final Index idxLoggedSetsSessionOrder = Index(
+    'idx_logged_sets_session_order',
+    'CREATE INDEX idx_logged_sets_session_order ON logged_sets (session_id, order_index)',
+  );
+  late final Index idxLoggedSetsExerciseComplete = Index(
+    'idx_logged_sets_exercise_complete',
+    'CREATE INDEX idx_logged_sets_exercise_complete ON logged_sets (exercise_id, is_complete)',
+  );
+  late final Index idxLoggedSetsBlock = Index(
+    'idx_logged_sets_block',
+    'CREATE INDEX idx_logged_sets_block ON logged_sets (block_id)',
+  );
+  late final Index idxBodyMetricsDate = Index(
+    'idx_body_metrics_date',
+    'CREATE INDEX idx_body_metrics_date ON body_metrics (date)',
+  );
+  late final Index idxMealLogsDate = Index(
+    'idx_meal_logs_date',
+    'CREATE INDEX idx_meal_logs_date ON meal_logs (date)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5184,6 +6155,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bodyMetrics,
     mealLogs,
     customExercises,
+    exerciseGymSetups,
+    idxWorkoutSessionsDateStatus,
+    idxWorkoutSessionsPlanStatus,
+    idxWorkoutBlocksSessionOrder,
+    idxLoggedSetsSessionOrder,
+    idxLoggedSetsExerciseComplete,
+    idxLoggedSetsBlock,
+    idxBodyMetricsDate,
+    idxMealLogsDate,
   ];
 }
 
@@ -5204,6 +6184,8 @@ typedef $$WorkoutSessionsTableCreateCompanionBuilder =
       Value<double?> sessionRpe,
       Value<double?> bodyweightKg,
       Value<String?> notes,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 typedef $$WorkoutSessionsTableUpdateCompanionBuilder =
@@ -5223,6 +6205,8 @@ typedef $$WorkoutSessionsTableUpdateCompanionBuilder =
       Value<double?> sessionRpe,
       Value<double?> bodyweightKg,
       Value<String?> notes,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 
@@ -5307,6 +6291,16 @@ class $$WorkoutSessionsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5394,6 +6388,16 @@ class $$WorkoutSessionsTableOrderingComposer
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$WorkoutSessionsTableAnnotationComposer
@@ -5461,6 +6465,12 @@ class $$WorkoutSessionsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
 }
 
 class $$WorkoutSessionsTableTableManager
@@ -5522,6 +6532,8 @@ class $$WorkoutSessionsTableTableManager
                 Value<double?> sessionRpe = const Value.absent(),
                 Value<double?> bodyweightKg = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSessionsCompanion(
                 id: id,
@@ -5539,6 +6551,8 @@ class $$WorkoutSessionsTableTableManager
                 sessionRpe: sessionRpe,
                 bodyweightKg: bodyweightKg,
                 notes: notes,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5558,6 +6572,8 @@ class $$WorkoutSessionsTableTableManager
                 Value<double?> sessionRpe = const Value.absent(),
                 Value<double?> bodyweightKg = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSessionsCompanion.insert(
                 id: id,
@@ -5575,6 +6591,8 @@ class $$WorkoutSessionsTableTableManager
                 sessionRpe: sessionRpe,
                 bodyweightKg: bodyweightKg,
                 notes: notes,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -5985,6 +7003,8 @@ typedef $$LoggedSetsTableCreateCompanionBuilder =
       Value<String?> parentSetId,
       Value<int?> dropIndex,
       Value<String?> notes,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 typedef $$LoggedSetsTableUpdateCompanionBuilder =
@@ -6007,6 +7027,8 @@ typedef $$LoggedSetsTableUpdateCompanionBuilder =
       Value<String?> parentSetId,
       Value<int?> dropIndex,
       Value<String?> notes,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 
@@ -6106,6 +7128,16 @@ class $$LoggedSetsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6208,6 +7240,16 @@ class $$LoggedSetsTableOrderingComposer
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LoggedSetsTableAnnotationComposer
@@ -6284,6 +7326,12 @@ class $$LoggedSetsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
 }
 
 class $$LoggedSetsTableTableManager
@@ -6335,6 +7383,8 @@ class $$LoggedSetsTableTableManager
                 Value<String?> parentSetId = const Value.absent(),
                 Value<int?> dropIndex = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LoggedSetsCompanion(
                 id: id,
@@ -6355,6 +7405,8 @@ class $$LoggedSetsTableTableManager
                 parentSetId: parentSetId,
                 dropIndex: dropIndex,
                 notes: notes,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6377,6 +7429,8 @@ class $$LoggedSetsTableTableManager
                 Value<String?> parentSetId = const Value.absent(),
                 Value<int?> dropIndex = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LoggedSetsCompanion.insert(
                 id: id,
@@ -6397,6 +7451,8 @@ class $$LoggedSetsTableTableManager
                 parentSetId: parentSetId,
                 dropIndex: dropIndex,
                 notes: notes,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -7055,6 +8111,8 @@ typedef $$BodyMetricsTableCreateCompanionBuilder =
       required String id,
       required String date,
       required double weightKg,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 typedef $$BodyMetricsTableUpdateCompanionBuilder =
@@ -7062,6 +8120,8 @@ typedef $$BodyMetricsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> date,
       Value<double> weightKg,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 
@@ -7086,6 +8146,16 @@ class $$BodyMetricsTableFilterComposer
 
   ColumnFilters<double> get weightKg => $composableBuilder(
     column: $table.weightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7113,6 +8183,16 @@ class $$BodyMetricsTableOrderingComposer
     column: $table.weightKg,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BodyMetricsTableAnnotationComposer
@@ -7132,6 +8212,12 @@ class $$BodyMetricsTableAnnotationComposer
 
   GeneratedColumn<double> get weightKg =>
       $composableBuilder(column: $table.weightKg, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
 }
 
 class $$BodyMetricsTableTableManager
@@ -7169,11 +8255,15 @@ class $$BodyMetricsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> date = const Value.absent(),
                 Value<double> weightKg = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMetricsCompanion(
                 id: id,
                 date: date,
                 weightKg: weightKg,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7181,11 +8271,15 @@ class $$BodyMetricsTableTableManager
                 required String id,
                 required String date,
                 required double weightKg,
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMetricsCompanion.insert(
                 id: id,
                 date: date,
                 weightKg: weightKg,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -7230,6 +8324,8 @@ typedef $$MealLogsTableCreateCompanionBuilder =
       Value<int> proteinG,
       Value<int> carbsG,
       Value<int> fatG,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 typedef $$MealLogsTableUpdateCompanionBuilder =
@@ -7242,6 +8338,8 @@ typedef $$MealLogsTableUpdateCompanionBuilder =
       Value<int> proteinG,
       Value<int> carbsG,
       Value<int> fatG,
+      Value<String> updatedAt,
+      Value<String?> deviceId,
       Value<int> rowid,
     });
 
@@ -7291,6 +8389,16 @@ class $$MealLogsTableFilterComposer
 
   ColumnFilters<int> get fatG => $composableBuilder(
     column: $table.fatG,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7343,6 +8451,16 @@ class $$MealLogsTableOrderingComposer
     column: $table.fatG,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MealLogsTableAnnotationComposer
@@ -7377,6 +8495,12 @@ class $$MealLogsTableAnnotationComposer
 
   GeneratedColumn<int> get fatG =>
       $composableBuilder(column: $table.fatG, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
 }
 
 class $$MealLogsTableTableManager
@@ -7415,6 +8539,8 @@ class $$MealLogsTableTableManager
                 Value<int> proteinG = const Value.absent(),
                 Value<int> carbsG = const Value.absent(),
                 Value<int> fatG = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MealLogsCompanion(
                 id: id,
@@ -7425,6 +8551,8 @@ class $$MealLogsTableTableManager
                 proteinG: proteinG,
                 carbsG: carbsG,
                 fatG: fatG,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7437,6 +8565,8 @@ class $$MealLogsTableTableManager
                 Value<int> proteinG = const Value.absent(),
                 Value<int> carbsG = const Value.absent(),
                 Value<int> fatG = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MealLogsCompanion.insert(
                 id: id,
@@ -7447,6 +8577,8 @@ class $$MealLogsTableTableManager
                 proteinG: proteinG,
                 carbsG: carbsG,
                 fatG: fatG,
+                updatedAt: updatedAt,
+                deviceId: deviceId,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -7492,6 +8624,10 @@ typedef $$CustomExercisesTableCreateCompanionBuilder =
       Value<int> restSeconds,
       Value<String?> instructions,
       Value<String> createdAt,
+      Value<int> fatigueCost,
+      Value<String> loadType,
+      Value<bool> isCompound,
+      Value<String> jointLoadJson,
       Value<int> rowid,
     });
 typedef $$CustomExercisesTableUpdateCompanionBuilder =
@@ -7508,6 +8644,10 @@ typedef $$CustomExercisesTableUpdateCompanionBuilder =
       Value<int> restSeconds,
       Value<String?> instructions,
       Value<String> createdAt,
+      Value<int> fatigueCost,
+      Value<String> loadType,
+      Value<bool> isCompound,
+      Value<String> jointLoadJson,
       Value<int> rowid,
     });
 
@@ -7577,6 +8717,26 @@ class $$CustomExercisesTableFilterComposer
 
   ColumnFilters<String> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fatigueCost => $composableBuilder(
+    column: $table.fatigueCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get loadType => $composableBuilder(
+    column: $table.loadType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCompound => $composableBuilder(
+    column: $table.isCompound,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get jointLoadJson => $composableBuilder(
+    column: $table.jointLoadJson,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7649,6 +8809,26 @@ class $$CustomExercisesTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get fatigueCost => $composableBuilder(
+    column: $table.fatigueCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get loadType => $composableBuilder(
+    column: $table.loadType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCompound => $composableBuilder(
+    column: $table.isCompound,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get jointLoadJson => $composableBuilder(
+    column: $table.jointLoadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CustomExercisesTableAnnotationComposer
@@ -7707,6 +8887,24 @@ class $$CustomExercisesTableAnnotationComposer
 
   GeneratedColumn<String> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get fatigueCost => $composableBuilder(
+    column: $table.fatigueCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get loadType =>
+      $composableBuilder(column: $table.loadType, builder: (column) => column);
+
+  GeneratedColumn<bool> get isCompound => $composableBuilder(
+    column: $table.isCompound,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get jointLoadJson => $composableBuilder(
+    column: $table.jointLoadJson,
+    builder: (column) => column,
+  );
 }
 
 class $$CustomExercisesTableTableManager
@@ -7765,6 +8963,10 @@ class $$CustomExercisesTableTableManager
                 Value<int> restSeconds = const Value.absent(),
                 Value<String?> instructions = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
+                Value<int> fatigueCost = const Value.absent(),
+                Value<String> loadType = const Value.absent(),
+                Value<bool> isCompound = const Value.absent(),
+                Value<String> jointLoadJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomExercisesCompanion(
                 id: id,
@@ -7779,6 +8981,10 @@ class $$CustomExercisesTableTableManager
                 restSeconds: restSeconds,
                 instructions: instructions,
                 createdAt: createdAt,
+                fatigueCost: fatigueCost,
+                loadType: loadType,
+                isCompound: isCompound,
+                jointLoadJson: jointLoadJson,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7795,6 +9001,10 @@ class $$CustomExercisesTableTableManager
                 Value<int> restSeconds = const Value.absent(),
                 Value<String?> instructions = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
+                Value<int> fatigueCost = const Value.absent(),
+                Value<String> loadType = const Value.absent(),
+                Value<bool> isCompound = const Value.absent(),
+                Value<String> jointLoadJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomExercisesCompanion.insert(
                 id: id,
@@ -7809,6 +9019,10 @@ class $$CustomExercisesTableTableManager
                 restSeconds: restSeconds,
                 instructions: instructions,
                 createdAt: createdAt,
+                fatigueCost: fatigueCost,
+                loadType: loadType,
+                isCompound: isCompound,
+                jointLoadJson: jointLoadJson,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -7843,6 +9057,217 @@ typedef $$CustomExercisesTableProcessedTableManager =
       CustomExercise,
       PrefetchHooks Function()
     >;
+typedef $$ExerciseGymSetupsTableCreateCompanionBuilder =
+    ExerciseGymSetupsCompanion Function({
+      required String exerciseId,
+      required String equipmentProfileId,
+      required String setupNote,
+      Value<String> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ExerciseGymSetupsTableUpdateCompanionBuilder =
+    ExerciseGymSetupsCompanion Function({
+      Value<String> exerciseId,
+      Value<String> equipmentProfileId,
+      Value<String> setupNote,
+      Value<String> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$ExerciseGymSetupsTableFilterComposer
+    extends Composer<_$AppDatabase, $ExerciseGymSetupsTable> {
+  $$ExerciseGymSetupsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipmentProfileId => $composableBuilder(
+    column: $table.equipmentProfileId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get setupNote => $composableBuilder(
+    column: $table.setupNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ExerciseGymSetupsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ExerciseGymSetupsTable> {
+  $$ExerciseGymSetupsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get equipmentProfileId => $composableBuilder(
+    column: $table.equipmentProfileId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get setupNote => $composableBuilder(
+    column: $table.setupNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ExerciseGymSetupsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ExerciseGymSetupsTable> {
+  $$ExerciseGymSetupsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get equipmentProfileId => $composableBuilder(
+    column: $table.equipmentProfileId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get setupNote =>
+      $composableBuilder(column: $table.setupNote, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$ExerciseGymSetupsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ExerciseGymSetupsTable,
+          ExerciseGymSetup,
+          $$ExerciseGymSetupsTableFilterComposer,
+          $$ExerciseGymSetupsTableOrderingComposer,
+          $$ExerciseGymSetupsTableAnnotationComposer,
+          $$ExerciseGymSetupsTableCreateCompanionBuilder,
+          $$ExerciseGymSetupsTableUpdateCompanionBuilder,
+          (
+            ExerciseGymSetup,
+            BaseReferences<
+              _$AppDatabase,
+              $ExerciseGymSetupsTable,
+              ExerciseGymSetup
+            >,
+          ),
+          ExerciseGymSetup,
+          PrefetchHooks Function()
+        > {
+  $$ExerciseGymSetupsTableTableManager(
+    _$AppDatabase db,
+    $ExerciseGymSetupsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer:
+              () => $$ExerciseGymSetupsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer:
+              () => $$ExerciseGymSetupsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer:
+              () => $$ExerciseGymSetupsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> exerciseId = const Value.absent(),
+                Value<String> equipmentProfileId = const Value.absent(),
+                Value<String> setupNote = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExerciseGymSetupsCompanion(
+                exerciseId: exerciseId,
+                equipmentProfileId: equipmentProfileId,
+                setupNote: setupNote,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String exerciseId,
+                required String equipmentProfileId,
+                required String setupNote,
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ExerciseGymSetupsCompanion.insert(
+                exerciseId: exerciseId,
+                equipmentProfileId: equipmentProfileId,
+                setupNote: setupNote,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper:
+              (p0) =>
+                  p0
+                      .map(
+                        (e) => (
+                          e.readTable(table),
+                          BaseReferences(db, table, e),
+                        ),
+                      )
+                      .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ExerciseGymSetupsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ExerciseGymSetupsTable,
+      ExerciseGymSetup,
+      $$ExerciseGymSetupsTableFilterComposer,
+      $$ExerciseGymSetupsTableOrderingComposer,
+      $$ExerciseGymSetupsTableAnnotationComposer,
+      $$ExerciseGymSetupsTableCreateCompanionBuilder,
+      $$ExerciseGymSetupsTableUpdateCompanionBuilder,
+      (
+        ExerciseGymSetup,
+        BaseReferences<
+          _$AppDatabase,
+          $ExerciseGymSetupsTable,
+          ExerciseGymSetup
+        >,
+      ),
+      ExerciseGymSetup,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7865,4 +9290,6 @@ class $AppDatabaseManager {
       $$MealLogsTableTableManager(_db, _db.mealLogs);
   $$CustomExercisesTableTableManager get customExercises =>
       $$CustomExercisesTableTableManager(_db, _db.customExercises);
+  $$ExerciseGymSetupsTableTableManager get exerciseGymSetups =>
+      $$ExerciseGymSetupsTableTableManager(_db, _db.exerciseGymSetups);
 }

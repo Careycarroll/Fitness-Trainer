@@ -764,6 +764,7 @@ class LoggerController {
             date: DateTime.now().toIso8601String().substring(0, 10),
             status: 'completed',
             source: 'manual',
+            updatedAt: '',
           ),
       sessionSets: sessionSets,
       allCompletedSetsWithDate: allCompleted,

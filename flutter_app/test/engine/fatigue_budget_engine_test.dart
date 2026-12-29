@@ -45,6 +45,7 @@ LoggedSet _set({
       isComplete: isComplete,
       isPr: 0,
       parentSetId: parentSetId,
+      updatedAt: '',
     );
 
 void main() {

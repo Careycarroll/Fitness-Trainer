@@ -369,6 +369,10 @@ class BackupCustomExercise {
   final int restSeconds;
   final String? instructions;
   final String createdAt;
+  final int fatigueCost;
+  final String loadType;
+  final bool isCompound;
+  final List<String> jointLoad;
 
   const BackupCustomExercise({
     required this.id,
@@ -383,6 +387,10 @@ class BackupCustomExercise {
     this.restSeconds = 90,
     this.instructions,
     this.createdAt = '',
+    this.fatigueCost = 2,
+    this.loadType = 'external',
+    this.isCompound = false,
+    this.jointLoad = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -398,6 +406,10 @@ class BackupCustomExercise {
         'restSeconds': restSeconds,
         'instructions': instructions,
         'createdAt': createdAt,
+        'fatigueCost': fatigueCost,
+        'loadType': loadType,
+        'isCompound': isCompound,
+        'jointLoad': jointLoad,
       };
 
   factory BackupCustomExercise.fromJson(Map<String, dynamic> j) => BackupCustomExercise(
@@ -417,6 +429,41 @@ class BackupCustomExercise {
         restSeconds: (j['restSeconds'] as num?)?.toInt() ?? 90,
         instructions: j['instructions'] as String?,
         createdAt: (j['createdAt'] as String?) ?? '',
+        fatigueCost: (j['fatigueCost'] as num?)?.toInt() ?? 2,
+        loadType: (j['loadType'] as String?) ?? 'external',
+        isCompound: (j['isCompound'] as bool?) ?? false,
+        jointLoad: (j['jointLoad'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+      );
+}
+
+class BackupExerciseGymSetup {
+  final String exerciseId;
+  final String equipmentProfileId;
+  final String setupNote;
+  final String updatedAt;
+
+  const BackupExerciseGymSetup({
+    required this.exerciseId,
+    required this.equipmentProfileId,
+    required this.setupNote,
+    this.updatedAt = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'exerciseId': exerciseId,
+        'equipmentProfileId': equipmentProfileId,
+        'setupNote': setupNote,
+        'updatedAt': updatedAt,
+      };
+
+  factory BackupExerciseGymSetup.fromJson(Map<String, dynamic> j) =>
+      BackupExerciseGymSetup(
+        exerciseId: j['exerciseId'] as String,
+        equipmentProfileId: j['equipmentProfileId'] as String,
+        setupNote: (j['setupNote'] as String?) ?? '',
+        updatedAt: (j['updatedAt'] as String?) ?? '',
       );
 }
 
@@ -432,6 +479,7 @@ class BackupPayload {
   final List<BackupBodyMetric> bodyMetrics;
   final List<BackupMeal> meals;
   final List<BackupCustomExercise> customExercises;
+  final List<BackupExerciseGymSetup> exerciseGymSetups;
 
   const BackupPayload({
     this.version = 2,
@@ -445,6 +493,7 @@ class BackupPayload {
     this.bodyMetrics = const [],
     this.meals = const [],
     this.customExercises = const [],
+    this.exerciseGymSetups = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -459,6 +508,7 @@ class BackupPayload {
         'bodyMetrics': bodyMetrics.map((e) => e.toJson()).toList(),
         'meals': meals.map((e) => e.toJson()).toList(),
         'customExercises': customExercises.map((e) => e.toJson()).toList(),
+        'exerciseGymSetups': exerciseGymSetups.map((e) => e.toJson()).toList(),
       };
 
   String toPrettyJson() => const JsonEncoder.withIndent('  ').convert(toJson());
@@ -491,6 +541,9 @@ class BackupPayload {
             .toList(),
         customExercises: (j['customExercises'] as List<dynamic>? ?? [])
             .map((e) => BackupCustomExercise.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        exerciseGymSetups: (j['exerciseGymSetups'] as List<dynamic>? ?? const [])
+            .map((e) => BackupExerciseGymSetup.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }
