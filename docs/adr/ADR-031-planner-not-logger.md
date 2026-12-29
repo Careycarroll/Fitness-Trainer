@@ -1,6 +1,6 @@
 # ADR-031 — Fitness Trainer is a planner; FitNotes is the system of record
 
-**Status:** PROPOSED
+**Status:** SUPERSEDED (replaced by built-in Flutter workout logger)
 **Date:** 2026-08-19
 **Supersedes:** nothing
 **Refines:** ADR-011, ADR-004, ADR-023

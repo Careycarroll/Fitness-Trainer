@@ -64,21 +64,21 @@ Nobody reads these front to back. You arrive with a question — start here.
 | [022](ADR-022-equipment-substitution-map.md) | Equipment substitution map instead of duplicate implement rows | ACCEPTED | 021 | Kettlebell-only goes from 1 usable exercise to ~45. |
 | [023](ADR-023-e1rm-from-logged-sets.md) | `ExerciseMax` is append-only; e1RM computed from logged sets | ACCEPTED | 009 | Two-tier confidence so a hypertrophy block does not go blind. |
 | [024](ADR-024-odd-objects-excluded.md) | Odd objects and strongman implements excluded until owned | ACCEPTED | 021 | Invented ratings corrupt calibration for every row rated against them. |
-| [025](ADR-025-single-joint-pattern-inconsistency.md) | Single-joint pattern rule is inconsistent for flies and trunk work | PROPOSED | 019 | Recorded unresolved rather than rediscovered in three months. |
+| [025](ADR-025-single-joint-pattern-inconsistency.md) | Single-joint pattern rule is inconsistent for flies and trunk work | ACCEPTED | 019 | Recorded unresolved rather than rediscovered in three months. |
 | [026](ADR-026-catalog-schema-reconciliation.md) | Catalog schema reconciled with the engine vocabulary | ACCEPTED | 016 | The 285-row catalog and the engine disagreed on every vocabulary. |
 | [027](ADR-027-block-setgroup-nesting.md) | A block holds an ordered list of setGroups; both domains emit one shape | ACCEPTED | 002, 009 | Consumers stopped branching on `session.domain`. |
-| [028](ADR-028-conditioning-catalog-ownership.md) | Conditioning modalities own a file; prescription stays duration and intensity | PROPOSED | 017, 009 | A rower is a rower; a burpee is a movement conditioning happens to select. |
-| [029](ADR-029-defer-metabolic-cost.md) | `fatigue_cost` stays one scale; `metabolic_cost` deferred | PROPOSED | 009, 026 | One generator per session, so the currencies never sum. |
-| [030](ADR-030-defer-distance-and-pace.md) | Duration and intensity remain the whole conditioning prescription | PROPOSED | 028, 009 | The app plans how long and how hard, not how far and how fast. |
-| [031](ADR-031-planner-not-logger.md) | Trainer is a planner; FitNotes is the system of record for performed work | PROPOSED | 011, 004, 023 | Two systems of record disagree, and nothing resolves the disagreement. |
-| [032](ADR-032-workout-of-the-day-and-benchmark-presets.md) | Workout of the Day as date-seeded generation and preset benchmarks | PROPOSED | 002, 010, 012 | Daily training splits into date-seeded HIIT and authored CrossFit benchmarks. |
+| [028](ADR-028-conditioning-catalog-ownership.md) | Conditioning modalities own a file; prescription stays duration and intensity | ACCEPTED | 017, 009 | A rower is a rower; a burpee is a movement conditioning happens to select. |
+| [029](ADR-029-defer-metabolic-cost.md) | `fatigue_cost` stays one scale; `metabolic_cost` deferred | ACCEPTED | 009, 026 | One generator per session, so the currencies never sum. |
+| [030](ADR-030-defer-distance-and-pace.md) | Duration and intensity remain the whole conditioning prescription | ACCEPTED | 028, 009 | The app plans how long and how hard, not how far and how fast. |
+| [031](ADR-031-planner-not-logger.md) | Trainer is a planner; FitNotes is the system of record for performed work | SUPERSEDED | 011, 004, 023 | Two systems of record disagree, and nothing resolves the disagreement. |
+| [032](ADR-032-workout-of-the-day-and-benchmark-presets.md) | Workout of the Day as date-seeded generation and preset benchmarks | ACCEPTED | 002, 010, 012 | Daily training splits into date-seeded HIIT and authored CrossFit benchmarks. |
 | [033](ADR-033-capacitor-android-logger-then-kotlin.md) | Capacitor Android shell and in-app logger first, native Kotlin later | ACCEPTED | 001, 004, 011 | Ship logger and `.apk` via Capacitor now; port to Kotlin once stable. |
 | [034](ADR-034-injury-contraindication-filtering.md) | Joint-load tags may filter exercise selection when athlete constraints are present | ACCEPTED | 020, 012 | `avoidJoints` filters `joint_load` and fails closed on unknown tokens. |
 | [035](ADR-035-periodization-model-ownership.md) | Periodization model ownership and scope | ACCEPTED | 002, 010, 012, 023 | Linear ramp + planned deload within style bands; no macrocycle layer yet. |
 | [036](ADR-036-bulk-catalog-source-and-licence.md) | Bulk catalog import source, licence, and column policy | ACCEPTED | 006, 012, 016, 026 | `free-exercise-db` (Unlicense) is the sole approved import source; no silent defaults. |
 | [037](ADR-037-movement-equivalence-classes.md) | Movement equivalence classes and implement variations | ACCEPTED | 002, 012, 023, 026 | Derived from `(exerciseFamily, pattern)`; e1RM stays per `exerciseId`. |
 | [038](ADR-038-mobility-third-domain.md) | Mobility as a third domain: yoga, pilates, and flexibility | ACCEPTED | 002, 009, 010, 012, 027 | `mobility` domain uses `flow` blocks, `holdSeconds`, and feasible `position` transitions. |
-| [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | ACCEPTED | 001, 033 | Single `:shared` KMP/CMP codebase for engine and UI across all targets. |
+| [039](ADR-039-kotlin-compose-multiplatform.md) | Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform | SUPERSEDED | 001, 033 | Single `:shared` KMP/CMP codebase for engine and UI across all targets. |
 | [040](ADR-040-set-types-rep-maxes-and-effective-volume.md) | Set types (`rest_pause`, `cluster`, `backoff`, `failure`), `atReps`, and RIR-weighted volume | ACCEPTED | 023, 035 | Extends set types, adds `atReps` rep-maxes, and weights weekly volume by stimulus. |
 
 ---

@@ -1,6 +1,6 @@
 # ADR-028 — Conditioning modalities own a file; prescription stays duration and intensity
 
-**Status:** PROPOSED
+**Status:** ACCEPTED
 **Date:** 2026-08-13
 **Supersedes:** nothing
 **Refines:** ADR-017, ADR-009

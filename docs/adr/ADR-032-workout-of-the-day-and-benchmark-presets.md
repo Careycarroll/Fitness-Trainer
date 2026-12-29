@@ -1,6 +1,6 @@
 # ADR-032 — Workout of the Day (WOD) as date-seeded generation and preset benchmarks
 
-**Status:** PROPOSED  
+**Status:** ACCEPTED  
 **Date:** 2026-11-23  
 **Supersedes:** nothing  
 **Refines:** ADR-002, ADR-010, ADR-012, ADR-014, ADR-027  

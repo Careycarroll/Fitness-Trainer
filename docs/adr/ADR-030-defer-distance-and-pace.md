@@ -1,6 +1,6 @@
 # ADR-030 — Duration and intensity remain the whole conditioning prescription
 
-**Status:** PROPOSED
+**Status:** ACCEPTED
 **Date:** 2026-08-19
 **Supersedes:** nothing
 **Refines:** ADR-028, ADR-009

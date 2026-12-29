@@ -1,6 +1,6 @@
 # ADR-029 — `fatigue_cost` stays one scale; `metabolic_cost` is deferred
 
-**Status:** PROPOSED
+**Status:** ACCEPTED
 **Date:** 2026-08-16
 **Supersedes:** nothing
 **Refines:** ADR-009, ADR-026

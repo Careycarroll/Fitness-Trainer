@@ -1,6 +1,6 @@
 # ADR-039 — Unify Android, Web, iOS, and macOS under Kotlin & Compose Multiplatform
 
-**Status:** ACCEPTED
+**Status:** SUPERSEDED (migrated to unified Flutter/Dart in flutter_app/)
 **Date:** 2026-12-07
 **Supersedes:** nothing
 **Refines:** ADR-001, ADR-033

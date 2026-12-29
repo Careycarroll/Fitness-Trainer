@@ -1,6 +1,6 @@
 # ADR-025 — The single-joint pattern rule is inconsistent for flies and trunk work
 
-**Status:** PROPOSED
+**Status:** ACCEPTED (documented quirk; preserved in Flutter catalog)
 **Date:** 2026-08-10
 **Supersedes:** nothing
 **Refines:** ADR-019
