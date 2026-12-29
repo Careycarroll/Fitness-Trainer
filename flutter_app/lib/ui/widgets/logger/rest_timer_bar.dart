@@ -45,6 +45,23 @@ class RestTimerBar extends ConsumerWidget {
                             fontWeight: FontWeight.bold,
                           ),
                     ),
+                    if (timer.adaptiveDeltaSec > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: scheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '+${timer.adaptiveDeltaSec}s RIR',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: scheme.onTertiaryContainer,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ),
+                    ],
                     const Spacer(),
                     if (!timer.isExpanded) ...[
                       TextButton(

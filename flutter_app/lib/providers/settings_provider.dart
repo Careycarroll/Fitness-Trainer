@@ -33,6 +33,8 @@ class AppPreferencesState {
   final bool hapticsEnabled;
   final bool volumeKeyCompleteEnabled;
   final bool promptReadinessOnStart;
+  final bool showWallboardRirStrip;
+  final bool rirAdaptiveRestEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -57,6 +59,8 @@ class AppPreferencesState {
     this.hapticsEnabled = true,
     this.volumeKeyCompleteEnabled = false,
     this.promptReadinessOnStart = true,
+    this.showWallboardRirStrip = true,
+    this.rirAdaptiveRestEnabled = true,
   });
 
   AppPreferencesState copyWith({
@@ -82,6 +86,8 @@ class AppPreferencesState {
     bool? hapticsEnabled,
     bool? volumeKeyCompleteEnabled,
     bool? promptReadinessOnStart,
+    bool? showWallboardRirStrip,
+    bool? rirAdaptiveRestEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -109,6 +115,10 @@ class AppPreferencesState {
             volumeKeyCompleteEnabled ?? this.volumeKeyCompleteEnabled,
         promptReadinessOnStart:
             promptReadinessOnStart ?? this.promptReadinessOnStart,
+        showWallboardRirStrip:
+            showWallboardRirStrip ?? this.showWallboardRirStrip,
+        rirAdaptiveRestEnabled:
+            rirAdaptiveRestEnabled ?? this.rirAdaptiveRestEnabled,
       );
 
   Map<String, dynamic> toPrefsJson() => {
@@ -137,6 +147,8 @@ class AppPreferencesState {
         'hapticsEnabled': hapticsEnabled,
         'volumeKeyCompleteEnabled': volumeKeyCompleteEnabled,
         'promptReadinessOnStart': promptReadinessOnStart,
+        'showWallboardRirStrip': showWallboardRirStrip,
+        'rirAdaptiveRestEnabled': rirAdaptiveRestEnabled,
       };
 }
 
@@ -189,6 +201,10 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
               (j['volumeKeyCompleteEnabled'] as bool?) ?? next.volumeKeyCompleteEnabled,
           promptReadinessOnStart:
               (j['promptReadinessOnStart'] as bool?) ?? next.promptReadinessOnStart,
+          showWallboardRirStrip:
+              (j['showWallboardRirStrip'] as bool?) ?? next.showWallboardRirStrip,
+          rirAdaptiveRestEnabled:
+              (j['rirAdaptiveRestEnabled'] as bool?) ?? next.rirAdaptiveRestEnabled,
         );
       } catch (_) {}
     }
@@ -316,6 +332,16 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
 
   Future<void> setPromptReadinessOnStart(bool enabled) async {
     state = state.copyWith(promptReadinessOnStart: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setShowWallboardRirStrip(bool enabled) async {
+    state = state.copyWith(showWallboardRirStrip: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setRirAdaptiveRestEnabled(bool enabled) async {
+    state = state.copyWith(rirAdaptiveRestEnabled: enabled);
     await _saveTrainingDefaults();
   }
 }
@@ -451,7 +477,7 @@ class KnownMaxesNotifier extends StateNotifier<Map<String, double>> {
       final wt = entry.set.weightKg ?? 0.0;
       final reps = entry.set.reps ?? 0;
       if (wt <= 0 || reps <= 0 || entry.set.setType == 'warmup') continue;
-      final est = WorkoutLogic.estimate1RmKg(wt, reps);
+      final est = WorkoutLogic.estimate1RmKg(wt, reps, rir: entry.set.rir);
       if (est > (next[entry.set.exerciseId] ?? 0.0)) {
         next[entry.set.exerciseId] = est;
         updated++;

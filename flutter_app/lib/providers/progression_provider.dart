@@ -48,7 +48,10 @@ Map<String, List<ExerciseSessionSnapshot>> buildExerciseHistorySnapshots(
           sumRir += item.set.rir!;
           rirCount++;
         }
-        bestE1rm = math.max(bestE1rm, ProgressionEngine.estimateE1rmKg(w, r));
+        bestE1rm = math.max(
+          bestE1rm,
+          ProgressionEngine.estimateE1rmKg(w, r, rir: item.set.rir),
+        );
       }
 
       snaps.add(ExerciseSessionSnapshot(

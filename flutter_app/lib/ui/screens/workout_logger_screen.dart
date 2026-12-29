@@ -399,6 +399,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                     onStepReps: ctrl.stepReps,
                     onSetReps: ctrl.setRepsDirect,
                     onSetDuration: ctrl.setDurationSec,
+                    onSetRir: ctrl.setRir,
                     onToggleComplete: ctrl.toggleComplete,
                     onOpenSetSettings: (s, ex) => _openSetSettings(
                       context,
@@ -618,7 +619,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     double best1RmKg = 0.0;
     if (focusedSet != null) {
       for (final s in sets.where((x) => x.exerciseId == focusedSet.exerciseId)) {
-        final est = WorkoutLogic.estimate1RmKg(s.weightKg ?? 0.0, s.reps ?? 0);
+        final est =
+            WorkoutLogic.estimate1RmKg(s.weightKg ?? 0.0, s.reps ?? 0, rir: s.rir);
         if (est > best1RmKg) best1RmKg = est;
       }
     }

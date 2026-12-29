@@ -1,4 +1,5 @@
 import 'package:fitness_trainer/data/assets/exercise_def.dart';
+import 'package:fitness_trainer/engine/progression_engine.dart';
 import 'package:fitness_trainer/engine/workout_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -286,6 +287,114 @@ void main() {
       expect(WorkoutLogic.volumeLoadMultiplier(gobletSquat, countBothOverride: true), 2.0);
       expect(WorkoutLogic.volumeLoadMultiplier(singleArmRow), 1.0);
       expect(WorkoutLogic.volumeLoadMultiplier(barbellSquat), 1.0);
+    });
+  });
+
+  group('RIR-aware e1RM (#231)', () {
+    test('treats null RIR as 0, scales with RIR, caps effective reps at 12, and matches ProgressionEngine', () {
+      expect(
+        WorkoutLogic.estimate1RmKg(100, 5),
+        closeTo(WorkoutLogic.estimate1RmKg(100, 5, rir: 0), 0.0001),
+      );
+      expect(
+        WorkoutLogic.estimate1RmKg(100, 5),
+        closeTo(100 * (1 + 5 / 30), 0.0001),
+      );
+      expect(
+        WorkoutLogic.estimate1RmKg(100, 5, rir: 2),
+        closeTo(100 * (1 + 7 / 30), 0.0001),
+      );
+      expect(
+        WorkoutLogic.estimate1RmKg(100, 5, rir: 2),
+        greaterThan(WorkoutLogic.estimate1RmKg(100, 5, rir: 0)),
+      );
+      expect(
+        WorkoutLogic.estimate1RmKg(100, 10, rir: 4),
+        closeTo(WorkoutLogic.estimate1RmKg(100, 12, rir: 0), 0.0001),
+      );
+      expect(
+        ProgressionEngine.estimateE1rmKg(100, 6, rir: 2),
+        equals(WorkoutLogic.estimate1RmKg(100, 6, rir: 2)),
+      );
+    });
+  });
+
+  group('adaptiveRestSeconds (#260)', () {
+    test('returns 0 delta when disabled, warmup, or actualRir >= targetRir', () {
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 120,
+          actualRir: 0,
+          targetRir: 2,
+          isCompound: true,
+          enabled: false,
+        ),
+        (restSec: 120, deltaSec: 0),
+      );
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 120,
+          actualRir: 0,
+          targetRir: 2,
+          isCompound: true,
+          enabled: true,
+          setType: 'warmup',
+        ),
+        (restSec: 120, deltaSec: 0),
+      );
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 120,
+          actualRir: 2,
+          targetRir: 2,
+          isCompound: true,
+          enabled: true,
+        ),
+        (restSec: 120, deltaSec: 0),
+      );
+    });
+
+    test('adds +30s/RIR on compounds, +15s/RIR on isolations, and caps at +90s / 600s', () {
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 120,
+          actualRir: 0,
+          targetRir: 2,
+          isCompound: true,
+          enabled: true,
+        ),
+        (restSec: 180, deltaSec: 60),
+      );
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 60,
+          actualRir: 0,
+          targetRir: 2,
+          isCompound: false,
+          enabled: true,
+        ),
+        (restSec: 90, deltaSec: 30),
+      );
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 180,
+          actualRir: 0,
+          targetRir: 5,
+          isCompound: true,
+          enabled: true,
+        ),
+        (restSec: 270, deltaSec: 90),
+      );
+      expect(
+        WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: 570,
+          actualRir: 0,
+          targetRir: 4,
+          isCompound: true,
+          enabled: true,
+        ),
+        (restSec: 600, deltaSec: 30),
+      );
     });
   });
 }

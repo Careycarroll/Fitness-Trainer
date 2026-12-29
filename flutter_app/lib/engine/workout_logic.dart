@@ -148,12 +148,40 @@ class WorkoutLogic {
     return isDbOrIso ? 2.5 : (defaultPlateIncrement ?? 5.0);
   }
 
-  /// Epley 1RM capped at 12 reps to avoid inflated PR estimates on high-rep sets.
-  static double estimate1RmKg(double weightKg, int reps) {
+  /// Unified RIR-aware Epley 1RM, capped at 12 effective reps so high-rep or
+  /// high-RIR sets never inflate PR estimates.
+  /// When [rir] is null, treats RIR as 0.0 (preserves exact behavior for direct
+  /// all-out rep-max inputs).
+  static double estimate1RmKg(double weightKg, int reps, {double? rir}) {
     if (weightKg <= 0.0 || reps <= 0) return 0.0;
-    if (reps == 1) return weightKg;
-    final cappedReps = math.min(reps, 12);
-    return weightKg * (1.0 + cappedReps / 30.0);
+    final safeRir = (rir ?? 0.0).clamp(0.0, 5.0);
+    final effectiveReps = math.min(12.0, reps + safeRir);
+    if (effectiveReps <= 1.0) return weightKg;
+    return weightKg * (1.0 + effectiveReps / 30.0);
+  }
+
+  /// Computes adjusted rest seconds when a working set is logged harder than
+  /// [targetRir] (logged [actualRir] < [targetRir]).
+  /// Adds +30s per RIR point below target on compounds (+15s on isolations),
+  /// rounded to 15s increments and capped at +90s (max 600s total).
+  static ({int restSec, int deltaSec}) adaptiveRestSeconds({
+    required int baseRestSec,
+    required double? actualRir,
+    required double targetRir,
+    required bool isCompound,
+    required bool enabled,
+    String setType = 'working',
+  }) {
+    if (!enabled || baseRestSec <= 0 || actualRir == null || setType == 'warmup') {
+      return (restSec: baseRestSec, deltaSec: 0);
+    }
+    final overshoot = targetRir - actualRir;
+    if (overshoot < 0.5) return (restSec: baseRestSec, deltaSec: 0);
+    final perPoint = isCompound ? 30.0 : 15.0;
+    final rawDelta = ((overshoot * perPoint) / 15.0).round() * 15;
+    final delta = rawDelta.clamp(15, 90);
+    final adjusted = math.min(600, baseRestSec + delta);
+    return (restSec: adjusted, deltaSec: adjusted - baseRestSec);
   }
 
   static double? barWeightForEquipment(List<String> equipment, String unit) {

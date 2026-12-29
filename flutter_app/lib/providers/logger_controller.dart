@@ -518,7 +518,8 @@ class LoggerController {
     if (nowComplete == 1) {
       allSets = await _repo.watchSets(sessionId).first;
       if ((set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
-        final this1Rm = WorkoutLogic.estimate1RmKg(set.weightKg!, set.reps!);
+        final this1Rm =
+            WorkoutLogic.estimate1RmKg(set.weightKg!, set.reps!, rir: set.rir);
         final bestPrior = allSets
             .where((s) =>
                 s.id != set.id &&
@@ -526,7 +527,8 @@ class LoggerController {
                 s.isComplete == 1 &&
                 (s.weightKg ?? 0) > 0 &&
                 (s.reps ?? 0) > 0)
-            .map((s) => WorkoutLogic.estimate1RmKg(s.weightKg!, s.reps!))
+            .map((s) =>
+                WorkoutLogic.estimate1RmKg(s.weightKg!, s.reps!, rir: s.rir))
             .fold<double>(0.0, (a, b) => a > b ? a : b);
         if (this1Rm > bestPrior && bestPrior > 0.0) {
           isPr = 1;
@@ -558,10 +560,23 @@ class LoggerController {
             .where((s) => s.id != set.id && s.isComplete == 0 && s.orderIndex > set.orderIndex)
             .firstOrNull;
         final catalog = _ref.read(mergedExerciseCatalogProvider);
+        final ex = catalog[set.exerciseId];
         final nextLabel = nextIncomplete != null
             ? resolveExerciseDisplay(nextIncomplete.exerciseId, catalog).name
             : null;
-        _ref.read(restTimerProvider.notifier).start(rest, nextLabel: nextLabel);
+        final adapted = WorkoutLogic.adaptiveRestSeconds(
+          baseRestSec: rest,
+          actualRir: set.rir,
+          targetRir: _prefs.defaultRir,
+          isCompound: ex?.isCompound ?? true,
+          enabled: _prefs.rirAdaptiveRestEnabled,
+          setType: set.setType,
+        );
+        _ref.read(restTimerProvider.notifier).start(
+              adapted.restSec,
+              nextLabel: nextLabel,
+              adaptiveDeltaSec: adapted.deltaSec,
+            );
       }
     }
   }

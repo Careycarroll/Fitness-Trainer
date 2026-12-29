@@ -172,7 +172,7 @@ WorkoutReplayData buildWorkoutReplay({
     }
 
     if (s.isPr == 1) {
-      final est1RmKg = WorkoutLogic.estimate1RmKg(s.weightKg ?? 0.0, reps);
+      final est1RmKg = WorkoutLogic.estimate1RmKg(s.weightKg ?? 0.0, reps, rir: s.rir);
       prItems.add(
         ReplayPrItem(
           exerciseName: ex?.name ?? s.exerciseId,

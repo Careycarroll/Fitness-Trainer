@@ -206,7 +206,7 @@ class TrendsAnalytics {
       final wt = entry.set.weightKg ?? 0.0;
       final reps = entry.set.reps ?? 0;
       if (wt <= 0 || reps <= 0) continue;
-      final e1rm = WorkoutLogic.estimate1RmKg(wt, reps);
+      final e1rm = WorkoutLogic.estimate1RmKg(wt, reps, rir: entry.set.rir);
       final prev = bestByDate[entry.sessionDate];
       if (prev == null || e1rm > prev.e1rmKg) {
         bestByDate[entry.sessionDate] = E1rmPoint(
@@ -230,7 +230,7 @@ class TrendsAnalytics {
       final wt = entry.set.weightKg ?? 0.0;
       final reps = entry.set.reps ?? 0;
       if (wt <= 0 || reps <= 0) continue;
-      final e1rm = WorkoutLogic.estimate1RmKg(wt, reps);
+      final e1rm = WorkoutLogic.estimate1RmKg(wt, reps, rir: entry.set.rir);
       final prev = bestByEx[entry.set.exerciseId];
       if (prev == null || e1rm > prev.e1rmKg || entry.set.isPr == 1) {
         if (prev == null || e1rm >= prev.e1rmKg) {
@@ -312,7 +312,10 @@ class TrendsAnalytics {
             final wt = s.set.weightKg ?? 0.0;
             final reps = s.set.reps ?? 0;
             if (wt > 0 && reps > 0) {
-              final e1rm = WorkoutLogic.kgToDisplay(WorkoutLogic.estimate1RmKg(wt, reps), unit);
+              final e1rm = WorkoutLogic.kgToDisplay(
+                WorkoutLogic.estimate1RmKg(wt, reps, rir: s.set.rir),
+                unit,
+              );
               if (e1rm > val) val = e1rm;
             }
           }

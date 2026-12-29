@@ -61,4 +61,23 @@ void main() {
     await notifier.resetLandmark('chest');
     expect(notifier.state.containsKey('chest'), isFalse);
   });
+
+  test('showWallboardRirStrip and rirAdaptiveRestEnabled default true and round-trip', () async {
+    const defaults = AppPreferencesState();
+    expect(defaults.showWallboardRirStrip, isTrue);
+    expect(defaults.rirAdaptiveRestEnabled, isTrue);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = DriftDataRepository(db);
+
+    final notifier = AppPreferencesNotifier(repo);
+    await notifier.setShowWallboardRirStrip(false);
+    await notifier.setRirAdaptiveRestEnabled(false);
+
+    final reloaded = AppPreferencesNotifier(repo);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(reloaded.state.showWallboardRirStrip, isFalse);
+    expect(reloaded.state.rirAdaptiveRestEnabled, isFalse);
+  });
 }

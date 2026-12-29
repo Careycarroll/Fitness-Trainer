@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/assets/exercise_def.dart';
@@ -40,6 +41,7 @@ class WallboardModeView extends ConsumerWidget {
     required this.onStepReps,
     required this.onSetReps,
     required this.onSetDuration,
+    required this.onSetRir,
     required this.onToggleComplete,
     required this.onOpenSetSettings,
     required this.onOpenPlateCalculator,
@@ -64,6 +66,7 @@ class WallboardModeView extends ConsumerWidget {
   final void Function(LoggedSet set, int delta) onStepReps;
   final void Function(LoggedSet set, int value) onSetReps;
   final void Function(LoggedSet set, int value) onSetDuration;
+  final void Function(LoggedSet set, double? rir) onSetRir;
   final ValueChanged<LoggedSet> onToggleComplete;
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
@@ -323,6 +326,13 @@ class WallboardModeView extends ConsumerWidget {
                     },
                   ),
 
+                if (ref.watch(appPreferencesProvider).showWallboardRirStrip &&
+                    !isTime &&
+                    !isCond) ...[
+                  const SizedBox(height: 16),
+                  _buildRirPillStrip(context, ref, activeSet),
+                ],
+
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -400,6 +410,113 @@ class WallboardModeView extends ConsumerWidget {
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRirPillStrip(
+    BuildContext context,
+    WidgetRef ref,
+    LoggedSet activeSet,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final prefs = ref.watch(appPreferencesProvider);
+    final currentRir = activeSet.rir;
+    final badgeText = currentRir != null
+        ? 'RIR ${currentRir >= 4.0 ? '4+' : WorkoutLogic.formatNum(currentRir)}'
+        : 'Target ${WorkoutLogic.formatNum(prefs.defaultRir)}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              'RIR (REPS IN RESERVE)',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.9,
+                  ),
+            ),
+            const Spacer(),
+            Text(
+              badgeText,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: currentRir != null
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (final (label, val) in const [
+              ('0', 0.0),
+              ('1', 1.0),
+              ('2', 2.0),
+              ('3', 3.0),
+              ('4+', 4.0),
+            ]) ...[
+              if (val > 0.0) const SizedBox(width: 8),
+              Expanded(
+                child: Builder(
+                  builder: (ctx) {
+                    final isSelected = val == 4.0
+                        ? (currentRir != null && currentRir >= 4.0)
+                        : (currentRir != null && (currentRir - val).abs() < 0.5);
+                    final isFailure = val == 0.0;
+                    final bgColor = isSelected
+                        ? (isFailure ? scheme.errorContainer : scheme.primaryContainer)
+                        : scheme.surfaceContainerHighest;
+                    final fgColor = isSelected
+                        ? (isFailure ? scheme.onErrorContainer : scheme.onPrimaryContainer)
+                        : scheme.onSurface;
+                    final borderColor = isSelected
+                        ? (isFailure ? scheme.error : scheme.primary)
+                        : scheme.outlineVariant;
+                    return Material(
+                      color: bgColor,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: borderColor,
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          if (prefs.hapticsEnabled) {
+                            try {
+                              HapticFeedback.selectionClick();
+                            } catch (_) {}
+                          }
+                          onSetRir(activeSet, isSelected ? null : val);
+                        },
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Center(
+                            child: Text(
+                              label,
+                              style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                                    color: fgColor,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );
@@ -649,15 +766,37 @@ class WallboardModeView extends ConsumerWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  restState.isVisible
-                      ? (restState.isRunning ? 'REST TIMER' : 'REST PAUSED')
-                      : 'REST READY',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: restState.isVisible ? scheme.primary : scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.0,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      restState.isVisible
+                          ? (restState.isRunning ? 'REST TIMER' : 'REST PAUSED')
+                          : 'REST READY',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: restState.isVisible ? scheme.primary : scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.0,
+                          ),
+                    ),
+                    if (restState.isVisible && restState.adaptiveDeltaSec > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: scheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '+${restState.adaptiveDeltaSec}s RIR',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: scheme.onTertiaryContainer,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
                       ),
+                    ],
+                  ],
                 ),
                 Text(
                   clockText,

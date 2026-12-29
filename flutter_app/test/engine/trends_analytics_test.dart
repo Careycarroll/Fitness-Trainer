@@ -80,7 +80,8 @@ void main() {
     final series = TrendsAnalytics.computeE1rmSeries(sets: sets, exerciseId: 'squat');
     expect(series.length, 2);
     expect(series[0].e1rmKg, closeTo(140.0, 0.01));
-    expect(series[1].e1rmKg, closeTo(128.33, 0.01));
+    // _mkSet defaults rir = 2.0 -> 110 * (1 + (5 + 2) / 30) = 135.67
+    expect(series[1].e1rmKg, closeTo(135.67, 0.01));
   });
 
   test('computeWeeklyPrs returns best set per exercise', () {

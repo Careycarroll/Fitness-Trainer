@@ -57,6 +57,7 @@ class RestTimerState {
   final bool isRunning;
   final bool isExpanded;
   final String? nextLabel;
+  final int adaptiveDeltaSec;
 
   const RestTimerState({
     this.remainingSec = 0,
@@ -64,6 +65,7 @@ class RestTimerState {
     this.isRunning = false,
     this.isExpanded = false,
     this.nextLabel,
+    this.adaptiveDeltaSec = 0,
   });
 
   bool get isVisible => remainingSec > 0;
@@ -75,6 +77,7 @@ class RestTimerState {
     bool? isRunning,
     bool? isExpanded,
     String? nextLabel,
+    int? adaptiveDeltaSec,
   }) =>
       RestTimerState(
         remainingSec: remainingSec ?? this.remainingSec,
@@ -82,6 +85,7 @@ class RestTimerState {
         isRunning: isRunning ?? this.isRunning,
         isExpanded: isExpanded ?? this.isExpanded,
         nextLabel: nextLabel ?? this.nextLabel,
+        adaptiveDeltaSec: adaptiveDeltaSec ?? this.adaptiveDeltaSec,
       );
 }
 
@@ -98,7 +102,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
   int _lastSpokenSec = -1;
   bool _requestedNotifPerm = false;
 
-  void start(int seconds, {String? nextLabel}) {
+  void start(int seconds, {String? nextLabel, int adaptiveDeltaSec = 0}) {
     final safe = seconds.clamp(1, 3600);
     _timer?.cancel();
     _endsAt = DateTime.now().add(Duration(seconds: safe));
@@ -114,6 +118,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
       isRunning: true,
       isExpanded: state.isExpanded,
       nextLabel: nextLabel,
+      adaptiveDeltaSec: adaptiveDeltaSec,
     );
     _postOngoing(safe, nextLabel, true);
     _startTicker();

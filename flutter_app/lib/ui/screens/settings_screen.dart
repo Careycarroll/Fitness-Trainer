@@ -1076,6 +1076,20 @@ class _DefaultsTabState extends ConsumerState<_DefaultsTab> {
               value: prefs.promptReadinessOnStart,
               onChanged: notifier.setPromptReadinessOnStart,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Wallboard 1-Tap RIR Strip'),
+              subtitle: const Text('Show quick 0–4+ RIR pills on Wallboard view'),
+              value: prefs.showWallboardRirStrip,
+              onChanged: notifier.setShowWallboardRirStrip,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('RIR-Adaptive Rest Timer'),
+              subtitle: const Text('Extends rest when a working set is logged harder than target RIR'),
+              value: prefs.rirAdaptiveRestEnabled,
+              onChanged: notifier.setRirAdaptiveRestEnabled,
+            ),
             const SizedBox(height: 6),
             Text('WOD Prep Countdown', style: Theme.of(context).textTheme.labelMedium),
             Wrap(

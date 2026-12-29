@@ -80,12 +80,6 @@ class ProgressionEngine {
   static String _fmt(double v) =>
       v % 1.0 == 0.0 ? v.toInt().toString() : v.toStringAsFixed(1);
 
-  static double _estimateEpley1Rm(double weightKg, int reps) {
-    if (weightKg <= 0 || reps <= 0) return 0.0;
-    if (reps == 1) return weightKg;
-    return weightKg * (1.0 + reps / 30.0);
-  }
-
   static ProgressionPrescription prescribeNext({
     required ExerciseDef exercise,
     required List<ExerciseSessionSnapshot> history,
@@ -376,6 +370,6 @@ class ProgressionEngine {
     );
   }
 
-  static double estimateE1rmKg(double weightKg, int reps) =>
-      _estimateEpley1Rm(weightKg, reps);
+  static double estimateE1rmKg(double weightKg, int reps, {double? rir}) =>
+      WorkoutLogic.estimate1RmKg(weightKg, reps, rir: rir);
 }

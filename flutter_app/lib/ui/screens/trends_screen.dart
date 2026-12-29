@@ -50,7 +50,7 @@ class TrendsScreen extends ConsumerWidget {
       final w = e.set.weightKg ?? 0;
       final r = e.set.reps ?? 0;
       if (w > 0 && r > 0) {
-        final est = WorkoutLogic.estimate1RmKg(w, r);
+        final est = WorkoutLogic.estimate1RmKg(w, r, rir: e.set.rir);
         if (est > (known1Rm[e.set.exerciseId] ?? 0)) known1Rm[e.set.exerciseId] = est;
       }
     }
