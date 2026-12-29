@@ -270,3 +270,26 @@
   - Open **Trends**, verify the **7-Day Muscle Volume Map** renders color-coded vs `MV/MEV/MAV/MRV`, tap any muscle region (front or back), and confirm exact effective sets, landmarks, and recent exercises appear below.
   - Confirm the anatomical muscle map is **not** mounted inside live workout logger cards (`Focus`, `Wallboard`, `Distance`).
   - Run `flutter test test/engine/progression_chain_test.dart test/ui/anatomical_muscle_map_and_glossary_test.dart`.
+
+## Accessibility, Gym Daylight Theme, Per-Gym Auto-Theme & Native Polish (M21 Wave F: #273, #277, #272, #274, #276, #230)
+- [ ] **High-Contrast 'Gym Daylight' Light Theme (`#273`):**
+  - Open **Settings → Preferences**, set **Theme Mode** to **Light**, and switch **Light Palette** to **Gym Daylight**.
+  - Verify crisp `#FFFFFF` cards, `#0B0F14` primary ink, `1.5px` card borders, and darkened high-contrast accent colors across every accent chip (`blue`, `red`, `yellow`, `green`, `orange`, `purple`, `white`).
+- [ ] **Opt-In Per-Gym Auto-Theme Switcher (`#277`):**
+  - Leave **Auto-Switch Theme by Gym** **OFF** in **Settings → Preferences** with **Theme Mode** on **System Default**, assign a theme preset to a gym profile in **Settings → Equipment Profiles**, and verify the app theme does **not** change unexpectedly.
+  - Enable **Auto-Switch Theme by Gym**, switch between two gym profiles with different presets (e.g., `Light · Gym Daylight` vs `Dark · OLED Black`), and confirm the app theme updates immediately.
+  - Delete a custom gym profile with a preset assigned and confirm its override is cleared cleanly.
+- [ ] **Opt-In Status Icons / Colorblind Aid (`#272`):**
+  - Verify **Status Icons (Colorblind Aid)** defaults **OFF** in **Settings → Preferences**.
+  - Toggle it **ON** and verify shape icons appear alongside color cues in `FatigueBudgetStrip`, `FatigueBudgetSheetContent` (session zone badge + muscle rows), `ReadinessCheckInDialog` score pill, and **Trends** (`_WeeklyMuscleMapCard` selected-muscle banner and `MuscleRingsGridChart`).
+- [ ] **Visual Screen-Edge Pulse on Timer Completion (`#274`):**
+  - Start a short rest timer and let it finish; verify a non-blocking colored border pulse flashes around the screen edges (`primary` for rest complete, green for WOD complete, amber for WOD phase change) without blocking taps.
+  - Enable OS **Reduce Motion** and verify it falls back to a steady 600ms high-contrast border flash instead of pulsing.
+  - Toggle **Visual Screen-Edge Pulse** **OFF** in **Settings → Defaults & 1RM** and verify no border flash triggers.
+- [ ] **Semantics Annotations & `48×48dp` Touch-Target Audit (`#276`):**
+  - Inspect `RestTimerBar`, `ActiveTimerMiniBar`, `FatigueBudgetStrip`, `MonthCalendarCard`, and logger row controls with TalkBack/VoiceOver and confirm clear labels, live-region announcements on rest countdowns, month navigation tooltips (`Previous month` / `Next month`), and comfortable `>= 48×48dp` hit targets.
+- [ ] **Calendar Drag-Drop Rescheduling & macOS `PlatformMenuBar` (`#230`):**
+  - On **Log Home**, long-press (250ms) a `SessionSummaryCard` and drag it onto a different day cell in `MonthCalendarCard`; verify hover highlight (`primaryContainer` + `2px` border), session move, selected date update, and 5-second **Undo** `SnackBar`.
+  - Confirm dropping onto the session's current date is rejected.
+  - On macOS desktop, verify the native menu bar displays **Fitness Trainer** (About, Preferences `⌘,`, Quit), **Navigate** (`⌘1`–`⌘7`, Command Palette `⌘K`), and **View** (Toggle Command Palette `⌘K`).
+  - Run `flutter test test/ui/theme_and_gym_auto_switch_test.dart test/ui/a11y_semantics_and_targets_test.dart test/ui/calendar_drag_drop_test.dart`.
