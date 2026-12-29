@@ -8,6 +8,7 @@ import '../../../providers/app_providers.dart';
 import '../../../providers/engine_providers.dart';
 import '../../../providers/feature_providers.dart';
 import '../../../providers/settings_provider.dart';
+import '../anatomy/anatomical_muscle_map.dart';
 
 Future<void> showExerciseDetailSheet(
   BuildContext context,
@@ -34,7 +35,7 @@ Future<void> showExerciseDetailSheet(
   );
 }
 
-class ExerciseDetailBody extends ConsumerWidget {
+class ExerciseDetailBody extends ConsumerStatefulWidget {
   const ExerciseDetailBody({
     super.key,
     required this.exercise,
@@ -47,7 +48,15 @@ class ExerciseDetailBody extends ConsumerWidget {
   final ValueChanged<ExerciseDef>? onSelectSubstitute;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ExerciseDetailBody> createState() => _ExerciseDetailBodyState();
+}
+
+class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
+  ProgressionDirection _direction = ProgressionDirection.similar;
+
+  @override
+  Widget build(BuildContext context) {
+    final exercise = widget.exercise;
     final instructions = ref.watch(instructionsProvider).valueOrNull ?? const {};
     final exercises = ref.watch(exercisesProvider).valueOrNull ?? const {};
     final activeEquip = ref.watch(activeEquipmentSetProvider);
@@ -61,9 +70,10 @@ class ExerciseDetailBody extends ConsumerWidget {
       avoidPrefs.timedAvoidJoints,
     );
     final inst = instructions[exercise.id];
-    final subs = WorkoutLogic.rankSubstitutes(
+    final chain = WorkoutLogic.rankProgressionChain(
       target: exercise,
       catalog: exercises.values,
+      direction: _direction,
       availableEquipment: activeEquip,
       avoidJoints: avoidJoints,
       limit: 5,
@@ -71,7 +81,7 @@ class ExerciseDetailBody extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return ListView(
-      controller: scrollController,
+      controller: widget.scrollController,
       padding: const EdgeInsets.all(16),
       children: [
         Text(
@@ -92,7 +102,15 @@ class ExerciseDetailBody extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text('Target Muscles', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
+        Center(
+          child: AnatomicalMuscleMap(
+            primaryMuscles: exercise.primaryMuscles,
+            secondaryMuscles: exercise.secondaryMuscles,
+            height: 220,
+          ),
+        ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -118,18 +136,36 @@ class ExerciseDetailBody extends ConsumerWidget {
               child: Text('${i + 1}. ${inst.steps[i]}'),
             ),
         const SizedBox(height: 14),
-        if (subs.isNotEmpty) ...[
-          Text('Smart Substitutes', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 6),
-          for (final sub in subs)
+        Text('Progression & Variations', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        SegmentedButton<ProgressionDirection>(
+          segments: const [
+            ButtonSegment(value: ProgressionDirection.similar, label: Text('Similar')),
+            ButtonSegment(value: ProgressionDirection.easier, label: Text('Easier')),
+            ButtonSegment(value: ProgressionDirection.harder, label: Text('Harder')),
+          ],
+          selected: {_direction},
+          onSelectionChanged: (s) => setState(() => _direction = s.first),
+        ),
+        const SizedBox(height: 6),
+        if (chain.isEmpty)
+          Text(
+            'No matching variations found for your current gym and joint filters.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+          )
+        else
+          for (final sub in chain)
             ListTile(
               dense: true,
               title: Text(sub.name),
-              subtitle: Text(sub.pattern),
+              subtitle: Text(
+                '${sub.equipment.join(", ")}${sub.unilateral ? " · Unilateral" : ""}',
+              ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => onSelectSubstitute?.call(sub),
+              onTap: () => widget.onSelectSubstitute?.call(sub),
             ),
-        ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
           icon: const Icon(Icons.copy),

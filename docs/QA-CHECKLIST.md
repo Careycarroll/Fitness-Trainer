@@ -235,3 +235,24 @@
   - Verify **Gym Gesture Shortcuts (Focus & Wallboard)** defaults **OFF** in **Settings → Preferences** and `⋮` **View & HUD**; confirm swiping/double-tapping the active card does nothing while off.
   - Toggle **Gesture Shortcuts** ON and confirm fast horizontal swipes advance/rewind sets, double-tapping the card completes the set, and the 1-line hint caption appears inside the card.
   - Run `flutter test test/ui/plate_stack_and_distance_mode_test.dart test/ui/gesture_shortcuts_test.dart`.
+
+## Unified "Today" Dashboard & Coaching Loop (M21 Wave D: #219, #268, #269, #270, #271, #275)
+- [ ] **Weekly Consistency Rings & Adherent Weeks (`#268`):**
+  - Confirm **Log Home** displays the weekly consistency ring (`X/Y`), adherent-week streak label (does not break mid-week), and 8 mini week-status circles.
+  - Tap the `X/wk` target chip, change `weeklyDaysTarget` (1–7), and verify the ring ratio updates and persists across restarts.
+- [ ] **Auto 'Welcome Back' Re-Entry Ramp (`#269`):**
+  - When the most recent completed workout is `>= 10` days ago, verify the amber **Welcome Back** card appears on **Log Home** with **Apply −10% / −1 Set Ramp** and **Dismiss**.
+  - Starting a **planned** workout also offers the ramp dialog; applying scales uncompleted working sets down by 10% (rounded to `2.5 lb` / `1.25 kg`), trims 1 trailing working set on lifts with `>= 3` sets, and supports **Undo**.
+- [ ] **1-Line 'Coach Note' Rationale (`#270`):**
+  - On an exercise with prior history, verify the 1-line tinted `Coach: ...` pill renders below `GymSetupNotePill` in **Focus** and **Wallboard** modes.
+  - Toggle **Coach Notes on Exercise Cards** OFF in **Settings → Defaults & 1RM** and confirm the pill hides immediately.
+- [ ] **Goals Tracker & Archived Mesocycle Report Cards (`#271`):**
+  - Open **Goals & Mesocycle Reports** from **Log Home** or **Trends**.
+  - Add `lift_e1rm`, `weekly_workouts`, `bodyweight`, and `custom` goals; confirm live progress bars update and `custom` goals toggle achieved via checkbox.
+  - Switch to **Mesocycle Reports**, tap **Archive Current Block**, and verify workouts, adherence %, tonnage, PRs, and top lift e1RM deltas persist under `mesocycle_reports_v1`; verify **Next Block** navigates to `/plan`.
+- [ ] **PR & Goal Milestone Celebration Card (`#275`):**
+  - Complete a workout that hits a PR or crosses an active goal and confirm **New Milestone Unlocked!** renders inside **Post-Workout Replay** (respecting Reduce Motion). Confirm it hides cleanly when 0 PRs and 0 goals are hit.
+- [ ] **Unified Tablet-First 'Today' Dashboard (`#219`):**
+  - On wide screens (`>= 840dp`), confirm the 2-column layout (Resume → Weekly Consistency → Calendar → collapsible Today's Macros on left; Welcome Back → Goals strip → Selected-day workouts on right) and compact stacked order on phones.
+  - Tap **Today's Macros** header to collapse/expand and verify state persists; tap **Log Meal** to jump to `/meals`.
+  - Run `flutter test test/engine/coaching_engine_test.dart test/providers/coaching_provider_test.dart test/ui/dashboard_and_celebration_test.dart`.

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import '../data/assets/exercise_def.dart';
 import 'plate_inventory.dart';
 
+enum ProgressionDirection { similar, easier, harder }
+
 class PlateCount {
   final double plate;
   final int count;
@@ -350,6 +352,100 @@ class WorkoutLogic {
       return cmp != 0 ? cmp : a.key.name.compareTo(b.key.name);
     });
     return scored.take(limit).map((e) => e.key).toList();
+  }
+
+  static double _difficultyScore(ExerciseDef ex) {
+    var score = ex.skill * 2.0 + ex.fatigueCost * 0.8;
+    if (ex.unilateral) score += 1.0;
+    final nl = ex.name.toLowerCase();
+    final eq = ex.equipment.map((e) => e.toLowerCase()).toSet();
+    if (eq.any((e) => e.contains('machine') || e == 'cable' || e == 'bands') ||
+        nl.contains('assisted') ||
+        nl.contains('machine') ||
+        nl.contains('cable') ||
+        nl.contains('kneeling') ||
+        nl.contains('incline push')) {
+      score -= 1.2;
+    }
+    if (eq.contains('barbell') ||
+        eq.contains('rings') ||
+        nl.contains('weighted') ||
+        nl.contains('deficit') ||
+        nl.contains('pistol') ||
+        nl.contains('dragon') ||
+        ex.pattern == 'explosive') {
+      score += 1.2;
+    }
+    return score;
+  }
+
+  /// Ranks same-family / same-pattern exercises along a progression chain
+  /// (`similar`, `easier`, `harder`) while respecting `avoidJoints` and
+  /// `availableEquipment` (`#237`).
+  static List<ExerciseDef> rankProgressionChain({
+    required ExerciseDef target,
+    required Iterable<ExerciseDef> catalog,
+    required ProgressionDirection direction,
+    Set<String> availableEquipment = const {},
+    Set<String> excludedEquipment = const {},
+    Set<String> avoidJoints = const {},
+    int limit = 6,
+  }) {
+    if (direction == ProgressionDirection.similar) {
+      return rankSubstitutes(
+        target: target,
+        catalog: catalog,
+        availableEquipment: availableEquipment,
+        excludedEquipment: excludedEquipment,
+        avoidJoints: avoidJoints,
+        limit: limit,
+      );
+    }
+
+    final targetMuscles = target.primaryMuscles.toSet();
+    final targetScore = _difficultyScore(target);
+
+    final safe = catalog.where((c) {
+      if (c.id == target.id) return false;
+      if (c.jointLoad.any(avoidJoints.contains)) return false;
+      if (c.equipment.any(excludedEquipment.contains)) return false;
+      if (!c.primaryMuscles.any(targetMuscles.contains)) return false;
+      return true;
+    }).toList();
+
+    final equipFiltered = availableEquipment.isNotEmpty
+        ? (() {
+            final match = safe
+                .where((c) => c.equipment.every(
+                    (e) => e == 'bodyweight' || availableEquipment.contains(e)))
+                .toList();
+            return match.isNotEmpty ? match : safe;
+          })()
+        : safe;
+
+    final ranked = <({ExerciseDef ex, int tier, double dist})>[];
+    for (final cand in equipFiltered) {
+      final candScore = _difficultyScore(cand);
+      final delta = candScore - targetScore;
+      final qualifies = direction == ProgressionDirection.easier
+          ? delta < -0.3
+          : delta > 0.3;
+      if (!qualifies) continue;
+      final sameFamily = target.exerciseFamily != null &&
+          cand.exerciseFamily == target.exerciseFamily;
+      final samePattern = cand.pattern == target.pattern;
+      final tier = sameFamily ? 3 : (samePattern ? 2 : 1);
+      ranked.add((ex: cand, tier: tier, dist: delta.abs()));
+    }
+
+    ranked.sort((a, b) {
+      final tCmp = b.tier.compareTo(a.tier);
+      if (tCmp != 0) return tCmp;
+      final dCmp = a.dist.compareTo(b.dist);
+      if (dCmp != 0) return dCmp;
+      return a.ex.name.compareTo(b.ex.name);
+    });
+    return ranked.take(limit).map((e) => e.ex).toList();
   }
 
   static Map<String, int> balanceGroupSetCounts(Map<String, int> countsByExercise) {

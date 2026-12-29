@@ -12,15 +12,145 @@ import '../../providers/app_providers.dart';
 import '../../providers/coaching_provider.dart';
 import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
+import '../../providers/progression_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/trends_provider.dart';
+import '../widgets/anatomy/anatomical_muscle_map.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
 import '../widgets/trends/distribution_charts.dart';
 import '../widgets/trends/series_charts.dart';
 import '../widgets/trends/trend_editor_sheets.dart';
 
 const _uuid = Uuid();
+
+class _WeeklyMuscleMapCard extends ConsumerStatefulWidget {
+  const _WeeklyMuscleMapCard({
+    required this.allSets,
+    required this.exercises,
+    required this.engineLandmarks,
+  });
+
+  final List<CompletedSetWithDate> allSets;
+  final Map<String, ExerciseDef> exercises;
+  final Map<String, dynamic> engineLandmarks;
+
+  @override
+  ConsumerState<_WeeklyMuscleMapCard> createState() => _WeeklyMuscleMapCardState();
+}
+
+class _WeeklyMuscleMapCardState extends ConsumerState<_WeeklyMuscleMapCard> {
+  String? _selectedMuscle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final userLandmarks = ref.watch(volumeLandmarksProvider);
+    final weeklySets = computeRolling7DayMuscleSets(widget.allSets, widget.exercises);
+
+    ({int mev, int mav, int mrv}) landmarksFor(String m) {
+      final u = userLandmarks[m];
+      if (u != null) return (mev: u.mev, mav: u.mav, mrv: u.mrv);
+      final e = widget.engineLandmarks[m];
+      if (e != null) return (mev: e.mev as int, mav: e.mav as int, mrv: e.mrv as int);
+      return (mev: 8, mav: 14, mrv: 20);
+    }
+
+    final muscleColors = <String, Color>{};
+    for (final m in kCanonicalMuscleTokens) {
+      final sets = weeklySets[m] ?? 0.0;
+      if (sets <= 0) {
+        muscleColors[m] = scheme.surfaceContainerHighest;
+        continue;
+      }
+      final lm = landmarksFor(m);
+      if (sets > lm.mrv) {
+        muscleColors[m] = const Color(0xFFF85149);
+      } else if (sets >= lm.mav) {
+        muscleColors[m] = const Color(0xFFF4A261);
+      } else if (sets >= lm.mev) {
+        muscleColors[m] = const Color(0xFF3FB950);
+      } else {
+        muscleColors[m] = const Color(0xFF58A6FF);
+      }
+    }
+
+    final sel = _selectedMuscle;
+    final selSets = sel != null ? (weeklySets[sel] ?? 0.0) : 0.0;
+    final selLm = sel != null ? landmarksFor(sel) : null;
+    final selExercises = sel == null
+        ? const <String>[]
+        : widget.allSets
+            .where((item) {
+              final ex = widget.exercises[item.set.exerciseId];
+              return ex != null &&
+                  (ex.primaryMuscles.contains(sel) ||
+                      ex.secondaryMuscles.contains(sel));
+            })
+            .map((item) => widget.exercises[item.set.exerciseId]!.name)
+            .toSet()
+            .take(4)
+            .toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '7-Day Muscle Volume Map (tap a muscle)',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: AnatomicalMuscleMap(
+                muscleColors: muscleColors,
+                selectedMuscle: _selectedMuscle,
+                onSelectMuscle: (m) => setState(() => _selectedMuscle = m),
+                height: 230,
+              ),
+            ),
+            if (sel != null && selLm != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${sel.replaceAll('_', ' ').toUpperCase()} · '
+                      '${selSets.toStringAsFixed(1)} effective sets '
+                      '(MEV ${selLm.mev} / MAV ${selLm.mav} / MRV ${selLm.mrv})',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    if (selExercises.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Recent: ${selExercises.join(', ')}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class TrendsScreen extends ConsumerWidget {
   const TrendsScreen({super.key});
@@ -297,6 +427,12 @@ class TrendsScreen extends ConsumerWidget {
                 ),
               );
             },
+          ),
+          const SizedBox(height: 12),
+          _WeeklyMuscleMapCard(
+            allSets: allSets,
+            exercises: exercises,
+            engineLandmarks: defs?.landmarks ?? const {},
           ),
           const SizedBox(height: 12),
           if (isWide)

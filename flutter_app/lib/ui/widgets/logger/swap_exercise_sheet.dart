@@ -46,12 +46,20 @@ class _SwapExerciseContent extends StatefulWidget {
 
 class _SwapExerciseContentState extends State<_SwapExerciseContent> {
   String _query = '';
+  ProgressionDirection _direction = ProgressionDirection.similar;
+
+  String get _directionLabel => switch (_direction) {
+        ProgressionDirection.similar => 'Similar',
+        ProgressionDirection.easier => 'Easier',
+        ProgressionDirection.harder => 'Harder',
+      };
 
   @override
   Widget build(BuildContext context) {
-    final recommended = WorkoutLogic.rankSubstitutes(
+    final recommended = WorkoutLogic.rankProgressionChain(
       target: widget.target,
       catalog: widget.catalog,
+      direction: _direction,
       availableEquipment: widget.availableEquipment,
       excludedEquipment: widget.excludedEquipment,
       avoidJoints: widget.avoidJoints,
@@ -91,6 +99,27 @@ class _SwapExerciseContentState extends State<_SwapExerciseContent> {
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
+            if (q.isEmpty) ...[
+              const SizedBox(height: 10),
+              SegmentedButton<ProgressionDirection>(
+                segments: const [
+                  ButtonSegment(
+                    value: ProgressionDirection.similar,
+                    label: Text('Similar'),
+                  ),
+                  ButtonSegment(
+                    value: ProgressionDirection.easier,
+                    label: Text('Easier'),
+                  ),
+                  ButtonSegment(
+                    value: ProgressionDirection.harder,
+                    label: Text('Harder'),
+                  ),
+                ],
+                selected: {_direction},
+                onSelectionChanged: (s) => setState(() => _direction = s.first),
+              ),
+            ],
             const SizedBox(height: 10),
             Expanded(
               child: ListView(
@@ -98,7 +127,7 @@ class _SwapExerciseContentState extends State<_SwapExerciseContent> {
                 children: [
                   if (q.isEmpty && recommended.isNotEmpty) ...[
                     Text(
-                      'Recommended Substitutes',
+                      '$_directionLabel Options',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                             color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.bold,
@@ -110,7 +139,7 @@ class _SwapExerciseContentState extends State<_SwapExerciseContent> {
                         dense: true,
                         title: Text(ex.name),
                         subtitle: Text(
-                          '${ex.pattern} · ${ex.primaryMuscles.join(", ")}',
+                          '$_directionLabel · ${ex.equipment.join(", ")}${ex.unilateral ? " · Unilateral" : ""}',
                         ),
                         onTap: () => Navigator.of(context).pop(ex),
                       ),

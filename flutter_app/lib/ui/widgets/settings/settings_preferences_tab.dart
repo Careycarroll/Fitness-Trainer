@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
+import '../guide/guide_glossary_sheet.dart';
 import 'settings_data_tab.dart';
 
 class SettingsPreferencesTab extends ConsumerWidget {
@@ -116,6 +117,17 @@ class SettingsPreferencesTab extends ConsumerWidget {
             ),
             value: prefs.gestureShortcutsEnabled,
             onChanged: notifier.setGestureShortcutsEnabled,
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Guide & Reference'),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text('Training Guide & Glossary'),
+            subtitle: const Text('RIR, e1RM, MV/MEV/MAV/MRV, patterns, WODs & sync'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showGuideGlossarySheet(context),
           ),
         ),
       ],
