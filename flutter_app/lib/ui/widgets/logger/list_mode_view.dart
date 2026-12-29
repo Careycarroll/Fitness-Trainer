@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
+import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
@@ -28,6 +29,7 @@ class ListModeView extends StatelessWidget {
     required this.exercises,
     required this.unit,
     this.exercisePrefs = const {},
+    this.plateInventory,
     this.defaultPlateIncrement,
     this.focusedSetId,
     required this.onSelectSet,
@@ -48,6 +50,7 @@ class ListModeView extends StatelessWidget {
   final Map<String, ExerciseDef> exercises;
   final String unit;
   final Map<String, ExercisePref> exercisePrefs;
+  final GymPlateInventory? plateInventory;
   final double? defaultPlateIncrement;
   final String? focusedSetId;
   final ValueChanged<LoggedSet> onSelectSet;
@@ -336,7 +339,12 @@ class ListModeView extends StatelessWidget {
     final isChild = st.parentSetId != null;
     final badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, indexInExercise + 1);
     final plates = !isTime
-        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment)
+        ? WorkoutLogic.formatInlinePlates(
+            wtDisp,
+            unit,
+            equipment: ex.equipment,
+            inventory: plateInventory,
+          )
         : null;
     final isDone = st.isComplete == 1;
     final isFocused = focusedSetId == st.id;

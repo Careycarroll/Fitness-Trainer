@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/db/app_database.dart';
 import '../../data/models/backup_payload.dart';
+import '../../engine/plate_inventory.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/auto_backup_provider.dart';
@@ -18,6 +19,7 @@ import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/audio_cue_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/settings/plate_inventory_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -260,6 +262,9 @@ class _GymEquipmentTabState extends ConsumerState<_GymEquipmentTab> {
   Widget build(BuildContext context) {
     final profilesAsync = ref.watch(equipmentProfilesProvider);
     final exercisesAsync = ref.watch(exercisesProvider);
+    final plateInventories = ref.watch(plateInventoriesProvider);
+    final prefs = ref.watch(appPreferencesProvider);
+    final unit = prefs.weightUnit;
     final repo = ref.read(dataRepositoryProvider);
 
     return profilesAsync.when(
@@ -366,78 +371,118 @@ class _GymEquipmentTabState extends ConsumerState<_GymEquipmentTab> {
           ),
           if (active != null) ...[
             const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            active.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            matchingExerciseCount != null
-                                ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
-                                : '${activeEquip.length} / $totalCount items selected',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Rename gym profile',
-                      icon: const Icon(Icons.edit_outlined, size: 20),
-                      onPressed: () async {
-                        final renamed = await _promptRenameProfile(context, active.name);
-                        if (renamed == null || renamed.trim().isEmpty) return;
-                        await repo.upsertProfile(
-                          EquipmentProfilesCompanion(
-                            id: Value(active.id),
-                            name: Value(renamed.trim()),
-                            availableJson: Value(active.availableJson),
-                            isCustom: Value(active.isCustom),
-                            isActive: Value(active.isActive),
-                            updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                          ),
-                        );
-                      },
-                    ),
-                    if (profiles.length > 1)
-                      IconButton(
-                        tooltip: 'Delete gym profile',
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () async {
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Delete Gym Profile?'),
-                              content: Text('Remove "${active.name}"? This cannot be undone.'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(false),
-                                  child: const Text('Cancel'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.of(ctx).pop(true),
-                                  child: const Text('Delete'),
-                                ),
-                              ],
+            () {
+              final activeInv = plateInventories[active.id] ??
+                  GymPlateInventory(
+                    isUnlimited: true,
+                    barWeightLb: prefs.barWeightLb,
+                    barWeightKg: prefs.barWeightKg,
+                  );
+              final plateSummary = activeInv.isUnlimited
+                  ? 'Plates: Unlimited'
+                  : 'Plates: Home Stock · max ${WorkoutLogic.formatNum(activeInv.maxBarbellLoad(unit))} $unit';
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              active.name,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
+                            const SizedBox(height: 2),
+                            Text(
+                              matchingExerciseCount != null
+                                  ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
+                                  : '${activeEquip.length} / $totalCount items selected',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              plateSummary,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: activeInv.isUnlimited
+                                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                                        : Theme.of(context).colorScheme.primary,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Plate inventory',
+                        icon: const Icon(Icons.donut_large_outlined, size: 20),
+                        onPressed: () async {
+                          final updated = await showPlateInventorySheet(
+                            context,
+                            profileName: active.name,
+                            initial: activeInv,
+                            unit: unit,
                           );
-                          if (confirmed == true) {
-                            await repo.deleteProfile(active.id);
+                          if (updated != null) {
+                            await ref
+                                .read(plateInventoriesProvider.notifier)
+                                .saveInventory(active.id, updated);
                           }
                         },
                       ),
-                  ],
+                      IconButton(
+                        tooltip: 'Rename gym profile',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () async {
+                          final renamed = await _promptRenameProfile(context, active.name);
+                          if (renamed == null || renamed.trim().isEmpty) return;
+                          await repo.upsertProfile(
+                            EquipmentProfilesCompanion(
+                              id: Value(active.id),
+                              name: Value(renamed.trim()),
+                              availableJson: Value(active.availableJson),
+                              isCustom: Value(active.isCustom),
+                              isActive: Value(active.isActive),
+                              updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                            ),
+                          );
+                        },
+                      ),
+                      if (profiles.length > 1)
+                        IconButton(
+                          tooltip: 'Delete gym profile',
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Delete Gym Profile?'),
+                                content: Text('Remove "${active.name}"? This cannot be undone.'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(ctx).pop(false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.of(ctx).pop(true),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              await repo.deleteProfile(active.id);
+                              await ref
+                                  .read(plateInventoriesProvider.notifier)
+                                  .resetInventory(active.id);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            }(),
           ],
         ];
 

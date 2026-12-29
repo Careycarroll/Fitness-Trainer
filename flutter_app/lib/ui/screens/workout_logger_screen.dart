@@ -130,6 +130,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     final exercises = ref.watch(mergedExerciseCatalogProvider);
     final prefs = ref.watch(appPreferencesProvider);
     final exercisePrefs = ref.watch(exercisePrefsProvider);
+    final plateInventory = ref.watch(activePlateInventoryProvider);
     final fatigueSnapshot = ref.watch(liveFatigueBudgetProvider(widget.sessionId));
     final lockedEquip = ref.watch(busyGymLockoutProvider(widget.sessionId));
     final defaultPlateIncrement =
@@ -387,6 +388,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                     focusedIndex: _focusedIndex,
                     unit: prefs.weightUnit,
                     exercisePrefs: exercisePrefs,
+                    plateInventory: plateInventory,
                     defaultPlateIncrement: defaultPlateIncrement,
                     defaultRestSec: prefs.defaultRestSec,
                     prepSec: prefs.wodPrepSec,
@@ -422,6 +424,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                   focusedIndex: _focusedIndex,
                   unit: prefs.weightUnit,
                   exercisePrefs: exercisePrefs,
+                  plateInventory: plateInventory,
                   defaultPlateIncrement: defaultPlateIncrement,
                   onChangeFocus: (i) => setState(() => _focusedIndex = i),
                   onStepWeight: (s, d) => ctrl.stepWeight(s, d, prefs.weightUnit),
@@ -447,6 +450,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                   exercises: exercises,
                   unit: prefs.weightUnit,
                   exercisePrefs: exercisePrefs,
+                  plateInventory: plateInventory,
                   defaultPlateIncrement: defaultPlateIncrement,
                   focusedSetId: focusedSet?.id,
                   onSelectSet: (s) {
@@ -483,6 +487,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                   exercises: exercises,
                   unit: prefs.weightUnit,
                   exercisePrefs: exercisePrefs,
+                  plateInventory: plateInventory,
                   defaultPlateIncrement: defaultPlateIncrement,
                   editOrder: _editOrder,
                   selectedBlockIds: _selectedBlockIds,
@@ -1253,11 +1258,18 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     LoggedSet set,
     AppPreferencesState prefs,
   ) async {
-    final bar = prefs.weightUnit == 'kg' ? prefs.barWeightKg : prefs.barWeightLb;
+    final inv = ref.read(activePlateInventoryProvider);
+    final ex = ref.read(mergedExerciseCatalogProvider)[set.exerciseId];
+    final bar = ex != null
+        ? inv.barWeightFor(ex.equipment, prefs.weightUnit)
+        : (prefs.weightUnit == 'kg' ? inv.barWeightKg : inv.barWeightLb);
+    final curDisp = WorkoutLogic.kgToDisplay(set.weightKg, prefs.weightUnit);
     final total = await showPlateCalculatorDialog(
       context,
       unit: prefs.weightUnit,
       initialBarWeight: bar,
+      inventory: inv,
+      initialTargetWeight: curDisp > 0 ? curDisp : null,
     );
     if (total != null) {
       await ctrl.setWeightDirect(set, total, prefs.weightUnit);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
+import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/engine_providers.dart';
@@ -28,6 +29,7 @@ class WallboardModeView extends ConsumerWidget {
     required this.focusedIndex,
     required this.unit,
     this.exercisePrefs = const {},
+    this.plateInventory,
     this.defaultPlateIncrement,
     required this.defaultRestSec,
     required this.prepSec,
@@ -51,6 +53,7 @@ class WallboardModeView extends ConsumerWidget {
   final int focusedIndex;
   final String unit;
   final Map<String, ExercisePref> exercisePrefs;
+  final GymPlateInventory? plateInventory;
   final double? defaultPlateIncrement;
   final int defaultRestSec;
   final int prepSec;
@@ -133,7 +136,12 @@ class WallboardModeView extends ConsumerWidget {
         ? 'LOAD (${header.toUpperCase()}) · ×2'
         : 'LOAD (${header.toUpperCase()})';
     final plates = !isTime
-        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment)
+        ? WorkoutLogic.formatInlinePlates(
+            wtDisp,
+            unit,
+            equipment: ex.equipment,
+            inventory: plateInventory,
+          )
         : null;
     final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
     final instructions = ref.watch(instructionsProvider).valueOrNull ?? const {};

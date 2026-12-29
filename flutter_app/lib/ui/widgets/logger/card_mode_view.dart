@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
+import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
@@ -24,6 +25,7 @@ class CardModeView extends StatelessWidget {
     required this.exercises,
     required this.unit,
     this.exercisePrefs = const {},
+    this.plateInventory,
     this.defaultPlateIncrement,
     this.editOrder = false,
     this.selectedBlockIds = const {},
@@ -51,6 +53,7 @@ class CardModeView extends StatelessWidget {
   final Map<String, ExerciseDef> exercises;
   final String unit;
   final Map<String, ExercisePref> exercisePrefs;
+  final GymPlateInventory? plateInventory;
   final double? defaultPlateIncrement;
   final bool editOrder;
   final Set<String> selectedBlockIds;
@@ -439,7 +442,12 @@ class CardModeView extends StatelessWidget {
     final wtStr = WorkoutLogic.formatNum(wtDisp).isEmpty ? '0' : WorkoutLogic.formatNum(wtDisp);
     final isChild = st.parentSetId != null;
     final badge = WorkoutLogic.setTypeBadge(st.setType, st.dropIndex, index + 1);
-    final plates = WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment);
+    final plates = WorkoutLogic.formatInlinePlates(
+      wtDisp,
+      unit,
+      equipment: ex.equipment,
+      inventory: plateInventory,
+    );
 
     return Padding(
       padding: EdgeInsets.only(left: isChild ? 18 : 0),

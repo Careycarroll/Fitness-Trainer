@@ -10,7 +10,9 @@
 
 ## Active Logger (`/session/:id`)
 - [ ] **Focus Mode** is distraction-free: shows only the active set card, `< Prev` / `Next >`, and a single set-level `⋮`.
-- [ ] **Global `⋮` modal** switches between `Focus`, `List`, `Card`, and `Timer` views, and exposes Est. 1RM % quick-fill chips (`65%–90%`), Plate Calculator, History & Info, Copy Last Session, + Warm-up Sets, Swap Exercise, + Add Exercise, Edit / Group Blocks, Rename Workout, Location & Workout Notes, Reopen Workout, and Save as Template.
+- [ ] **Tablet / Desktop Gym Wallboard (#216):** on screens `>= 840dp`, renders the 2-pane layout (clock + giant active-set steppers + form cues on left; workout queue + live 7-day muscle volume/fatigue card on right) and toggles cleanly via the AppBar wallboard icon.
+- [ ] **Gym HUD Ergonomics (#211):** `⋮` modal toggles **Keep Awake**, **OLED Black**, **Haptics**, and (Android) **Vol-Down Complete** live and persists them to Settings → Defaults.
+- [ ] **Global `⋮` modal** switches between `Wallboard` (wide), `Focus`, `List`, `Card`, and `Timer` views, and exposes Est. 1RM % quick-fill chips (`65%–90%`), Plate Calculator, History & Info, Copy Last Session, + Warm-up Sets, Swap Exercise, + Add Exercise, Edit / Group Blocks, Rename Workout, Location & Workout Notes, Readiness Check-In, Fatigue Budget, Reopen Workout, and Save as Template.
 - [ ] Tapping the AppBar workout title (with edit icon) renames the workout inline and persists immediately.
 - [ ] Completed workouts show **Reopen** in the AppBar and `⋮` modal to unmark and return to `in_progress`.
 - [ ] **List Mode** renders outer color-bordered group boxes (with `WodGroupPanel` for conditioning blocks), inner exercise cards, and individually bordered set rows.
@@ -55,7 +57,7 @@
 - [ ] Classic Presets filter by category and schedule cleanly.
 
 ## Trends (`/trends`), Catalog (`/catalog`), Templates (`/templates`), Meals (`/meals`)
-- [ ] Timeframe chips (`4w`, `8w`, `12w`, `All`) update the 15-muscle MEV/MRV rings, e1RM chart, and 20-chart Trends gallery.
+- [ ] **Composable Trends (#212):** timeframe chips (`4w`, `8w`, `12w`, `All`) update the 15-muscle MEV/MRV rings, e1RM chart, saved presets, and 20-chart Trends gallery.
 - [ ] Trends Editor adds/edits/deletes bodyweight and body measurements cleanly.
 - [ ] Catalog search, My Gym filter, Reset chip, Custom Exercise creation/editing, and detail sheet instructions/substitutes work.
 - [ ] Templates create, edit, start as `in_progress`, and delete cleanly.
@@ -97,6 +99,12 @@
 - [ ] Confirm scheduled superset blocks interleave sets round-by-round (`A1, B1, A2, B2, ...`) in the logger.
 
 ## Home-Gym Plate Inventory & Warm-Up Minimization (#204)
-- [ ] Verify `PlateInventoryEngine.solveLoad` respects bounded plate pair counts (e.g. substituting `25 + 10 + 10` when only 1 pair of `45s` is owned) and supports fractional `1.25 lb` micro-plates.
-- [ ] Verify solving a target above owned stock returns `achievable: false` with `resolvedWeight` capped at `maxBarbellLoad`.
-- [ ] Verify `buildMinimalWarmupRamp` produces strictly increasing, inventory-achievable warm-up steps for `225 lb` and minimizes plate stripping.
+- [ ] In **Settings → Gym & Equip**, tap the **Plate inventory** icon (`Icons.donut_large_outlined`) on the active gym card, toggle off **Unlimited (Commercial Gym)**, pick a preset (e.g., `300 lb Standard` or `455 lb Power Set`) or adjust pair counts, verify **Max Barbell Load** updates live, and save.
+- [ ] Confirm the active gym card displays `Plates: Home Stock · max <X> lb` (and resets cleanly when switching profiles or deleting a profile).
+- [ ] In the workout logger (`Focus`, `List`, `Card`, and `Wallboard`), confirm inline plate math reflects the active profile's bounded inventory (e.g., substituting `25 + 10 + 10` when only 1 pair of `45s` is owned, or showing `Nearest:` when above owned stock).
+- [ ] Open **Plate Calculator** from a barbell set and confirm it auto-loads the set's target load using the active inventory, displays remaining pair counts (`+45 (1)`) on chips, disables chips at `0` remaining, and shows a nearest-load note when rounding.
+- [ ] Tap **+ Warm-up Sets** on a barbell lift (e.g., `225 lb`) and confirm inserted warm-up sets follow `buildMinimalWarmupRamp` (strictly increasing, inventory-achievable, minimal plate stripping).
+- [ ] Verify `PlateInventoryEngine.solveLoad` unit tests cover bounded stock, fractional `1.25 lb` micro-plates, and `maxBarbellLoad` capping.
+- [ ] Open the Plate Inventory Sheet (`showPlateInventorySheet`), toggle presets, adjust pair counts, and confirm changes persist under `user_settings` (`plate_inventories`).
+- [ ] Open the Plate Calculator Dialog for a barbell lift, verify remaining pair counts render cleanly, and confirm a target requiring rounding displays the rounded-target banner.
+- [ ] Trigger **+ Warm-up Sets** in the logger and confirm generated warm-ups use `PlateInventoryEngine.buildMinimalWarmupRamp`.

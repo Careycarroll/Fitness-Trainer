@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
+import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
@@ -16,6 +17,7 @@ class FocusModeView extends StatelessWidget {
     required this.focusedIndex,
     required this.unit,
     this.exercisePrefs = const {},
+    this.plateInventory,
     this.defaultPlateIncrement,
     required this.onChangeFocus,
     required this.onStepWeight,
@@ -34,6 +36,7 @@ class FocusModeView extends StatelessWidget {
   final int focusedIndex;
   final String unit;
   final Map<String, ExercisePref> exercisePrefs;
+  final GymPlateInventory? plateInventory;
   final double? defaultPlateIncrement;
   final ValueChanged<int> onChangeFocus;
   final void Function(LoggedSet set, double delta) onStepWeight;
@@ -79,7 +82,12 @@ class FocusModeView extends StatelessWidget {
     );
     final loadLabel = mult == 2.0 ? 'Load ($header) · ×2 vol' : 'Load ($header)';
     final plates = !isTime
-        ? WorkoutLogic.formatInlinePlates(wtDisp, unit, equipment: ex.equipment)
+        ? WorkoutLogic.formatInlinePlates(
+            wtDisp,
+            unit,
+            equipment: ex.equipment,
+            inventory: plateInventory,
+          )
         : null;
     final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
     final scheme = Theme.of(context).colorScheme;
