@@ -62,5 +62,23 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     await notifier2.runBackup();
     expect(notifier2.state.lastError, contains('Permission expired'));
+
+    // Disabling auto-backup clears the error banner.
+    await notifier2.setEnabled(false);
+    expect(notifier2.state.enabled, isFalse);
+    expect(notifier2.state.lastError, isNull);
+
+    // Stale MissingPluginException errors auto-clear on startup, and clearFolder disconnects cleanly.
+    await repo.setSetting(
+      'auto_backup_last_error',
+      'MissingPluginException(No implementation found for method writeBackupFile)',
+    );
+    final notifier3 = AutoBackupNotifier(repo, AutoBackupService(channel: channel));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(notifier3.state.lastError, isNull);
+
+    await notifier3.clearFolder();
+    expect(notifier3.state.folderUri, isNull);
+    expect(notifier3.state.enabled, isFalse);
   });
 }

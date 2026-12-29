@@ -44,9 +44,11 @@ class SettingsDataSection extends ConsumerWidget {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Auto-Backup after Workouts'),
                       subtitle: Text(
-                        ab.folderLabel ?? 'Choose a folder to enable',
+                        ab.folderUri == null
+                            ? 'Choose a folder to enable'
+                            : (ab.folderLabel ?? 'Selected folder'),
                       ),
-                      value: ab.enabled,
+                      value: ab.enabled && ab.folderUri != null,
                       onChanged: abNotifier.setEnabled,
                     ),
                     Row(
@@ -55,7 +57,9 @@ class SettingsDataSection extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            ab.folderLabel ?? 'No folder selected',
+                            ab.folderUri == null
+                                ? 'No folder selected'
+                                : (ab.folderLabel ?? 'Selected folder'),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -63,6 +67,11 @@ class SettingsDataSection extends ConsumerWidget {
                           onPressed: abNotifier.pickFolder,
                           child: Text(ab.folderUri == null ? 'Choose' : 'Change'),
                         ),
+                        if (ab.folderUri != null)
+                          TextButton(
+                            onPressed: ab.isRunning ? null : abNotifier.clearFolder,
+                            child: const Text('Disconnect'),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),

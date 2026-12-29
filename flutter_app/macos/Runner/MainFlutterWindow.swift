@@ -15,6 +15,7 @@ class MainFlutterWindow: NSWindow {
     windowFrame.size = NSSize(width: 440, height: 880)
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+    self.title = "Fitness Trainer"
     self.center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)

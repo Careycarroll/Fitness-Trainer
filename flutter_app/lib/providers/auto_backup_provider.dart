@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/data_repository.dart';
@@ -32,11 +33,12 @@ class AutoBackupState {
     int? retentionCount,
     bool? isRunning,
     bool clearError = false,
+    bool clearFolder = false,
   }) =>
       AutoBackupState(
         enabled: enabled ?? this.enabled,
-        folderUri: folderUri ?? this.folderUri,
-        folderLabel: folderLabel ?? this.folderLabel,
+        folderUri: clearFolder ? null : (folderUri ?? this.folderUri),
+        folderLabel: clearFolder ? null : (folderLabel ?? this.folderLabel),
         lastRunAt: lastRunAt ?? this.lastRunAt,
         lastError: clearError ? null : (lastError ?? this.lastError),
         retentionCount: retentionCount ?? this.retentionCount,
@@ -53,17 +55,30 @@ class AutoBackupNotifier extends StateNotifier<AutoBackupState> {
   final AutoBackupService _service;
 
   Future<void> _load() async {
-    final enabled = (await _repo.getSetting('auto_backup_enabled')) == 'true';
+    final rawEnabled = (await _repo.getSetting('auto_backup_enabled')) == 'true';
     final uri = await _repo.getSetting('auto_backup_folder_uri');
     final label = await _repo.getSetting('auto_backup_folder_label');
     final lastRun = await _repo.getSetting('auto_backup_last_run_at');
-    final lastErr = await _repo.getSetting('auto_backup_last_error');
+    var lastErr = await _repo.getSetting('auto_backup_last_error');
     final retentionRaw = await _repo.getSetting('auto_backup_retention');
     final retention = int.tryParse(retentionRaw ?? '') ?? 14;
+
+    final resolvedUri = (uri != null && uri.isNotEmpty) ? uri : null;
+    final resolvedEnabled = rawEnabled && resolvedUri != null;
+
+    // Auto-clear stale MissingPluginException messages left over from pre-rebuild runs.
+    if (lastErr != null && lastErr.contains('MissingPluginException')) {
+      lastErr = null;
+      await _repo.setSetting('auto_backup_last_error', '');
+    }
+    if (rawEnabled && resolvedUri == null) {
+      await _repo.setSetting('auto_backup_enabled', 'false');
+    }
+
     if (!mounted) return;
     state = AutoBackupState(
-      enabled: enabled,
-      folderUri: (uri != null && uri.isNotEmpty) ? uri : null,
+      enabled: resolvedEnabled,
+      folderUri: resolvedUri,
       folderLabel: (label != null && label.isNotEmpty) ? label : null,
       lastRunAt: (lastRun != null && lastRun.isNotEmpty) ? lastRun : null,
       lastError: (lastErr != null && lastErr.isNotEmpty) ? lastErr : null,
@@ -86,8 +101,26 @@ class AutoBackupNotifier extends StateNotifier<AutoBackupState> {
         clearError: true,
       );
       await runBackup(force: true);
+    } on MissingPluginException {
+      await _recordError(
+        'Auto-backup folder picker is unavailable until the app is rebuilt/restarted.',
+      );
     } catch (e) {
       await _recordError(e.toString());
+    }
+  }
+
+  Future<void> clearFolder() async {
+    await _repo.setSetting('auto_backup_folder_uri', '');
+    await _repo.setSetting('auto_backup_folder_label', '');
+    await _repo.setSetting('auto_backup_enabled', 'false');
+    await _repo.setSetting('auto_backup_last_error', '');
+    if (mounted) {
+      state = state.copyWith(
+        enabled: false,
+        clearFolder: true,
+        clearError: true,
+      );
     }
   }
 
@@ -96,8 +129,11 @@ class AutoBackupNotifier extends StateNotifier<AutoBackupState> {
       await pickFolder();
       return;
     }
-    state = state.copyWith(enabled: enabled);
+    state = state.copyWith(enabled: enabled, clearError: !enabled);
     await _repo.setSetting('auto_backup_enabled', enabled ? 'true' : 'false');
+    if (!enabled) {
+      await _repo.setSetting('auto_backup_last_error', '');
+    }
   }
 
   Future<void> setRetentionCount(int count) async {
@@ -129,6 +165,10 @@ class AutoBackupNotifier extends StateNotifier<AutoBackupState> {
           clearError: true,
         );
       }
+    } on MissingPluginException {
+      await _recordError(
+        'Auto-backup channel unavailable — fully restart/rebuild the app to enable.',
+      );
     } catch (e) {
       await _recordError(e.toString());
     }
