@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../data/assets/exercise_def.dart';
 import 'engine_defs.dart';
 import 'engine_models.dart';
+import 'progression_engine.dart';
 import 'seeded_rng.dart';
 
 class PlannerEngine {
@@ -95,16 +96,52 @@ class PlannerEngine {
         : const ['mon', 'tue', 'thu', 'fri'];
     final weekCount = request.blockWeeks.clamp(1, 12);
 
+    final mergedLandmarks = <String, VolumeLandmarkDef>{
+      ...defs.landmarks,
+      ...?request.landmarkOverrides,
+    };
+
+    final accumIndices = <int>[];
+    final deloadIndices = <int>{};
+    if (request.startWithDeload && weekCount >= 2) {
+      deloadIndices.add(0);
+      for (var i = 1; i < weekCount; i++) {
+        accumIndices.add(i);
+      }
+    } else {
+      for (var i = 0; i < weekCount; i++) {
+        if (weekCount >= 4 && i == weekCount - 1) {
+          deloadIndices.add(i);
+        } else {
+          accumIndices.add(i);
+        }
+      }
+    }
+
     final weeks = <GeneratedWeek>[];
     for (var wIdx = 0; wIdx < weekCount; wIdx++) {
-      final isDeload = weekCount >= 4 && wIdx == weekCount - 1;
+      final isDeload = deloadIndices.contains(wIdx);
+      final accumPos = accumIndices.indexOf(wIdx);
+      final rampProgress = isDeload
+          ? 0.0
+          : (accumIndices.length <= 1
+              ? 0.5
+              : (accumPos / (accumIndices.length - 1)).clamp(0.0, 1.0));
+      final phaseLabel = isDeload
+          ? 'Deload'
+          : (rampProgress <= 0.25
+              ? 'MEV Base'
+              : (rampProgress < 0.75 ? 'Build (MAV)' : 'Peak (Near MRV)'));
       final usedInWeek = <String>{};
       final weeklyMuscleSets = <String, double>{};
       final sessions = <GeneratedSession>[];
 
       for (var dIdx = 0; dIdx < split.days.length; dIdx++) {
         final day = split.days[dIdx];
-        final rng = SeededRng(request.seed + wIdx * 31 + dIdx * 7);
+        final rngSeed = (request.lockWeekExercises && style.domain == 'load')
+            ? request.seed + dIdx * 7
+            : request.seed + wIdx * 31 + dIdx * 7;
+        final rng = SeededRng(rngSeed);
         final rawDay = dayNames[dIdx % dayNames.length];
         final weekday = rawDay.isEmpty
             ? rawDay
@@ -121,18 +158,23 @@ class PlannerEngine {
               domainCatalog,
               usedInWeek,
               weeklyMuscleSets,
-              defs.landmarks,
-              wIdx,
+              mergedLandmarks,
+              accumPos < 0 ? 0 : accumPos,
               isDeload,
               request.liftVariance,
               rng,
+              enableMesocycleRamp: request.enableMesocycleRamp,
+              rampProgress: rampProgress,
+              known1RmKg: request.known1RmKg,
+              weightUnit: request.weightUnit,
+              plateIncrement: request.plateIncrement,
             ),
         };
         sessions.add(sess);
       }
 
       final volume = style.domain == 'load'
-          ? computeWeeklyVolume(sessions, exMap, defs.landmarks)
+          ? computeWeeklyVolume(sessions, exMap, mergedLandmarks)
           : const <String, MuscleVolumeReport>{};
       final concerns = volumeConcerns(volume);
       weeks.add(GeneratedWeek(
@@ -141,6 +183,8 @@ class PlannerEngine {
         sessions: sessions,
         volume: volume,
         volumeConcerns: concerns,
+        phaseLabel: phaseLabel,
+        targetVolumeRatio: rampProgress,
       ));
     }
 
@@ -163,8 +207,13 @@ class PlannerEngine {
     int weekIdx,
     bool isDeload,
     int liftVariance,
-    SeededRng rng,
-  ) {
+    SeededRng rng, {
+    bool enableMesocycleRamp = true,
+    double rampProgress = 0.0,
+    Map<String, double> known1RmKg = const {},
+    String weightUnit = 'lb',
+    double plateIncrement = 5.0,
+  }) {
     var fatigueUsed = 0;
     final blocks = <GeneratedBlock>[];
     final usedInSession = <String>{};
@@ -268,6 +317,38 @@ class PlannerEngine {
           ? (style.restSeconds?.main ?? chosen.restSeconds)
           : (style.restSeconds?.accessory ?? chosen.restSeconds);
 
+      if (enableMesocycleRamp && !isDeload) {
+        final bonus = (rampProgress * (isMain ? 2 : 1)).round();
+        var rampedSets = setCount + bonus;
+        if (minHeadroom != null) {
+          rampedSets = math.min(rampedSets, math.max(isMain ? 2 : 1, minHeadroom.floor()));
+        }
+        setCount = rampedSets;
+      }
+
+      final baseRx = ProgressionEngine.prescribeNext(
+        exercise: chosen,
+        history: const [],
+        repMin: repMin,
+        repMax: repMax,
+        targetRir: chosen.defaultRIR.toDouble(),
+        unit: weightUnit,
+        defaultPlateIncrement: plateIncrement,
+        known1RmKg: known1RmKg[chosen.id],
+        isDeload: false,
+      );
+      final weekRx = ProgressionEngine.projectWeekSpec(
+        exercise: chosen,
+        baseSpec: baseRx,
+        weekIndex: weekIdx,
+        repMin: repMin,
+        repMax: repMax,
+        baseRir: chosen.defaultRIR.toDouble(),
+        unit: weightUnit,
+        defaultPlateIncrement: plateIncrement,
+        isDeload: isDeload,
+      );
+
       blocks.add(
         GeneratedBlock(
           blockType: 'straight',
@@ -282,6 +363,8 @@ class PlannerEngine {
               restSec: rest,
               rir: rir,
               intensityPct: isMain ? intensity : null,
+              targetWeightKg: weekRx.targetWeightKg,
+              progressionNote: weekRx.targetWeightKg != null ? weekRx.rationale : null,
             ),
           ],
         ),

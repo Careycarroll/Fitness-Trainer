@@ -151,6 +151,7 @@ Future<void> _persistGeneratedSessions({
               blockId: blkId,
               exerciseId: item.exerciseId,
               orderIndex: setOrder++,
+              weightKg: Value(item.targetWeightKg),
               reps: Value(item.reps),
               durationSec: Value(item.durationSec),
               restSec: Value(item.restSec),
@@ -318,234 +319,291 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
     final week = _preview != null && _preview!.weeks.isNotEmpty
         ? _preview!.weeks[_selectedWeekIdx.clamp(0, _preview!.weeks.length - 1)]
         : null;
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    final configCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _GymProfilePicker(),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: widget.defs.styles.any((s) => s.id == _styleId)
+                  ? _styleId
+                  : (widget.defs.styles.isNotEmpty ? widget.defs.styles.first.id : null),
+              decoration: const InputDecoration(
+                labelText: 'Training Style',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: widget.defs.styles
+                  .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _styleId = v);
+              },
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String?>(
+              value: _splitId,
+              decoration: const InputDecoration(
+                labelText: 'Split (Auto if blank)',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Auto')),
+                ...widget.defs.splits
+                    .map((s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.name))),
+              ],
+              onChanged: (v) => setState(() => _splitId = v),
+            ),
+            const SizedBox(height: 10),
+            Text('Days / Week: $_daysPerWeek'),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 2, label: Text('2')),
+                ButtonSegment(value: 3, label: Text('3')),
+                ButtonSegment(value: 4, label: Text('4')),
+                ButtonSegment(value: 5, label: Text('5')),
+                ButtonSegment(value: 6, label: Text('6')),
+              ],
+              selected: {_daysPerWeek},
+              onSelectionChanged: (s) => setState(() => _daysPerWeek = s.first),
+            ),
+            const SizedBox(height: 10),
+            Row(
               children: [
-                const _GymProfilePicker(),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: widget.defs.styles.any((s) => s.id == _styleId)
-                      ? _styleId
-                      : (widget.defs.styles.isNotEmpty ? widget.defs.styles.first.id : null),
-                  decoration: const InputDecoration(
-                    labelText: 'Training Style',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                Expanded(
+                  child: SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(value: 4, label: Text('4 wk')),
+                      ButtonSegment(value: 6, label: Text('6 wk')),
+                      ButtonSegment(value: 8, label: Text('8 wk')),
+                    ],
+                    selected: {_blockWeeks},
+                    onSelectionChanged: (s) => setState(() => _blockWeeks = s.first),
                   ),
-                  items: widget.defs.styles
-                      .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _styleId = v);
-                  },
                 ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String?>(
-                  value: _splitId,
-                  decoration: const InputDecoration(
-                    labelText: 'Split (Auto if blank)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Beginner'),
+                  selected: _skillLevel == 1,
+                  onSelected: (_) => setState(() => _skillLevel = 1),
+                ),
+                ChoiceChip(
+                  label: const Text('Intermediate'),
+                  selected: _skillLevel == 2,
+                  onSelected: (_) => setState(() => _skillLevel = 2),
+                ),
+                ChoiceChip(
+                  label: const Text('Advanced'),
+                  selected: _skillLevel == 3,
+                  onSelected: (_) => setState(() => _skillLevel = 3),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Low Variance'),
+                  selected: _liftVariance == 15,
+                  onSelected: (_) => setState(() => _liftVariance = 15),
+                ),
+                ChoiceChip(
+                  label: const Text('Medium'),
+                  selected: _liftVariance == 50,
+                  onSelected: (_) => setState(() => _liftVariance = 50),
+                ),
+                ChoiceChip(
+                  label: const Text('High Variance'),
+                  selected: _liftVariance == 90,
+                  onSelected: (_) => setState(() => _liftVariance = 90),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.calendar_today),
+              label: Text('Start Date: ${formatIsoDate(_startDate)}'),
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _startDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                );
+                if (picked != null) setState(() => _startDate = picked);
+              },
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Generate Preview'),
+              onPressed: _generate,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final previewWidgets = <Widget>[
+      if (_preview != null && week != null) ...[
+        Wrap(
+          spacing: 8,
+          children: [
+            for (var i = 0; i < _preview!.weeks.length; i++)
+              ChoiceChip(
+                label: Text(
+                  _preview!.weeks[i].phaseLabel.isNotEmpty
+                      ? 'W${i + 1} · ${_preview!.weeks[i].phaseLabel}'
+                      : (_preview!.weeks[i].isDeload
+                          ? 'W${i + 1} (Deload)'
+                          : 'Week ${i + 1}'),
+                ),
+                selected: _selectedWeekIdx == i,
+                onSelected: (_) => setState(() => _selectedWeekIdx = i),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (week.volume.isNotEmpty)
+          Card(
+            child: ExpansionTile(
+              initiallyExpanded: week.volumeConcerns.isNotEmpty,
+              leading: Icon(
+                week.volumeConcerns.isNotEmpty
+                    ? Icons.warning_amber_rounded
+                    : Icons.bar_chart,
+                color: week.volumeConcerns.isNotEmpty
+                    ? const Color(0xFFF0B429)
+                    : Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(
+                week.volumeConcerns.isNotEmpty
+                    ? 'Weekly Volume (${week.volumeConcerns.length} MRV/MEV alert${week.volumeConcerns.length == 1 ? "" : "s"})'
+                    : 'Weekly Volume Check',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final entry in (week.volume.values.toList()
+                        ..sort((a, b) => b.total.compareTo(a.total))))
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: entry.verdict == 'over-mrv'
+                              ? Theme.of(context).colorScheme.errorContainer
+                              : (entry.verdict == 'above-mav' || entry.verdict == 'under-mv')
+                                  ? const Color(0xFFF0B429).withValues(alpha: 0.2)
+                                  : null,
+                          label: Text(
+                            '${entry.muscle.replaceAll("_", " ")}: ${entry.total.toStringAsFixed(1)}'
+                            '${entry.landmark != null ? " / ${entry.landmark!.mrv}" : ""}',
+                          ),
+                        ),
+                    ],
                   ),
-                  items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('Auto')),
-                    ...widget.defs.splits
-                        .map((s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.name))),
-                  ],
-                  onChanged: (v) => setState(() => _splitId = v),
-                ),
-                const SizedBox(height: 10),
-                Text('Days / Week: $_daysPerWeek'),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 2, label: Text('2')),
-                    ButtonSegment(value: 3, label: Text('3')),
-                    ButtonSegment(value: 4, label: Text('4')),
-                    ButtonSegment(value: 5, label: Text('5')),
-                    ButtonSegment(value: 6, label: Text('6')),
-                  ],
-                  selected: {_daysPerWeek},
-                  onSelectionChanged: (s) => setState(() => _daysPerWeek = s.first),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 4, label: Text('4 wk')),
-                          ButtonSegment(value: 6, label: Text('6 wk')),
-                          ButtonSegment(value: 8, label: Text('8 wk')),
-                        ],
-                        selected: {_blockWeeks},
-                        onSelectionChanged: (s) => setState(() => _blockWeeks = s.first),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Beginner'),
-                      selected: _skillLevel == 1,
-                      onSelected: (_) => setState(() => _skillLevel = 1),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Intermediate'),
-                      selected: _skillLevel == 2,
-                      onSelected: (_) => setState(() => _skillLevel = 2),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Advanced'),
-                      selected: _skillLevel == 3,
-                      onSelected: (_) => setState(() => _skillLevel = 3),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Low Variance'),
-                      selected: _liftVariance == 15,
-                      onSelected: (_) => setState(() => _liftVariance = 15),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Medium'),
-                      selected: _liftVariance == 50,
-                      onSelected: (_) => setState(() => _liftVariance = 50),
-                    ),
-                    ChoiceChip(
-                      label: const Text('High Variance'),
-                      selected: _liftVariance == 90,
-                      onSelected: (_) => setState(() => _liftVariance = 90),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_today),
-                  label: Text('Start Date: ${formatIsoDate(_startDate)}'),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _startDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2035),
-                    );
-                    if (picked != null) setState(() => _startDate = picked);
-                  },
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('Generate Preview'),
-                  onPressed: _generate,
                 ),
               ],
             ),
           ),
-        ),
-        if (_preview != null && week != null) ...[
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (var i = 0; i < _preview!.weeks.length; i++)
-                ChoiceChip(
-                  label: Text(
-                    _preview!.weeks[i].isDeload
-                        ? 'W${i + 1} (Deload)'
-                        : 'Week ${i + 1}',
-                  ),
-                  selected: _selectedWeekIdx == i,
-                  onSelected: (_) => setState(() => _selectedWeekIdx = i),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (week.volume.isNotEmpty)
-            Card(
-              child: ExpansionTile(
-                initiallyExpanded: week.volumeConcerns.isNotEmpty,
-                leading: Icon(
-                  week.volumeConcerns.isNotEmpty
-                      ? Icons.warning_amber_rounded
-                      : Icons.bar_chart,
-                  color: week.volumeConcerns.isNotEmpty
-                      ? const Color(0xFFF0B429)
-                      : Theme.of(context).colorScheme.primary,
-                ),
-                title: Text(
-                  week.volumeConcerns.isNotEmpty
-                      ? 'Weekly Volume (${week.volumeConcerns.length} MRV/MEV alert${week.volumeConcerns.length == 1 ? "" : "s"})'
-                      : 'Weekly Volume Check',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final entry in (week.volume.values.toList()
-                          ..sort((a, b) => b.total.compareTo(a.total))))
-                          Chip(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: entry.verdict == 'above_mrv'
-                                ? Theme.of(context).colorScheme.errorContainer
-                                : entry.verdict == 'below_mev'
-                                    ? const Color(0xFFF0B429).withValues(alpha: 0.2)
-                                    : null,
-                            label: Text(
-                              '${entry.muscle.replaceAll("_", " ")}: ${entry.total.toStringAsFixed(1)}'
-                              '${entry.landmark != null ? " / ${entry.landmark!.mrv}" : ""}',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 8),
-          for (final sess in week.sessions)
-            Card(
-              child: ExpansionTile(
-                title: Text(sess.dayLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('${sess.blocks.length} blocks'),
-                children: [
-                  for (final blk in sess.blocks)
-                    for (final item in blk.items)
-                      ListTile(
-                        dense: true,
-                        title: Text(item.exerciseName),
-                        subtitle: Text(
-                          item.reps != null
-                              ? '${item.setCount} × ${item.reps} @ RIR ${item.rir}'
-                              : '${item.setCount} × ${item.durationSec ?? 30}s',
-                        ),
+        const SizedBox(height: 8),
+        for (final sess in week.sessions)
+          Card(
+            child: ExpansionTile(
+              title: Text(sess.dayLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${sess.blocks.length} blocks'),
+              children: [
+                for (final blk in sess.blocks)
+                  for (final item in blk.items)
+                    ListTile(
+                      dense: true,
+                      title: Text(item.exerciseName),
+                      subtitle: Text(
+                        item.reps != null
+                            ? '${item.setCount} × ${item.reps} @ RIR ${item.rir}'
+                            : '${item.setCount} × ${item.durationSec ?? 30}s',
                       ),
-                ],
-              ),
+                    ),
+              ],
             ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            icon: const Icon(Icons.event_available),
-            label: const Text('Schedule to Calendar'),
-            onPressed: _schedule,
           ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          icon: const Icon(Icons.event_available),
+          label: const Text('Schedule to Calendar'),
+          onPressed: _schedule,
+        ),
+      ],
+    ];
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 420,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [configCard],
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: _preview == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_outlined,
+                            size: 40,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Configure your block on the left and tap "Generate Preview" to inspect weeks, volume landmarks, and sessions.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: previewWidgets,
+                  ),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        configCard,
+        if (previewWidgets.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          ...previewWidgets,
         ],
       ],
     );
@@ -642,86 +700,86 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(appPreferencesProvider);
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _GymProfilePicker(),
-                const SizedBox(height: 10),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'hiit', label: Text('HIIT')),
-                    ButtonSegment(value: 'crossfit', label: Text('Benchmarks')),
-                  ],
-                  selected: {_track},
-                  onSelectionChanged: (s) => setState(() => _track = s.first),
-                ),
-                const SizedBox(height: 10),
-                if (_track == 'hiit')
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final m in const [12, 15, 20, 30, 45, 60])
-                        ChoiceChip(
-                          label: Text('${m}m'),
-                          selected: _minutes == m,
-                          onSelected: (_) => setState(() => _minutes = m),
-                        ),
-                    ],
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    value: _benchmarkId == 'daily' ||
-                            widget.defs.benchmarks.any((b) => b.id == _benchmarkId)
-                        ? _benchmarkId
-                        : 'daily',
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Benchmark WOD',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: [
-                      const DropdownMenuItem<String>(
-                        value: 'daily',
-                        child: Text('Daily Roll (Random)'),
-                      ),
-                      for (final b in widget.defs.benchmarks)
-                        DropdownMenuItem<String>(
-                          value: b.id,
-                          child: Text('${b.name} (${b.blockType.replaceAll("_", " ").toUpperCase()})'),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _benchmarkId = v);
-                    },
-                  ),
-                if (prefs.avoidJoints.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Avoiding: ${prefs.avoidJoints.join(", ")}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  icon: const Icon(Icons.casino),
-                  label: const Text('Generate WOD'),
-                  onPressed: _roll,
-                ),
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+
+    final controlsCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _GymProfilePicker(),
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'hiit', label: Text('HIIT')),
+                ButtonSegment(value: 'crossfit', label: Text('Benchmarks')),
               ],
+              selected: {_track},
+              onSelectionChanged: (s) => setState(() => _track = s.first),
             ),
-          ),
+            const SizedBox(height: 10),
+            if (_track == 'hiit')
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final m in const [12, 15, 20, 30, 45, 60])
+                    ChoiceChip(
+                      label: Text('${m}m'),
+                      selected: _minutes == m,
+                      onSelected: (_) => setState(() => _minutes = m),
+                    ),
+                ],
+              )
+            else
+              DropdownButtonFormField<String>(
+                value: _benchmarkId == 'daily' ||
+                        widget.defs.benchmarks.any((b) => b.id == _benchmarkId)
+                    ? _benchmarkId
+                    : 'daily',
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Benchmark WOD',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  const DropdownMenuItem<String>(
+                    value: 'daily',
+                    child: Text('Daily Roll (Random)'),
+                  ),
+                  for (final b in widget.defs.benchmarks)
+                    DropdownMenuItem<String>(
+                      value: b.id,
+                      child: Text('${b.name} (${b.blockType.replaceAll("_", " ").toUpperCase()})'),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _benchmarkId = v);
+                },
+              ),
+            if (prefs.avoidJoints.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Avoiding: ${prefs.avoidJoints.join(", ")}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.casino),
+              label: const Text('Generate WOD'),
+              onPressed: _roll,
+            ),
+          ],
         ),
-        if (_generated != null) ...[
-          const SizedBox(height: 12),
-          Card(
+      ),
+    );
+
+    final wodPreviewCard = _generated == null
+        ? null
+        : Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -847,7 +905,61 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                 ],
               ),
             ),
+          );
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 400,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [controlsCard],
+            ),
           ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: wodPreviewCard == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.casino_outlined,
+                            size: 40,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Pick a duration or benchmark on the left and tap "Generate WOD" to roll a session.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [wodPreviewCard],
+                  ),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        controlsCard,
+        if (wodPreviewCard != null) ...[
+          const SizedBox(height: 12),
+          wodPreviewCard,
         ],
       ],
     );
@@ -876,66 +988,131 @@ class _ClassicPresetsTabState extends ConsumerState<_ClassicPresetsTab> {
       final qOk = q.isEmpty || p.name.toLowerCase().contains(q) || p.summary.toLowerCase().contains(q);
       return catOk && qOk;
     }).toList();
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
+    Widget buildPresetCard(StaticProgramDef preset) {
+      return Card(
+        child: ListTile(
+          title: Text(preset.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text('${preset.category} · ${preset.summary}'),
+          trailing: FilledButton.tonal(
+            onPressed: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: DateTime.now(),
+                firstDate: DateTime(2020),
+                lastDate: DateTime(2035),
+              );
+              if (picked == null) return;
+              final allSessions = preset.weeks.expand((w) => w.sessions).toList();
+              await _persistGeneratedSessions(
+                ref: ref,
+                sessions: allSessions,
+                startDate: picked,
+                source: 'preset',
+                status: 'planned',
+                planId: preset.id,
+              );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Scheduled ${preset.name} (${allSessions.length} days)')),
+                );
+              }
+            },
+            child: const Text('Schedule'),
+          ),
+        ),
+      );
+    }
+
+    final listContent = ListView(
+      padding: EdgeInsets.all(isWide ? 16 : 14),
       children: [
-        TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Search presets…',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          onChanged: (v) => setState(() => _query = v),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final c in categories)
-              ChoiceChip(
-                label: Text(c),
-                selected: _category == c,
-                onSelected: (_) => setState(() => _category = c),
+        if (isWide)
+          Row(
+            children: [
+              SizedBox(
+                width: 320,
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Search presets…',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        for (final preset in filtered)
-          Card(
-            child: ListTile(
-              title: Text(preset.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${preset.category} · ${preset.summary}'),
-              trailing: FilledButton.tonal(
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2035),
-                  );
-                  if (picked == null) return;
-                  final allSessions = preset.weeks.expand((w) => w.sessions).toList();
-                  await _persistGeneratedSessions(
-                    ref: ref,
-                    sessions: allSessions,
-                    startDate: picked,
-                    source: 'preset',
-                    status: 'planned',
-                    planId: preset.id,
-                  );
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Scheduled ${preset.name} (${allSessions.length} days)')),
-                    );
-                  }
-                },
-                child: const Text('Schedule'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final c in categories)
+                      ChoiceChip(
+                        label: Text(c),
+                        selected: _category == c,
+                        onSelected: (_) => setState(() => _category = c),
+                      ),
+                  ],
+                ),
               ),
+            ],
+          )
+        else ...[
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search presets…',
+              border: OutlineInputBorder(),
+              isDense: true,
             ),
+            onChanged: (v) => setState(() => _query = v),
           ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final c in categories)
+                ChoiceChip(
+                  label: Text(c),
+                  selected: _category == c,
+                  onSelected: (_) => setState(() => _category = c),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (isWide)
+          for (var i = 0; i < filtered.length; i += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: buildPresetCard(filtered[i])),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: i + 1 < filtered.length
+                        ? buildPresetCard(filtered[i + 1])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            )
+        else
+          for (final preset in filtered) buildPresetCard(preset),
       ],
+    );
+
+    if (!isWide) return listContent;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1160),
+        child: listContent,
+      ),
     );
   }
 }

@@ -287,6 +287,13 @@ class PlanRequest {
   final List<String> availableDays;
   final int liftVariance;
   final int seed;
+  final Map<String, VolumeLandmarkDef>? landmarkOverrides;
+  final bool enableMesocycleRamp;
+  final bool lockWeekExercises;
+  final bool startWithDeload;
+  final Map<String, double> known1RmKg;
+  final String weightUnit;
+  final double plateIncrement;
 
   const PlanRequest({
     this.styleId = 'hypertrophy',
@@ -300,6 +307,13 @@ class PlanRequest {
     this.availableDays = const ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
     this.liftVariance = 50,
     this.seed = 1337,
+    this.landmarkOverrides,
+    this.enableMesocycleRamp = true,
+    this.lockWeekExercises = true,
+    this.startWithDeload = false,
+    this.known1RmKg = const {},
+    this.weightUnit = 'lb',
+    this.plateIncrement = 5.0,
   });
 }
 
@@ -336,6 +350,8 @@ class GeneratedSetSpec {
   final int? intensityPct;
   final bool isAmrap;
   final List<SetPrescriptionDef> setRamps;
+  final double? targetWeightKg;
+  final String? progressionNote;
 
   const GeneratedSetSpec({
     required this.exerciseId,
@@ -349,6 +365,8 @@ class GeneratedSetSpec {
     this.intensityPct,
     this.isAmrap = false,
     this.setRamps = const [],
+    this.targetWeightKg,
+    this.progressionNote,
   });
 
   factory GeneratedSetSpec.fromJson(Map<String, dynamic> j) => GeneratedSetSpec(
@@ -435,6 +453,8 @@ class GeneratedWeek {
   final List<GeneratedSession> sessions;
   final Map<String, MuscleVolumeReport> volume;
   final List<MuscleVolumeReport> volumeConcerns;
+  final String phaseLabel;
+  final double targetVolumeRatio;
 
   const GeneratedWeek({
     required this.week,
@@ -442,6 +462,8 @@ class GeneratedWeek {
     required this.sessions,
     this.volume = const {},
     this.volumeConcerns = const [],
+    this.phaseLabel = '',
+    this.targetVolumeRatio = 0.0,
   });
 
   factory GeneratedWeek.fromJson(Map<String, dynamic> j) => GeneratedWeek(

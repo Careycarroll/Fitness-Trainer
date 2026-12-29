@@ -8,11 +8,13 @@ import 'package:uuid/uuid.dart';
 import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
+import '../engine/progression_engine.dart';
 import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
 import '../engine/workout_replay.dart';
 import 'app_providers.dart';
 import 'auto_backup_provider.dart';
+import 'progression_provider.dart';
 import 'session_providers.dart';
 import 'settings_provider.dart';
 
@@ -21,12 +23,16 @@ class FinishSummary {
   final double effectiveSets;
   final int prCount;
   final WorkoutReplayData? replay;
+  final int progressedExercisesCount;
+  final ReactiveDeloadAssessment? deloadAssessment;
 
   const FinishSummary({
     required this.completedSets,
     required this.effectiveSets,
     required this.prCount,
     this.replay,
+    this.progressedExercisesCount = 0,
+    this.deloadAssessment,
   });
 }
 
@@ -638,11 +644,92 @@ class LoggerController {
           )
         : null;
 
+    // Propagate closed-loop progression targets to upcoming planned sessions
+    var progressedCount = 0;
+    ReactiveDeloadAssessment? deloadAssessment;
+    if (existing != null && completed.isNotEmpty) {
+      try {
+        final catalog = _ref.read(mergedExerciseCatalogProvider);
+        final exercisePrefs = _ref.read(exercisePrefsProvider);
+        final unit = _prefs.weightUnit;
+        final plateInc =
+            unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
+        final allCompletedHistory =
+            await _repo.watchCompletedSetsWithDate().first;
+        final historySnaps = buildExerciseHistorySnapshots(allCompletedHistory);
+
+        final upcoming = sessions
+            .where((s) =>
+                s.status == 'planned' &&
+                s.id != existing.id &&
+                s.date.compareTo(existing.date) > 0)
+            .toList()
+          ..sort((a, b) {
+            final aSame = a.planId != null && a.planId == existing.planId ? 0 : 1;
+            final bSame = b.planId != null && b.planId == existing.planId ? 0 : 1;
+            if (aSame != bSame) return aSame.compareTo(bSame);
+            return a.date.compareTo(b.date);
+          });
+
+        if (upcoming.isNotEmpty) {
+          final targetSession = upcoming.first;
+          final targetSets = await _repo.watchSets(targetSession.id).first;
+          final doneExIds = completed
+              .where((s) => s.setType != 'warmup' && s.parentSetId == null)
+              .map((s) => s.exerciseId)
+              .toSet();
+          final toUpdate = <LoggedSetsCompanion>[];
+          for (final exId in doneExIds) {
+            final ex = catalog[exId];
+            if (ex == null) continue;
+            final matching = targetSets
+                .where((s) =>
+                    s.exerciseId == exId &&
+                    s.isComplete == 0 &&
+                    s.setType != 'warmup' &&
+                    s.parentSetId == null)
+                .toList();
+            if (matching.isEmpty) continue;
+            final repTarget = matching.first.reps ?? 8;
+            final rx = ProgressionEngine.prescribeNext(
+              exercise: ex,
+              history: historySnaps[exId] ?? const [],
+              repMin: repTarget,
+              repMax: repTarget + 4,
+              targetRir: _prefs.defaultRir,
+              unit: unit,
+              customStep: exercisePrefs[exId]?.stepForUnit(unit),
+              defaultPlateIncrement: plateInc,
+            );
+            if (rx.targetWeightKg == null &&
+                rx.action == ProgressionAction.unseeded) {
+              continue;
+            }
+            for (final s in matching) {
+              toUpdate.add(s.toCompanion(false).copyWith(
+                    weightKg: Value(rx.targetWeightKg),
+                    reps: Value(rx.targetReps),
+                  ));
+            }
+            progressedCount++;
+          }
+          if (toUpdate.isNotEmpty) {
+            await _repo.upsertSets(toUpdate);
+          }
+        }
+        deloadAssessment = _ref.read(reactiveDeloadProvider);
+      } catch (_) {
+        // Non-fatal: finishing the workout must always succeed.
+      }
+    }
+
     return FinishSummary(
       completedSets: completed.length,
       effectiveSets: effective,
       prCount: prCount,
       replay: replay,
+      progressedExercisesCount: progressedCount,
+      deloadAssessment: deloadAssessment,
     );
   }
 
