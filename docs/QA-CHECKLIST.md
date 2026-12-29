@@ -338,3 +338,24 @@
   - Open **Meals** and verify the **Adaptive TDEE** card renders `Cut` / `Maintain` / `Lean Bulk` mode selection, reports data readiness (requires `>= 7` logged days ≥500 kcal & `>= 4` weigh-ins over `>= 10` days), and exposes 1-tap **Apply Suggested** once ready.
   - Confirm **Trends** supports the new **Nutrition** card metrics (`calories`, `protein`, `macro_adherence`, `adaptive_tdee`), and verify **Live Fatigue & MRV Budget** shows a nutrition recovery-budget badge when the TDEE multiplier differs from `1.0`.
   - Run `flutter test test/engine/load_translation_engine_test.dart test/engine/autoregulation_engine_test.dart test/engine/conditioning_pacer_test.dart test/engine/food_staples_and_tdee_test.dart test/ui/wave_c_widgets_test.dart`.
+
+## BYOK AI Coach, Quick-Logger & Weekly Digest (M22 Wave D: #278, #281, #282)
+- [ ] **Optional In-App BYOK AI Coach Drawer (`#278`):**
+  - Open **AI Coach** from the wide `NavigationRail` bottom sparkle button, compact **More** sheet, or Command Palette (`⌘K` → `Open AI Coach`); verify the unconfigured privacy empty state renders when provider is `Off` and routes cleanly to **Settings**.
+  - In **Settings → Preferences → AI Coach (Optional BYOK)**, select `Gemini`, `OpenAI`, `Anthropic`, or `Local Ollama`, paste a key/token, tap **Save to Keychain**, confirm the green `Stored in OS Keychain` badge appears, and verify **Test Connection** succeeds (or displays a `SecretRedactor`-scrubbed error with no leaked keys).
+  - Verify `ByokUrlValidator` rejects plain HTTP for cloud providers and public hosts while permitting HTTP Ollama on `localhost`, `127.0.0.1`, `10.0.2.2`, `.local`, and RFC-1918 LAN IPs.
+  - Toggle privacy switches (`Workouts & PRs`, `Nutrition & Macros`, `Joint Avoids & Equipment`) and click **Inspect Context** in the drawer header to confirm disabled sections are omitted.
+  - Send a quick prompt or custom chat turn (and verify `Cmd+Enter` / `Ctrl+Enter` submits on desktop, copy reply works, and **Clear Chat** resets history).
+  - Confirm outbound requests succeed on a fresh macOS build (`com.apple.security.network.client`) and Android build (`INTERNET` permission + `network_security_config.xml`).
+- [ ] **Natural-Language Quick-Logger & Custom Saved Foods (`#281`):**
+  - In **Meals → Saved Foods**, tap **Save Food** to add a custom item with aliases (e.g., `"Optimum Nutrition Whey"`, aliases `"my whey, protein shake"`, `30g`), tap its chip to log with `0.5×` / `1×` / `1.5×` / `2×` multipliers, and confirm it persists under `user_settings['saved_foods']`.
+  - Tap **Quick Log** (`Icons.bolt_outlined`) from **Log Home**, **Meals**, or Command Palette (`⌘K`).
+  - **Workout mode:** enter `"bench press 3x8 @ 185lb rir 2\nrdl 135x10, 155x8\nplank 3x60s"`, tap **Parse**, confirm the `Offline` chip appears with matched exercises/sets, verify nothing writes to the DB until **Save to Log** is tapped, and confirm the saved session appears with the active gym profile.
+  - **Meal mode:** enter `"breakfast: 2 scoops my whey + 2 eggs + 200g chicken breast"`, tap **Parse**, verify `Saved Food` and `Staple` badges match (including plural `"eggs"` → `"egg"`), adjust meal slot if desired, and tap **Log Meal(s)**.
+  - With BYOK configured, enter an unmatched phrase (or tap **Parse with AI**) and confirm `AI est.` items show **Also save to Custom Foods** checkbox with clamped macro ranges.
+- [ ] **Weekly Training & Health Digest (`#282`):**
+  - Confirm **Weekly Digest** appears on **Log Home** when the most recent completed week has `>= 1` completed workout or logged meals, displaying Sessions, Tonnage delta, PRs, and Protein/Readiness pills plus top focus bullets.
+  - Tap the card to open the detail sheet and inspect full **Key Takeaways**, **Personal Records**, **Volume Alerts** (`MRV`/`MEV`), and **Nutrition Summary**; when BYOK is enabled, confirm **Generate AI Coach Summary** is strictly opt-in and caches per `weekKey` (retaining last 4 weeks).
+  - Tap **Dismiss (`×`)** on the card and verify it stays hidden for that `weekKey` across restarts.
+  - Verify **Weekly Digest Notification** toggle in **Settings → Preferences** defaults **ON** and triggers at most one alert notification per completed ISO week.
+  - Run `flutter test test/services/byok_ai_client_test.dart test/engine/quick_log_parser_test.dart test/engine/weekly_digest_engine_test.dart test/ui/wave_d_widgets_test.dart`.
