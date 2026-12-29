@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/data_repository.dart';
+import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
 import '../ui/theme/app_theme.dart';
 import 'app_providers.dart';
@@ -23,6 +24,13 @@ class AppPreferencesState {
   final double barWeightKg;
   final int dropSetPct;
   final bool timerBuzzerEnabled;
+  final bool timerVoiceEnabled;
+  final bool timerNotificationsEnabled;
+  final int wodPrepSec;
+  final bool keepScreenOn;
+  final bool hapticsEnabled;
+  final bool volumeKeyCompleteEnabled;
+  final bool promptReadinessOnStart;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -40,6 +48,13 @@ class AppPreferencesState {
     this.barWeightKg = 20.0,
     this.dropSetPct = 20,
     this.timerBuzzerEnabled = true,
+    this.timerVoiceEnabled = true,
+    this.timerNotificationsEnabled = true,
+    this.wodPrepSec = 5,
+    this.keepScreenOn = true,
+    this.hapticsEnabled = true,
+    this.volumeKeyCompleteEnabled = false,
+    this.promptReadinessOnStart = true,
   });
 
   AppPreferencesState copyWith({
@@ -58,6 +73,13 @@ class AppPreferencesState {
     double? barWeightKg,
     int? dropSetPct,
     bool? timerBuzzerEnabled,
+    bool? timerVoiceEnabled,
+    bool? timerNotificationsEnabled,
+    int? wodPrepSec,
+    bool? keepScreenOn,
+    bool? hapticsEnabled,
+    bool? volumeKeyCompleteEnabled,
+    bool? promptReadinessOnStart,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -75,6 +97,16 @@ class AppPreferencesState {
         barWeightKg: barWeightKg ?? this.barWeightKg,
         dropSetPct: dropSetPct ?? this.dropSetPct,
         timerBuzzerEnabled: timerBuzzerEnabled ?? this.timerBuzzerEnabled,
+        timerVoiceEnabled: timerVoiceEnabled ?? this.timerVoiceEnabled,
+        timerNotificationsEnabled:
+            timerNotificationsEnabled ?? this.timerNotificationsEnabled,
+        wodPrepSec: wodPrepSec ?? this.wodPrepSec,
+        keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+        hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+        volumeKeyCompleteEnabled:
+            volumeKeyCompleteEnabled ?? this.volumeKeyCompleteEnabled,
+        promptReadinessOnStart:
+            promptReadinessOnStart ?? this.promptReadinessOnStart,
       );
 
   Map<String, dynamic> toPrefsJson() => {
@@ -96,6 +128,13 @@ class AppPreferencesState {
         'barWeightKg': barWeightKg,
         'dropSetPct': dropSetPct,
         'timerBuzzerEnabled': timerBuzzerEnabled,
+        'timerVoiceEnabled': timerVoiceEnabled,
+        'timerNotificationsEnabled': timerNotificationsEnabled,
+        'wodPrepSec': wodPrepSec,
+        'keepScreenOn': keepScreenOn,
+        'hapticsEnabled': hapticsEnabled,
+        'volumeKeyCompleteEnabled': volumeKeyCompleteEnabled,
+        'promptReadinessOnStart': promptReadinessOnStart,
       };
 }
 
@@ -138,6 +177,16 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           barWeightKg: (j['barWeightKg'] as num?)?.toDouble() ?? next.barWeightKg,
           dropSetPct: (j['dropSetPct'] as num?)?.toInt() ?? next.dropSetPct,
           timerBuzzerEnabled: (j['timerBuzzerEnabled'] as bool?) ?? next.timerBuzzerEnabled,
+          timerVoiceEnabled: (j['timerVoiceEnabled'] as bool?) ?? next.timerVoiceEnabled,
+          timerNotificationsEnabled:
+              (j['timerNotificationsEnabled'] as bool?) ?? next.timerNotificationsEnabled,
+          wodPrepSec: (j['wodPrepSec'] as num?)?.toInt() ?? next.wodPrepSec,
+          keepScreenOn: (j['keepScreenOn'] as bool?) ?? next.keepScreenOn,
+          hapticsEnabled: (j['hapticsEnabled'] as bool?) ?? next.hapticsEnabled,
+          volumeKeyCompleteEnabled:
+              (j['volumeKeyCompleteEnabled'] as bool?) ?? next.volumeKeyCompleteEnabled,
+          promptReadinessOnStart:
+              (j['promptReadinessOnStart'] as bool?) ?? next.promptReadinessOnStart,
         );
       } catch (_) {}
     }
@@ -230,6 +279,41 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
 
   Future<void> setTimerBuzzerEnabled(bool enabled) async {
     state = state.copyWith(timerBuzzerEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setTimerVoiceEnabled(bool enabled) async {
+    state = state.copyWith(timerVoiceEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setTimerNotificationsEnabled(bool enabled) async {
+    state = state.copyWith(timerNotificationsEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setWodPrepSec(int seconds) async {
+    state = state.copyWith(wodPrepSec: seconds.clamp(0, 30));
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setKeepScreenOn(bool enabled) async {
+    state = state.copyWith(keepScreenOn: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setHapticsEnabled(bool enabled) async {
+    state = state.copyWith(hapticsEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setVolumeKeyCompleteEnabled(bool enabled) async {
+    state = state.copyWith(volumeKeyCompleteEnabled: enabled);
+    await _saveTrainingDefaults();
+  }
+
+  Future<void> setPromptReadinessOnStart(bool enabled) async {
+    state = state.copyWith(promptReadinessOnStart: enabled);
     await _saveTrainingDefaults();
   }
 }
@@ -468,4 +552,140 @@ class VolumeLandmarksNotifier extends StateNotifier<Map<String, MuscleLandmark>>
 final volumeLandmarksProvider =
     StateNotifierProvider<VolumeLandmarksNotifier, Map<String, MuscleLandmark>>((ref) {
   return VolumeLandmarksNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Per-Exercise Preferences (user_settings key: 'exercise_prefs') ----
+
+class ExercisePref {
+  final double? stepLb;
+  final double? stepKg;
+  final bool? countBoth;
+
+  const ExercisePref({this.stepLb, this.stepKg, this.countBoth});
+
+  bool get isEmpty => stepLb == null && stepKg == null && countBoth == null;
+  double? stepForUnit(String unit) => unit == 'kg' ? stepKg : stepLb;
+
+  Map<String, dynamic> toJson() => {
+        if (stepLb != null) 'stepLb': stepLb,
+        if (stepKg != null) 'stepKg': stepKg,
+        if (countBoth != null) 'countBoth': countBoth,
+      };
+
+  factory ExercisePref.fromJson(Map<String, dynamic> j) => ExercisePref(
+        stepLb: (j['stepLb'] as num?)?.toDouble(),
+        stepKg: (j['stepKg'] as num?)?.toDouble(),
+        countBoth: j['countBoth'] as bool?,
+      );
+}
+
+class ExercisePrefsNotifier extends StateNotifier<Map<String, ExercisePref>> {
+  ExercisePrefsNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('exercise_prefs');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map(
+          (k, v) => MapEntry(k, ExercisePref.fromJson(v as Map<String, dynamic>)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setWeightStep(String exerciseId, String unit, double? step) async {
+    final current = state[exerciseId] ?? const ExercisePref();
+    final updated = ExercisePref(
+      stepLb: unit == 'lb' ? step : current.stepLb,
+      stepKg: unit == 'kg' ? step : current.stepKg,
+      countBoth: current.countBoth,
+    );
+    final next = Map<String, ExercisePref>.from(state);
+    if (updated.isEmpty) {
+      next.remove(exerciseId);
+    } else {
+      next[exerciseId] = updated;
+    }
+    state = next;
+    await _save();
+  }
+
+  Future<void> setCountBoth(String exerciseId, bool? countBoth) async {
+    final current = state[exerciseId] ?? const ExercisePref();
+    final updated = ExercisePref(
+      stepLb: current.stepLb,
+      stepKg: current.stepKg,
+      countBoth: countBoth,
+    );
+    final next = Map<String, ExercisePref>.from(state);
+    if (updated.isEmpty) {
+      next.remove(exerciseId);
+    } else {
+      next[exerciseId] = updated;
+    }
+    state = next;
+    await _save();
+  }
+
+  Future<void> _save() => _repo.setSetting(
+        'exercise_prefs',
+        jsonEncode(state.map((k, v) => MapEntry(k, v.toJson()))),
+      );
+}
+
+final exercisePrefsProvider =
+    StateNotifierProvider<ExercisePrefsNotifier, Map<String, ExercisePref>>((ref) {
+  return ExercisePrefsNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Pre-Workout Readiness Check-Ins (user_settings key: 'readiness_checkins') ----
+
+class ReadinessNotifier extends StateNotifier<Map<String, ReadinessCheckIn>> {
+  ReadinessNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('readiness_checkins');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map(
+          (k, v) => MapEntry(k, ReadinessCheckIn.fromJson(v as Map<String, dynamic>)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> saveCheckIn(ReadinessCheckIn entry) async {
+    final next = Map<String, ReadinessCheckIn>.from(state)
+      ..[entry.sessionId] = entry;
+    state = next;
+    await _save();
+  }
+
+  Future<void> deleteCheckIn(String sessionId) async {
+    final next = Map<String, ReadinessCheckIn>.from(state)..remove(sessionId);
+    state = next;
+    await _save();
+  }
+
+  Future<void> _save() => _repo.setSetting(
+        'readiness_checkins',
+        jsonEncode(state.map((k, v) => MapEntry(k, v.toJson()))),
+      );
+}
+
+final readinessProvider =
+    StateNotifierProvider<ReadinessNotifier, Map<String, ReadinessCheckIn>>((ref) {
+  return ReadinessNotifier(ref.watch(dataRepositoryProvider));
 });

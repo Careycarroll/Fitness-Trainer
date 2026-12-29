@@ -82,17 +82,23 @@ void main() {
     // Barbell inline plate math shown on Focus mode
     expect(find.textContaining('45 per side on a 45 lb bar'), findsOneWidget);
 
-    // Switch to List mode and verify split steppers
+    // Switch to List mode via ⋮ modal and verify split steppers
+    await tester.tap(find.byTooltip('View & Workout Options'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('List'));
     await tester.pumpAndSettle();
     expect(find.textContaining('45 per side on a 45 lb bar'), findsOneWidget);
 
-    // Switch to Card mode
+    // Switch to Card mode via ⋮ modal
+    await tester.tap(find.byTooltip('View & Workout Options'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
     expect(find.text('Add Set'), findsOneWidget);
 
-    // Back to Focus mode: increment weight and complete set to start rest timer
+    // Back to Focus mode via ⋮ modal: increment weight and complete set to start rest timer
+    await tester.tap(find.byTooltip('View & Workout Options'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Focus'));
     await tester.pumpAndSettle();
 
@@ -101,7 +107,7 @@ void main() {
     expect(find.text('140'), findsOneWidget);
 
     await tester.tap(find.text('Complete Set'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     expect(find.textContaining('Rest '), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);

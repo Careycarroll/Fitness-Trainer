@@ -28,10 +28,12 @@ void main() {
     await tester.tap(find.text('+ Start Empty Workout'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Finish'), findsOneWidget);
+    await tester.tap(find.byTooltip('View & Workout Options'));
+    await tester.pumpAndSettle();
     expect(find.text('Focus'), findsOneWidget);
     expect(find.text('List'), findsOneWidget);
     expect(find.text('Card'), findsOneWidget);
-    expect(find.text('Finish'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

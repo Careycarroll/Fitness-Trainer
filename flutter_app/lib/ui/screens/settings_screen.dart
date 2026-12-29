@@ -16,6 +16,7 @@ import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/audio_cue_service.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -317,244 +318,279 @@ class _GymEquipmentTabState extends ConsumerState<_GymEquipmentTab> {
         }
 
         final q = _query.trim().toLowerCase();
+        final isWide = MediaQuery.sizeOf(context).width >= 840;
+
+        final profilePaneWidgets = <Widget>[
+          const _MyProfileCard(),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Gym Profiles', style: Theme.of(context).textTheme.titleMedium),
+              ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('New Gym'),
+                onPressed: () async {
+                  final result = await _promptNewProfile(context, profiles, active);
+                  if (result == null || result.name.trim().isEmpty) return;
+                  final id = 'custom-${const Uuid().v4().substring(0, 8)}';
+                  final sorted = result.equipment.toSet().toList()..sort();
+                  await repo.upsertProfile(
+                    EquipmentProfilesCompanion.insert(
+                      id: id,
+                      name: result.name.trim(),
+                      availableJson: Value(jsonEncode(sorted)),
+                      isCustom: const Value(true),
+                      isActive: const Value(false),
+                      updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                    ),
+                  );
+                  await repo.setActiveProfile(id);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in profiles)
+                ChoiceChip(
+                  label: Text('${p.name} (${_decodeEquip(p.availableJson).length})'),
+                  selected: p.isActive,
+                  onSelected: (_) => repo.setActiveProfile(p.id),
+                ),
+            ],
+          ),
+          if (active != null) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            active.name,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            matchingExerciseCount != null
+                                ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
+                                : '${activeEquip.length} / $totalCount items selected',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Rename gym profile',
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: () async {
+                        final renamed = await _promptRenameProfile(context, active.name);
+                        if (renamed == null || renamed.trim().isEmpty) return;
+                        await repo.upsertProfile(
+                          EquipmentProfilesCompanion(
+                            id: Value(active.id),
+                            name: Value(renamed.trim()),
+                            availableJson: Value(active.availableJson),
+                            isCustom: Value(active.isCustom),
+                            isActive: Value(active.isActive),
+                            updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
+                          ),
+                        );
+                      },
+                    ),
+                    if (profiles.length > 1)
+                      IconButton(
+                        tooltip: 'Delete gym profile',
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Delete Gym Profile?'),
+                              content: Text('Remove "${active.name}"? This cannot be undone.'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true) {
+                            await repo.deleteProfile(active.id);
+                          }
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ];
+
+        final equipmentPaneWidgets = <Widget>[
+          if (active != null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Search equipment (e.g. smith, rower, cable)…',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
+                    ),
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: const Text('Selected'),
+                  selected: _selectedOnly,
+                  onSelected: (v) => setState(() => _selectedOnly = v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final cat in allCategories) ...[
+              () {
+                final filtered = cat.items.where((eq) {
+                  if (_selectedOnly && !activeEquip.contains(eq)) return false;
+                  if (q.isEmpty) return true;
+                  final label = _formatLabel(eq).toLowerCase();
+                  return label.contains(q) || eq.toLowerCase().contains(q);
+                }).toList();
+
+                if (filtered.isEmpty) return const SizedBox.shrink();
+
+                final selectedInCat = cat.items.where(activeEquip.contains).length;
+                final allSelectedInCat = selectedInCat == cat.items.length;
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    key: PageStorageKey('equip_cat_${cat.title}_${q.isNotEmpty || _selectedOnly}'),
+                    initiallyExpanded:
+                        q.isNotEmpty || _selectedOnly || cat.title == 'Free Weights & Bars',
+                    leading: Icon(cat.icon, size: 20),
+                    title: Text(
+                      cat.title,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text('$selectedInCat / ${cat.items.length} selected'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () {
+                            final updated = Set<String>.from(activeEquip);
+                            if (allSelectedInCat) {
+                              updated.removeAll(cat.items);
+                            } else {
+                              updated.addAll(cat.items);
+                            }
+                            _saveProfileEquip(active, updated);
+                          },
+                          child: Text(allSelectedInCat ? 'Clear' : 'All'),
+                        ),
+                        const Icon(Icons.expand_more),
+                      ],
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final eq in filtered)
+                                FilterChip(
+                                  label: Text(_formatLabel(eq)),
+                                  selected: activeEquip.contains(eq),
+                                  onSelected: (selected) {
+                                    final updated = Set<String>.from(activeEquip);
+                                    if (selected) {
+                                      updated.add(eq);
+                                    } else {
+                                      updated.remove(eq);
+                                    }
+                                    _saveProfileEquip(active, updated);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }(),
+            ],
+          ],
+        ];
+
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 390,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: profilePaneWidgets,
+                ),
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: equipmentPaneWidgets,
+                ),
+              ),
+            ],
+          );
+        }
 
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const _MyProfileCard(),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Gym Profiles', style: Theme.of(context).textTheme.titleMedium),
-                ),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New Gym'),
-                  onPressed: () async {
-                    final result = await _promptNewProfile(context, profiles, active);
-                    if (result == null || result.name.trim().isEmpty) return;
-                    final id = 'custom-${const Uuid().v4().substring(0, 8)}';
-                    final sorted = result.equipment.toSet().toList()..sort();
-                    await repo.upsertProfile(
-                      EquipmentProfilesCompanion.insert(
-                        id: id,
-                        name: result.name.trim(),
-                        availableJson: Value(jsonEncode(sorted)),
-                        isCustom: const Value(true),
-                        isActive: const Value(false),
-                        updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                      ),
-                    );
-                    await repo.setActiveProfile(id);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final p in profiles)
-                  ChoiceChip(
-                    label: Text('${p.name} (${_decodeEquip(p.availableJson).length})'),
-                    selected: p.isActive,
-                    onSelected: (_) => repo.setActiveProfile(p.id),
-                  ),
-              ],
-            ),
-            if (active != null) ...[
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              active.name,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              matchingExerciseCount != null
-                                  ? '${activeEquip.length} / $totalCount items · $matchingExerciseCount exercises available'
-                                  : '${activeEquip.length} / $totalCount items selected',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Rename gym profile',
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        onPressed: () async {
-                          final renamed = await _promptRenameProfile(context, active.name);
-                          if (renamed == null || renamed.trim().isEmpty) return;
-                          await repo.upsertProfile(
-                            EquipmentProfilesCompanion(
-                              id: Value(active.id),
-                              name: Value(renamed.trim()),
-                              availableJson: Value(active.availableJson),
-                              isCustom: Value(active.isCustom),
-                              isActive: Value(active.isActive),
-                              updatedAt: Value(DateTime.now().toUtc().toIso8601String()),
-                            ),
-                          );
-                        },
-                      ),
-                      if (profiles.length > 1)
-                        IconButton(
-                          tooltip: 'Delete gym profile',
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('Delete Gym Profile?'),
-                                content: Text('Remove "${active.name}"? This cannot be undone.'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.of(ctx).pop(false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.of(ctx).pop(true),
-                                    child: const Text('Delete'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (confirmed == true) {
-                              await repo.deleteProfile(active.id);
-                            }
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            ...profilePaneWidgets,
+            if (equipmentPaneWidgets.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Search equipment (e.g. smith, rower, cable)…',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() => _query = '');
-                                },
-                              ),
-                      ),
-                      onChanged: (v) => setState(() => _query = v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    label: const Text('Selected'),
-                    selected: _selectedOnly,
-                    onSelected: (v) => setState(() => _selectedOnly = v),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (final cat in allCategories) ...[
-                () {
-                  final filtered = cat.items.where((eq) {
-                    if (_selectedOnly && !activeEquip.contains(eq)) return false;
-                    if (q.isEmpty) return true;
-                    final label = _formatLabel(eq).toLowerCase();
-                    return label.contains(q) || eq.toLowerCase().contains(q);
-                  }).toList();
-
-                  if (filtered.isEmpty) return const SizedBox.shrink();
-
-                  final selectedInCat = cat.items.where(activeEquip.contains).length;
-                  final allSelectedInCat = selectedInCat == cat.items.length;
-
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    clipBehavior: Clip.antiAlias,
-                    child: ExpansionTile(
-                      key: PageStorageKey('equip_cat_${cat.title}_${q.isNotEmpty || _selectedOnly}'),
-                      initiallyExpanded:
-                          q.isNotEmpty || _selectedOnly || cat.title == 'Free Weights & Bars',
-                      leading: Icon(cat.icon, size: 20),
-                      title: Text(
-                        cat.title,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text('$selectedInCat / ${cat.items.length} selected'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            onPressed: () {
-                              final updated = Set<String>.from(activeEquip);
-                              if (allSelectedInCat) {
-                                updated.removeAll(cat.items);
-                              } else {
-                                updated.addAll(cat.items);
-                              }
-                              _saveProfileEquip(active, updated);
-                            },
-                            child: Text(allSelectedInCat ? 'Clear' : 'All'),
-                          ),
-                          const Icon(Icons.expand_more),
-                        ],
-                      ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final eq in filtered)
-                                  FilterChip(
-                                    label: Text(_formatLabel(eq)),
-                                    selected: activeEquip.contains(eq),
-                                    onSelected: (selected) {
-                                      final updated = Set<String>.from(activeEquip);
-                                      if (selected) {
-                                        updated.add(eq);
-                                      } else {
-                                        updated.remove(eq);
-                                      }
-                                      _saveProfileEquip(active, updated);
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }(),
-              ],
+              ...equipmentPaneWidgets,
             ],
           ],
         );
@@ -833,428 +869,533 @@ class _DefaultsTabState extends ConsumerState<_DefaultsTab> {
     final lmNotifier = ref.read(volumeLandmarksProvider.notifier);
     final unit = prefs.weightUnit;
 
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+
+    final trainingDefaultsCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Training & Bar Defaults', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Text('Rest Timer:'),
+                const Spacer(),
+                IconButton.outlined(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec - 15),
+                  icon: const Icon(Icons.remove, size: 18),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text('${prefs.defaultRestSec}s', style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                IconButton.outlined(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec + 15),
+                  icon: const Icon(Icons.add, size: 18),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                const Text('Target RIR:'),
+                const Spacer(),
+                IconButton.outlined(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.setDefaultRir(prefs.defaultRir - 0.5),
+                  icon: const Icon(Icons.remove, size: 18),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(prefs.defaultRir.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                IconButton.outlined(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => notifier.setDefaultRir(prefs.defaultRir + 0.5),
+                  icon: const Icon(Icons.add, size: 18),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text('Plate Increment', style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 6,
+              children: unit == 'kg'
+                  ? [
+                      for (final v in const [1.25, 2.5, 5.0])
+                        ChoiceChip(
+                          label: Text('$v kg'),
+                          selected: prefs.plateIncrementKg == v,
+                          onSelected: (_) => notifier.setPlateIncrementKg(v),
+                        ),
+                    ]
+                  : [
+                      for (final v in const [2.5, 5.0, 10.0])
+                        ChoiceChip(
+                          label: Text('$v lb'),
+                          selected: prefs.plateIncrementLb == v,
+                          onSelected: (_) => notifier.setPlateIncrementLb(v),
+                        ),
+                    ],
+            ),
+            const SizedBox(height: 6),
+            Text('Barbell Weight', style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 6,
+              children: unit == 'kg'
+                  ? [
+                      for (final v in const [20.0, 15.0])
+                        ChoiceChip(
+                          label: Text('${v.round()} kg'),
+                          selected: prefs.barWeightKg == v,
+                          onSelected: (_) => notifier.setBarWeightKg(v),
+                        ),
+                    ]
+                  : [
+                      for (final v in const [45.0, 35.0])
+                        ChoiceChip(
+                          label: Text('${v.round()} lb'),
+                          selected: prefs.barWeightLb == v,
+                          onSelected: (_) => notifier.setBarWeightLb(v),
+                        ),
+                    ],
+            ),
+            const SizedBox(height: 6),
+            Text('Drop-Set Reduction', style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final pct in const [15, 20, 25])
+                  ChoiceChip(
+                    label: Text('$pct%'),
+                    selected: prefs.dropSetPct == pct,
+                    onSelected: (_) => notifier.setDropSetPct(pct),
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Timer Voiceover (TTS)'),
+              subtitle: const Text('Announces exercises & 5-second countdowns'),
+              value: prefs.timerVoiceEnabled,
+              onChanged: notifier.setTimerVoiceEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Timer Buzzer / Haptic Alert'),
+              value: prefs.timerBuzzerEnabled,
+              onChanged: notifier.setTimerBuzzerEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Timer Notifications'),
+              subtitle: const Text('Lock-screen countdown & completion alerts'),
+              value: prefs.timerNotificationsEnabled,
+              onChanged: (enabled) async {
+                await notifier.setTimerNotificationsEnabled(enabled);
+                if (enabled) {
+                  await ref.read(audioCueServiceProvider).requestNotificationPermission();
+                }
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Keep Screen Awake (Workouts)'),
+              subtitle: const Text('Prevents display sleep while logging sets'),
+              value: prefs.keepScreenOn,
+              onChanged: notifier.setKeepScreenOn,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Haptic Feedback'),
+              subtitle: const Text('Tactile taps on steppers, set completions & PRs'),
+              value: prefs.hapticsEnabled,
+              onChanged: notifier.setHapticsEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Volume-Down Completes Set (Android)'),
+              subtitle: const Text('Press hardware Volume Down to check off focused set'),
+              value: prefs.volumeKeyCompleteEnabled,
+              onChanged: notifier.setVolumeKeyCompleteEnabled,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Pre-Workout Readiness Check-In'),
+              subtitle: const Text('Prompt for Sleep, Soreness & Energy before planned workouts'),
+              value: prefs.promptReadinessOnStart,
+              onChanged: notifier.setPromptReadinessOnStart,
+            ),
+            const SizedBox(height: 6),
+            Text('WOD Prep Countdown', style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final sec in const [0, 3, 5, 10])
+                  ChoiceChip(
+                    label: Text(sec == 0 ? 'Off' : '${sec}s'),
+                    selected: prefs.wodPrepSec == sec,
+                    onSelected: (_) => notifier.setWodPrepSec(sec),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Avoid Joints', style: Theme.of(context).textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final joint in _joints)
+                  FilterChip(
+                    label: Text(joint.replaceAll('_', ' ')),
+                    selected: prefs.avoidJoints.contains(joint),
+                    onSelected: (_) => notifier.toggleAvoidJoint(joint),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final plannerDefaultsCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Planner Defaults', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            if (defs != null && defs.styles.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                value: defs.styles.any((s) => s.id == pd.styleId)
+                    ? pd.styleId
+                    : defs.styles.first.id,
+                decoration: const InputDecoration(
+                  labelText: 'Default Training Style',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: defs.styles
+                    .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) pdNotifier.update(pd.copyWith(styleId: v));
+                },
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                value: pd.splitId,
+                decoration: const InputDecoration(
+                  labelText: 'Default Split',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Auto')),
+                  ...defs.splits.map(
+                    (s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.name)),
+                  ),
+                ],
+                onChanged: (v) => pdNotifier.update(
+                  v == null ? pd.copyWith(clearSplit: true) : pd.copyWith(splitId: v),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Text('Days / Week: ${pd.daysPerWeek}', style: Theme.of(context).textTheme.labelMedium),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 2, label: Text('2')),
+                ButtonSegment(value: 3, label: Text('3')),
+                ButtonSegment(value: 4, label: Text('4')),
+                ButtonSegment(value: 5, label: Text('5')),
+                ButtonSegment(value: 6, label: Text('6')),
+              ],
+              selected: {pd.daysPerWeek.clamp(2, 6)},
+              onSelectionChanged: (s) => pdNotifier.update(pd.copyWith(daysPerWeek: s.first)),
+            ),
+            const SizedBox(height: 8),
+            Text('Preferred Days', style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (var i = 1; i <= 7; i++)
+                  FilterChip(
+                    label: Text(_dayLabels[i - 1]),
+                    selected: pd.availableDays.contains(i),
+                    onSelected: (sel) {
+                      final next = List<int>.from(pd.availableDays);
+                      if (sel && !next.contains(i)) {
+                        next.add(i);
+                        next.sort();
+                      } else if (!sel && next.length > 1) {
+                        next.remove(i);
+                      }
+                      pdNotifier.update(pd.copyWith(availableDays: next));
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 4, label: Text('4 wk')),
+                ButtonSegment(value: 6, label: Text('6 wk')),
+                ButtonSegment(value: 8, label: Text('8 wk')),
+              ],
+              selected: {const [4, 6, 8].contains(pd.blockWeeks) ? pd.blockWeeks : 4},
+              onSelectionChanged: (s) => pdNotifier.update(pd.copyWith(blockWeeks: s.first)),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('Beginner'),
+                  selected: pd.skillLevel == 1,
+                  onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 1)),
+                ),
+                ChoiceChip(
+                  label: const Text('Intermediate'),
+                  selected: pd.skillLevel == 2,
+                  onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 2)),
+                ),
+                ChoiceChip(
+                  label: const Text('Advanced'),
+                  selected: pd.skillLevel == 3,
+                  onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 3)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final knownMaxesCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Known 1RM Maxes',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final sets = ref.read(completedSetsWithDateProvider).valueOrNull ?? const [];
+                    final count = await maxesNotifier.syncFromHistory(sets);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Synced $count 1RM(s) from history.')),
+                      );
+                    }
+                  },
+                  child: const Text('Sync'),
+                ),
+                FilledButton.tonal(
+                  onPressed: () => _add1RmDialog(context, ref, exercises, unit),
+                  child: const Text('+ Add'),
+                ),
+              ],
+            ),
+            if (maxes.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text('No 1RM maxes saved yet. Tap + Add or Sync.'),
+              )
+            else
+              for (final entry in maxes.entries)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(exercises[entry.key]?.name ?? entry.key.replaceAll('-', ' ')),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(entry.value, unit))} $unit',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => maxesNotifier.deleteKnownMax(entry.key),
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+
+    final volumeLandmarksCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Volume Landmarks (Weekly Sets)',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: _selectedMuscle,
+              decoration: const InputDecoration(
+                labelText: 'Muscle',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: kLandmarkMuscles
+                  .map((m) => DropdownMenuItem(value: m, child: Text(m.replaceAll('_', ' '))))
+                  .toList(),
+              onChanged: (m) {
+                if (m == null) return;
+                setState(() {
+                  _selectedMuscle = m;
+                  _syncLandmarkFields(landmarks, m);
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _mvCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MV', border: OutlineInputBorder(), isDense: true),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _mevCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MEV', border: OutlineInputBorder(), isDense: true),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _mavCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MAV', border: OutlineInputBorder(), isDense: true),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _mrvCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MRV', border: OutlineInputBorder(), isDense: true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () async {
+                      final lm = MuscleLandmark(
+                        mv: int.tryParse(_mvCtrl.text) ?? 4,
+                        mev: int.tryParse(_mevCtrl.text) ?? 8,
+                        mav: int.tryParse(_mavCtrl.text) ?? 14,
+                        mrv: int.tryParse(_mrvCtrl.text) ?? 20,
+                      );
+                      await lmNotifier.saveLandmark(_selectedMuscle, lm);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Saved landmarks for $_selectedMuscle')),
+                        );
+                      }
+                    },
+                    child: const Text('Save'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      await lmNotifier.resetLandmark(_selectedMuscle);
+                      _syncLandmarkFields(const {}, _selectedMuscle);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Reset $_selectedMuscle landmarks')),
+                        );
+                      }
+                    },
+                    child: const Text('Reset'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (isWide) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1160),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        trainingDefaultsCard,
+                        const SizedBox(height: 12),
+                        knownMaxesCard,
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        plannerDefaultsCard,
+                        const SizedBox(height: 12),
+                        volumeLandmarksCard,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 1. Training & Bar Defaults
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Training & Bar Defaults', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Text('Rest Timer:'),
-                    const Spacer(),
-                    IconButton.outlined(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec - 15),
-                      icon: const Icon(Icons.remove, size: 18),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text('${prefs.defaultRestSec}s', style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    IconButton.outlined(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec + 15),
-                      icon: const Icon(Icons.add, size: 18),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    const Text('Target RIR:'),
-                    const Spacer(),
-                    IconButton.outlined(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => notifier.setDefaultRir(prefs.defaultRir - 0.5),
-                      icon: const Icon(Icons.remove, size: 18),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(prefs.defaultRir.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    IconButton.outlined(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => notifier.setDefaultRir(prefs.defaultRir + 0.5),
-                      icon: const Icon(Icons.add, size: 18),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text('Plate Increment', style: Theme.of(context).textTheme.labelMedium),
-                Wrap(
-                  spacing: 6,
-                  children: unit == 'kg'
-                      ? [
-                          for (final v in const [1.25, 2.5, 5.0])
-                            ChoiceChip(
-                              label: Text('$v kg'),
-                              selected: prefs.plateIncrementKg == v,
-                              onSelected: (_) => notifier.setPlateIncrementKg(v),
-                            ),
-                        ]
-                      : [
-                          for (final v in const [2.5, 5.0, 10.0])
-                            ChoiceChip(
-                              label: Text('$v lb'),
-                              selected: prefs.plateIncrementLb == v,
-                              onSelected: (_) => notifier.setPlateIncrementLb(v),
-                            ),
-                        ],
-                ),
-                const SizedBox(height: 6),
-                Text('Barbell Weight', style: Theme.of(context).textTheme.labelMedium),
-                Wrap(
-                  spacing: 6,
-                  children: unit == 'kg'
-                      ? [
-                          for (final v in const [20.0, 15.0])
-                            ChoiceChip(
-                              label: Text('${v.round()} kg'),
-                              selected: prefs.barWeightKg == v,
-                              onSelected: (_) => notifier.setBarWeightKg(v),
-                            ),
-                        ]
-                      : [
-                          for (final v in const [45.0, 35.0])
-                            ChoiceChip(
-                              label: Text('${v.round()} lb'),
-                              selected: prefs.barWeightLb == v,
-                              onSelected: (_) => notifier.setBarWeightLb(v),
-                            ),
-                        ],
-                ),
-                const SizedBox(height: 6),
-                Text('Drop-Set Reduction', style: Theme.of(context).textTheme.labelMedium),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final pct in const [15, 20, 25])
-                      ChoiceChip(
-                        label: Text('$pct%'),
-                        selected: prefs.dropSetPct == pct,
-                        onSelected: (_) => notifier.setDropSetPct(pct),
-                      ),
-                  ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Timer Buzzer / Haptic Alert'),
-                  value: prefs.timerBuzzerEnabled,
-                  onChanged: notifier.setTimerBuzzerEnabled,
-                ),
-                Text('Avoid Joints', style: Theme.of(context).textTheme.labelMedium),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final joint in _joints)
-                      FilterChip(
-                        label: Text(joint.replaceAll('_', ' ')),
-                        selected: prefs.avoidJoints.contains(joint),
-                        onSelected: (_) => notifier.toggleAvoidJoint(joint),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+        trainingDefaultsCard,
         const SizedBox(height: 12),
-        // 2. Planner Defaults
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Planner Defaults', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                if (defs != null && defs.styles.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    value: defs.styles.any((s) => s.id == pd.styleId)
-                        ? pd.styleId
-                        : defs.styles.first.id,
-                    decoration: const InputDecoration(
-                      labelText: 'Default Training Style',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: defs.styles
-                        .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) pdNotifier.update(pd.copyWith(styleId: v));
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String?>(
-                    value: pd.splitId,
-                    decoration: const InputDecoration(
-                      labelText: 'Default Split',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('Auto')),
-                      ...defs.splits.map(
-                        (s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.name)),
-                      ),
-                    ],
-                    onChanged: (v) => pdNotifier.update(
-                      v == null ? pd.copyWith(clearSplit: true) : pd.copyWith(splitId: v),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Text('Days / Week: ${pd.daysPerWeek}', style: Theme.of(context).textTheme.labelMedium),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 2, label: Text('2')),
-                    ButtonSegment(value: 3, label: Text('3')),
-                    ButtonSegment(value: 4, label: Text('4')),
-                    ButtonSegment(value: 5, label: Text('5')),
-                    ButtonSegment(value: 6, label: Text('6')),
-                  ],
-                  selected: {pd.daysPerWeek.clamp(2, 6)},
-                  onSelectionChanged: (s) => pdNotifier.update(pd.copyWith(daysPerWeek: s.first)),
-                ),
-                const SizedBox(height: 8),
-                Text('Preferred Days', style: Theme.of(context).textTheme.labelMedium),
-                Wrap(
-                  spacing: 4,
-                  children: [
-                    for (var i = 1; i <= 7; i++)
-                      FilterChip(
-                        label: Text(_dayLabels[i - 1]),
-                        selected: pd.availableDays.contains(i),
-                        onSelected: (sel) {
-                          final next = List<int>.from(pd.availableDays);
-                          if (sel && !next.contains(i)) {
-                            next.add(i);
-                            next.sort();
-                          } else if (!sel && next.length > 1) {
-                            next.remove(i);
-                          }
-                          pdNotifier.update(pd.copyWith(availableDays: next));
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 4, label: Text('4 wk')),
-                    ButtonSegment(value: 6, label: Text('6 wk')),
-                    ButtonSegment(value: 8, label: Text('8 wk')),
-                  ],
-                  selected: {const [4, 6, 8].contains(pd.blockWeeks) ? pd.blockWeeks : 4},
-                  onSelectionChanged: (s) => pdNotifier.update(pd.copyWith(blockWeeks: s.first)),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Beginner'),
-                      selected: pd.skillLevel == 1,
-                      onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 1)),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Intermediate'),
-                      selected: pd.skillLevel == 2,
-                      onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 2)),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Advanced'),
-                      selected: pd.skillLevel == 3,
-                      onSelected: (_) => pdNotifier.update(pd.copyWith(skillLevel: 3)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+        plannerDefaultsCard,
         const SizedBox(height: 12),
-        // 3. Known 1RM Maxes
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Known 1RM Maxes',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () async {
-                        final sets = ref.read(completedSetsWithDateProvider).valueOrNull ?? const [];
-                        final count = await maxesNotifier.syncFromHistory(sets);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Synced $count 1RM(s) from history.')),
-                          );
-                        }
-                      },
-                      child: const Text('Sync'),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: () => _add1RmDialog(context, ref, exercises, unit),
-                      child: const Text('+ Add'),
-                    ),
-                  ],
-                ),
-                if (maxes.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text('No 1RM maxes saved yet. Tap + Add or Sync.'),
-                  )
-                else
-                  for (final entry in maxes.entries)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(exercises[entry.key]?.name ?? entry.key.replaceAll('-', ' ')),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${WorkoutLogic.formatNum(WorkoutLogic.kgToDisplay(entry.value, unit))} $unit',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => maxesNotifier.deleteKnownMax(entry.key),
-                          ),
-                        ],
-                      ),
-                    ),
-              ],
-            ),
-          ),
-        ),
+        knownMaxesCard,
         const SizedBox(height: 12),
-        // 4. Volume Landmarks
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Volume Landmarks (Weekly Sets)',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: _selectedMuscle,
-                  decoration: const InputDecoration(
-                    labelText: 'Muscle',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: kLandmarkMuscles
-                      .map((m) => DropdownMenuItem(value: m, child: Text(m.replaceAll('_', ' '))))
-                      .toList(),
-                  onChanged: (m) {
-                    if (m == null) return;
-                    setState(() {
-                      _selectedMuscle = m;
-                      _syncLandmarkFields(landmarks, m);
-                    });
-                  },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _mvCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'MV', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        controller: _mevCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'MEV', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        controller: _mavCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'MAV', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        controller: _mrvCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'MRV', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.tonal(
-                        onPressed: () async {
-                          final lm = MuscleLandmark(
-                            mv: int.tryParse(_mvCtrl.text) ?? 4,
-                            mev: int.tryParse(_mevCtrl.text) ?? 8,
-                            mav: int.tryParse(_mavCtrl.text) ?? 14,
-                            mrv: int.tryParse(_mrvCtrl.text) ?? 20,
-                          );
-                          await lmNotifier.saveLandmark(_selectedMuscle, lm);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Saved landmarks for $_selectedMuscle')),
-                            );
-                          }
-                        },
-                        child: const Text('Save'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () async {
-                          await lmNotifier.resetLandmark(_selectedMuscle);
-                          _syncLandmarkFields(const {}, _selectedMuscle);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Reset $_selectedMuscle landmarks')),
-                            );
-                          }
-                        },
-                        child: const Text('Reset'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+        volumeLandmarksCard,
       ],
     );
   }
@@ -1345,11 +1486,12 @@ class _PreferencesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(appPreferencesProvider);
     final notifier = ref.read(appPreferencesProvider.notifier);
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final appearanceColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle('Units'),
+        const _SectionTitle('Units'),
         Row(
           children: [
             Expanded(
@@ -1376,7 +1518,7 @@ class _PreferencesTab extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 20),
-        _SectionTitle('Theme Mode'),
+        const _SectionTitle('Theme Mode'),
         SegmentedButton<AppThemeMode>(
           segments: [
             for (final mode in AppThemeMode.values)
@@ -1386,7 +1528,7 @@ class _PreferencesTab extends ConsumerWidget {
           onSelectionChanged: (s) => notifier.setThemeMode(s.first),
         ),
         const SizedBox(height: 20),
-        _SectionTitle('Background Palette'),
+        const _SectionTitle('Background Palette'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -1400,7 +1542,7 @@ class _PreferencesTab extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 20),
-        _SectionTitle('Accent Color'),
+        const _SectionTitle('Accent Color'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -1415,7 +1557,7 @@ class _PreferencesTab extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 20),
-        _SectionTitle('UI & Font Scale'),
+        const _SectionTitle('UI & Font Scale'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -1438,8 +1580,13 @@ class _PreferencesTab extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: 24),
-        _SectionTitle('Backup & Auto-Backup'),
+      ],
+    );
+
+    final backupColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Backup & Auto-Backup'),
         Consumer(
           builder: (context, ref, _) {
             final ab = ref.watch(autoBackupProvider);
@@ -1535,6 +1682,37 @@ class _PreferencesTab extends ConsumerWidget {
             );
           },
         ),
+      ],
+    );
+
+    if (isWide) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1160),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: appearanceColumn),
+                  const SizedBox(width: 20),
+                  Expanded(child: backupColumn),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        appearanceColumn,
+        const SizedBox(height: 24),
+        backupColumn,
       ],
     );
   }

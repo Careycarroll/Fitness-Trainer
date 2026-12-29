@@ -8,7 +8,9 @@ import 'package:uuid/uuid.dart';
 import '../data/assets/exercise_def.dart';
 import '../data/db/app_database.dart';
 import '../data/repositories/data_repository.dart';
+import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
+import '../engine/workout_replay.dart';
 import 'app_providers.dart';
 import 'auto_backup_provider.dart';
 import 'session_providers.dart';
@@ -18,11 +20,13 @@ class FinishSummary {
   final int completedSets;
   final double effectiveSets;
   final int prCount;
+  final WorkoutReplayData? replay;
 
   const FinishSummary({
     required this.completedSets,
     required this.effectiveSets,
     required this.prCount,
+    this.replay,
   });
 }
 
@@ -426,6 +430,11 @@ class LoggerController {
   }
 
   Future<void> stepWeight(LoggedSet set, double deltaDisplay, String unit) async {
+    if (_prefs.hapticsEnabled) {
+      try {
+        HapticFeedback.selectionClick();
+      } catch (_) {}
+    }
     final cur = WorkoutLogic.kgToDisplay(set.weightKg, unit);
     final next = (cur + deltaDisplay).clamp(0.0, 2000.0);
     await setWeightDirect(set, next, unit);
@@ -440,6 +449,11 @@ class LoggerController {
   }
 
   Future<void> stepReps(LoggedSet set, int delta) async {
+    if (_prefs.hapticsEnabled) {
+      try {
+        HapticFeedback.selectionClick();
+      } catch (_) {}
+    }
     final next = ((set.reps ?? 0) + delta).clamp(0, 999);
     await setRepsDirect(set, next);
   }
@@ -514,12 +528,26 @@ class LoggerController {
     ]);
 
     if (nowComplete == 1) {
-      try {
-        HapticFeedback.mediumImpact();
-      } catch (_) {}
+      if (_prefs.hapticsEnabled) {
+        try {
+          if (isPr == 1) {
+            HapticFeedback.heavyImpact();
+          } else {
+            HapticFeedback.mediumImpact();
+          }
+        } catch (_) {}
+      }
       final rest = set.restSec ?? _prefs.defaultRestSec;
       if (rest > 0) {
-        _ref.read(restTimerProvider.notifier).start(rest);
+        final allSets = await _repo.watchSets(sessionId).first;
+        final nextIncomplete = allSets
+            .where((s) => s.id != set.id && s.isComplete == 0 && s.orderIndex > set.orderIndex)
+            .firstOrNull;
+        final catalog = _ref.read(mergedExerciseCatalogProvider);
+        final nextLabel = nextIncomplete != null
+            ? resolveExerciseDisplay(nextIncomplete.exerciseId, catalog).name
+            : null;
+        _ref.read(restTimerProvider.notifier).start(rest, nextLabel: nextLabel);
       }
     }
   }
@@ -584,11 +612,12 @@ class LoggerController {
     );
     final prCount = completed.where((s) => s.isPr == 1).length;
 
+    final nowIso = DateTime.now().toUtc().toIso8601String();
     if (existing != null) {
       await _repo.upsertSession(
         existing.toCompanion(false).copyWith(
               status: const Value('completed'),
-              completedAt: Value(DateTime.now().toUtc().toIso8601String()),
+              completedAt: Value(nowIso),
               notes: notes != null ? Value(notes) : Value(existing.notes),
             ),
       );
@@ -596,10 +625,151 @@ class LoggerController {
     _ref.read(restTimerProvider.notifier).skip();
     unawaited(_ref.read(autoBackupProvider.notifier).runBackup());
 
+    final replay = existing != null
+        ? await buildReplayForSession(
+            sessionId,
+            sessionOverride: existing.copyWith(
+              status: 'completed',
+              completedAt: Value(nowIso),
+              notes: notes != null ? Value(notes) : Value(existing.notes),
+            ),
+          )
+        : null;
+
     return FinishSummary(
       completedSets: completed.length,
       effectiveSets: effective,
       prCount: prCount,
+      replay: replay,
+    );
+  }
+
+  Future<WorkoutReplayData> buildReplayForSession(
+    String targetSessionId, {
+    WorkoutSession? sessionOverride,
+  }) async {
+    final sessions = await _repo.watchRecentSessions().first;
+    final session = sessionOverride ??
+        sessions.where((s) => s.id == targetSessionId).firstOrNull;
+    final sessionSets = await _repo.watchSets(targetSessionId).first;
+    final allCompleted = await _repo.watchCompletedSetsWithDate().first;
+    final exercises = _ref.read(mergedExerciseCatalogProvider);
+    final landmarks = _ref.read(volumeLandmarksProvider);
+    final exercisePrefs = _ref.read(exercisePrefsProvider);
+    final unit = _prefs.weightUnit;
+
+    return buildWorkoutReplay(
+      session: session ??
+          WorkoutSession(
+            id: targetSessionId,
+            title: 'Workout',
+            date: DateTime.now().toIso8601String().substring(0, 10),
+            status: 'completed',
+            source: 'manual',
+          ),
+      sessionSets: sessionSets,
+      allCompletedSetsWithDate: allCompleted,
+      allSessions: sessions,
+      exercises: exercises,
+      landmarks: landmarks,
+      unit: unit,
+      exercisePrefs: exercisePrefs,
+    );
+  }
+
+  Future<({int updatedSets, int trimmedSets, Future<void> Function() undo})>
+      applyReadinessScaling(ReadinessScalingPlan plan) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final snapshot = allSets.map((s) => s.toCompanion(false)).toList();
+
+    final qualifying = allSets
+        .where((s) =>
+            s.isComplete == 0 &&
+            s.setType != 'warmup' &&
+            s.parentSetId == null)
+        .toList();
+
+    final catalog = _ref.read(mergedExerciseCatalogProvider);
+    final exercisePrefs = _ref.read(exercisePrefsProvider);
+    final unit = _prefs.weightUnit;
+    final defaultPlateInc =
+        unit == 'kg' ? _prefs.plateIncrementKg : _prefs.plateIncrementLb;
+
+    final toTrimIds = <String>{};
+    if (plan.setTrimPerExercise > 0) {
+      final byGroup = <String, List<LoggedSet>>{};
+      for (final s in qualifying) {
+        final key = '${s.blockId}::${s.exerciseId}';
+        byGroup.putIfAbsent(key, () => []).add(s);
+      }
+      for (final group in byGroup.values) {
+        group.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+        var remaining = group.length;
+        var toRemove = plan.setTrimPerExercise;
+        for (var i = group.length - 1; i >= 0 && toRemove > 0; i--) {
+          if (remaining <= 2) break;
+          toTrimIds.add(group[i].id);
+          remaining--;
+          toRemove--;
+        }
+      }
+    }
+
+    final toUpdate = <LoggedSetsCompanion>[];
+    for (final s in qualifying) {
+      if (toTrimIds.contains(s.id)) continue;
+      final ex = catalog[s.exerciseId];
+      final pref = exercisePrefs[s.exerciseId];
+      final step = WorkoutLogic.weightStepFor(
+        ex,
+        unit,
+        customStep: pref?.stepForUnit(unit),
+        defaultPlateIncrement: defaultPlateInc,
+      );
+      double? nextWeightKg = s.weightKg;
+      if ((s.weightKg ?? 0.0) > 0.0 && plan.loadMultiplier != 1.0) {
+        final disp = WorkoutLogic.kgToDisplay(s.weightKg, unit);
+        final scaled = ReadinessEngine.scaleDisplayWeight(
+          displayWeight: disp,
+          loadMultiplier: plan.loadMultiplier,
+          step: step,
+        );
+        nextWeightKg = WorkoutLogic.displayToKg(scaled, unit);
+      }
+      final nextRir = ((s.rir ?? _prefs.defaultRir) + plan.rirDelta).clamp(0.0, 5.0);
+      toUpdate.add(
+        s.toCompanion(false).copyWith(
+              weightKg: Value(nextWeightKg),
+              rir: Value(nextRir),
+            ),
+      );
+    }
+
+    if (toUpdate.isNotEmpty) {
+      await _repo.upsertSets(toUpdate);
+    }
+    for (final id in toTrimIds) {
+      await _repo.deleteSet(id);
+    }
+
+    return (
+      updatedSets: toUpdate.length,
+      trimmedSets: toTrimIds.length,
+      undo: () async {
+        await _repo.upsertSets(snapshot);
+      },
+    );
+  }
+
+  Future<void> reopenSession() async {
+    final sessions = await _repo.watchRecentSessions().first;
+    final existing = sessions.where((s) => s.id == sessionId).firstOrNull;
+    if (existing == null) return;
+    await _repo.upsertSession(
+      existing.toCompanion(false).copyWith(
+            status: const Value('in_progress'),
+            completedAt: const Value(null),
+          ),
     );
   }
 }

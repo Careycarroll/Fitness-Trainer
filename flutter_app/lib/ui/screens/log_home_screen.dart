@@ -11,10 +11,13 @@ import '../../data/db/app_database.dart';
 import '../../engine/planner_engine.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/engine_providers.dart';
+import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../widgets/calendar/month_calendar_card.dart';
 import '../widgets/calendar/session_summary_card.dart';
+import '../widgets/logger/post_workout_replay_dialog.dart';
+import '../widgets/logger/readiness_checkin_dialog.dart';
 
 class LogHomeScreen extends ConsumerWidget {
   const LogHomeScreen({super.key});
@@ -60,30 +63,32 @@ class LogHomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          if (activeSession != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
-                child: ListTile(
-                  leading: Icon(
-                    Icons.play_circle_fill,
-                    color: Theme.of(context).colorScheme.primary,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 840;
+          final resumeBanner = activeSession != null
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.play_circle_fill,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      title: Text(
+                        'Resume: ${activeSession.title}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(activeSession.date),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/session/${activeSession.id}'),
+                    ),
                   ),
-                  title: Text(
-                    'Resume: ${activeSession.title}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(activeSession.date),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/session/${activeSession.id}'),
-                ),
-              ),
-            ),
-          MonthCalendarCard(
+                )
+              : null;
+
+          final calendar = MonthCalendarCard(
             displayedMonth: displayedMonth,
             selectedDate: selectedDate,
             sessions: monthSessions,
@@ -95,71 +100,128 @@ class LogHomeScreen extends ConsumerWidget {
             onGoToday: () {
               final now = DateTime.now();
               ref.read(displayedMonthProvider.notifier).state = DateTime(now.year, now.month, 1);
-              ref.read(selectedDateProvider.notifier).state = DateTime(now.year, now.month, now.day);
+              ref.read(selectedDateProvider.notifier).state =
+                  DateTime(now.year, now.month, now.day);
             },
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  DateFormat('EEE, MMM d').format(selectedDate),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+          );
+
+          final dayWidgets = <Widget>[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    DateFormat('EEE, MMM d').format(selectedDate),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('New'),
+                  onPressed: () => _startEmptyWorkout(context, ref, selectedIso),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (daySessions.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Text(
+                        'No workouts scheduled',
+                        style: Theme.of(context).textTheme.titleSmall,
                       ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('+ Start Empty Workout'),
+                        onPressed: () => _startEmptyWorkout(context, ref, selectedIso),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.bolt),
+                        label: const Text('Quick Daily WOD'),
+                        onPressed: () => _startDailyWod(context, ref, selectedIso),
+                      ),
+                    ],
+                  ),
                 ),
+              )
+            else
+              for (final s in daySessions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SessionSummaryCard(
+                    session: s,
+                    onPrimaryAction: () => _openSession(context, ref, s),
+                    onRename: () => _renameSession(context, ref, s),
+                    onViewReplay: s.status == 'completed'
+                        ? () async {
+                            final replay = await ref
+                                .read(loggerControllerProvider(s.id))
+                                .buildReplayForSession(s.id);
+                            if (context.mounted) {
+                              await showPostWorkoutReplay(
+                                context,
+                                data: replay,
+                                onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
+                              );
+                            }
+                          }
+                        : null,
+                    onReopen: s.status == 'completed'
+                        ? () => _reopenSession(context, ref, s)
+                        : null,
+                    onReschedule: () => _rescheduleSession(context, ref, s),
+                    onDuplicateToToday: () => _duplicateToToday(context, ref, s),
+                    onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
+                    onDelete: () => _confirmDeleteSession(context, ref, s),
+                    onDeletePlan: (s.status == 'planned' && s.planId != null)
+                        ? () => _confirmDeletePlan(context, ref, s)
+                        : null,
+                  ),
+                ),
+          ];
+
+          if (isWide) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 400,
+                    child: ListView(
+                      children: [
+                        if (resumeBanner != null) resumeBanner,
+                        calendar,
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: ListView(
+                      children: dayWidgets,
+                    ),
+                  ),
+                ],
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.add),
-                label: const Text('New'),
-                onPressed: () => _startEmptyWorkout(context, ref, selectedIso),
-              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              if (resumeBanner != null) resumeBanner,
+              calendar,
+              const SizedBox(height: 16),
+              ...dayWidgets,
             ],
-          ),
-          const SizedBox(height: 8),
-          if (daySessions.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Text(
-                      'No workouts scheduled',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: const Text('+ Start Empty Workout'),
-                      onPressed: () => _startEmptyWorkout(context, ref, selectedIso),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.bolt),
-                      label: const Text('Quick Daily WOD'),
-                      onPressed: () => _startDailyWod(context, ref, selectedIso),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            for (final s in daySessions)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SessionSummaryCard(
-                  session: s,
-                  onPrimaryAction: () => _openSession(context, ref, s),
-                  onReschedule: () => _rescheduleSession(context, ref, s),
-                  onDuplicateToToday: () => _duplicateToToday(context, ref, s),
-                  onSaveAsTemplate: () => _saveAsTemplate(context, ref, s),
-                  onDelete: () => _deleteWithUndo(context, ref, s),
-                  onDeletePlan: (s.status == 'planned' && s.planId != null)
-                      ? () => _confirmDeletePlan(context, ref, s)
-                      : null,
-                ),
-              ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -170,6 +232,23 @@ class LogHomeScreen extends ConsumerWidget {
     WorkoutSession session,
   ) async {
     if (session.status == 'planned') {
+      final prefs = ref.read(appPreferencesProvider);
+      final existingCheckIn = ref.read(readinessProvider)[session.id];
+      if (prefs.promptReadinessOnStart && existingCheckIn == null && context.mounted) {
+        final result = await showReadinessCheckInDialog(
+          context,
+          sessionId: session.id,
+          date: session.date,
+        );
+        if (result != null) {
+          await ref.read(readinessProvider.notifier).saveCheckIn(result.checkIn);
+          if (result.applyScaling) {
+            await ref
+                .read(loggerControllerProvider(session.id))
+                .applyReadinessScaling(result.plan);
+          }
+        }
+      }
       await ref.read(dataRepositoryProvider).upsertSession(
             session.toCompanion(false).copyWith(
                   status: const Value('in_progress'),
@@ -281,6 +360,60 @@ class LogHomeScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _renameSession(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+  ) async {
+    final tc = TextEditingController(text: session.title);
+    final next = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename Workout'),
+        content: TextField(
+          controller: tc,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Workout Name',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(tc.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (next == null || next.isEmpty) return;
+    await ref.read(dataRepositoryProvider).upsertSession(
+          session.toCompanion(false).copyWith(title: Value(next)),
+        );
+  }
+
+  Future<void> _reopenSession(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSession session,
+  ) async {
+    await ref.read(dataRepositoryProvider).upsertSession(
+          session.toCompanion(false).copyWith(
+            status: const Value('in_progress'),
+            completedAt: const Value(null),
+          ),
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reopened ${session.title}.')),
+      );
+    }
+  }
+
   Future<void> _rescheduleSession(
     BuildContext context,
     WidgetRef ref,
@@ -340,36 +473,36 @@ class LogHomeScreen extends ConsumerWidget {
     if (newSets.isNotEmpty) await repo.upsertSets(newSets);
   }
 
-  Future<void> _deleteWithUndo(
+  Future<void> _confirmDeleteSession(
     BuildContext context,
     WidgetRef ref,
     WorkoutSession session,
   ) async {
-    final repo = ref.read(dataRepositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
-    final savedBlocks = await repo.watchBlocks(session.id).first;
-    final savedSets = await repo.watchSets(session.id).first;
-    await repo.deleteSession(session.id);
-
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text('Deleted "${session.title}"'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () async {
-            await repo.upsertSession(session.toCompanion(false));
-            if (savedBlocks.isNotEmpty) {
-              await repo.upsertBlocks(savedBlocks.map((b) => b.toCompanion(false)).toList());
-            }
-            if (savedSets.isNotEmpty) {
-              await repo.upsertSets(savedSets.map((s) => s.toCompanion(false)).toList());
-            }
-          },
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Workout?'),
+        content: Text(
+          'Delete "${session.title}"? This will remove the workout and all of its logged sets.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
+    if (confirmed != true) return;
+    await ref.read(dataRepositoryProvider).deleteSession(session.id);
   }
 
   Future<void> _confirmDeletePlan(
