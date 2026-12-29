@@ -33,6 +33,7 @@ class DistanceModeView extends ConsumerWidget {
     required this.onChangeFocus,
     required this.onToggleComplete,
     required this.onExit,
+    this.onAddExercise,
   });
 
   final String sessionId;
@@ -48,6 +49,7 @@ class DistanceModeView extends ConsumerWidget {
   final ValueChanged<int> onChangeFocus;
   final ValueChanged<LoggedSet> onToggleComplete;
   final VoidCallback onExit;
+  final VoidCallback? onAddExercise;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,7 +59,11 @@ class DistanceModeView extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('No exercises yet. Open ⋮ to add an exercise.'),
+            FilledButton.icon(
+              onPressed: onAddExercise,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Exercise'),
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onExit,

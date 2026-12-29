@@ -78,7 +78,7 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
     }
     return widget.unit == 'kg'
         ? const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25]
-        : const [55.0, 45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5];
+        : const [45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5];
   }
 
   int? _remainingPairs(double plate) {
@@ -103,9 +103,9 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
   }
 
   /// Combines `_perSide` down to the fewest plates for the current total,
-  /// respecting bounded gym inventories when configured and preferring classic
-  /// 45 lb stacks on ties in unlimited lb mode unless a 55 lb plate is used.
-  void _combineDown({bool prefer55 = false}) {
+  /// respecting bounded gym inventories when configured and capping unlimited
+  /// commercial lb gyms at 45 lb plates.
+  void _combineDown() {
     if (_perSide.isEmpty) return;
     final target = _total;
     final inv = widget.inventory;
@@ -127,52 +127,22 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
       return;
     }
 
-    if (widget.unit == 'kg') {
-      final res = WorkoutLogic.computePlateLoad(target, _barWeight, _availablePlates);
-      if (res.achievable) {
-        _perSide
-          ..clear()
-          ..addAll([
-            for (final p in res.perSide)
-              for (var i = 0; i < p.count; i++) p.plate,
-          ]);
-      }
-      return;
-    }
-
-    final with55 = WorkoutLogic.computePlateLoad(
-      target,
-      _barWeight,
-      const [55.0, 45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5],
-    );
-    final without55 = WorkoutLogic.computePlateLoad(
-      target,
-      _barWeight,
-      const [45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5],
-    );
-    final countWith55 = with55.perSide.fold<int>(0, (s, p) => s + p.count);
-    final countWithout55 = without55.perSide.fold<int>(0, (s, p) => s + p.count);
-    final use55 = with55.achievable &&
-        (!without55.achievable ||
-            (prefer55 && countWith55 <= countWithout55) ||
-            countWith55 < countWithout55);
-    final chosen = use55 ? with55 : without55;
-    if (chosen.achievable) {
+    final res = WorkoutLogic.computePlateLoad(target, _barWeight, _availablePlates);
+    if (res.achievable) {
       _perSide
         ..clear()
         ..addAll([
-          for (final p in chosen.perSide)
+          for (final p in res.perSide)
             for (var i = 0; i < p.count; i++) p.plate,
         ]);
     }
   }
 
   void _addPlate(double plate) {
-    final had55 = _perSide.contains(55.0) || plate == 55.0;
     setState(() {
       _roundedNote = null;
       _perSide.add(plate);
-      _combineDown(prefer55: had55);
+      _combineDown();
     });
   }
 

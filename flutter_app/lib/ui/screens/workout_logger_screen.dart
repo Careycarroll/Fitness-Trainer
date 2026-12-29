@@ -452,6 +452,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                       roundsCompleted: rounds,
                       extraReps: extra,
                     ),
+                    onAddExercise: () =>
+                        _openAddExercise(context, ctrl, blocks, sets, exercises),
                   )
                 : switch (_mode) {
                     LoggerViewMode.focus => FocusModeView(
@@ -482,6 +484,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         ),
                         onOpenPlateCalculator: (s) =>
                             _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
+                        onAddExercise: () =>
+                            _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
                     LoggerViewMode.list => ListModeView(
                         blocks: blocks,
@@ -521,6 +525,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           roundsCompleted: rounds,
                           extraReps: extra,
                         ),
+                        onAddExercise: () =>
+                            _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
                     LoggerViewMode.card => CardModeView(
                         blocks: blocks,
@@ -619,6 +625,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                             ),
                           );
                         },
+                        onAddExercise: () =>
+                            _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
                     LoggerViewMode.timer => TimerModeView(
                         blocks: blocks,
@@ -636,6 +644,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           roundsCompleted: rounds,
                           extraReps: extra,
                         ),
+                        onAddExercise: () =>
+                            _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
                     LoggerViewMode.distance => DistanceModeView(
                         sessionId: widget.sessionId,
@@ -654,6 +664,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           LoggerViewMode.focus,
                           wallboard: isWideScreen,
                         ),
+                        onAddExercise: () =>
+                            _openAddExercise(context, ctrl, blocks, sets, exercises),
                       ),
                   },
           ),

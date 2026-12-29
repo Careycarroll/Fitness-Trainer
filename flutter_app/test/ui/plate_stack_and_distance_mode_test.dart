@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:fitness_trainer/data/assets/exercise_def.dart';
 import 'package:fitness_trainer/data/db/app_database.dart';
+import 'package:fitness_trainer/engine/plate_inventory.dart';
 import 'package:fitness_trainer/providers/app_providers.dart';
 import 'package:fitness_trainer/providers/session_providers.dart';
 import 'package:fitness_trainer/ui/widgets/logger/animated_complete_button.dart';
@@ -183,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('PlateCalculatorDialog combines plates down, supports 55/15 lb, and removes any increment', (tester) async {
+  testWidgets('PlateCalculatorDialog caps unlimited lb at 45, combines plates down, and removes any increment', (tester) async {
     double? applied;
     await tester.pumpWidget(
       MaterialApp(
@@ -203,7 +204,8 @@ void main() {
     await tester.tap(find.text('Open Calc'));
     await tester.pumpAndSettle();
 
-    expect(find.text('+55'), findsOneWidget);
+    // Unlimited commercial gym lb mode caps at 45 lb (no 55 lb plate)
+    expect(find.text('+55'), findsNothing);
     expect(find.text('+15'), findsOneWidget);
 
     // 2.5 + 2.5 combines down to 5; + 10 combines down to 15 (75 lb total)
@@ -233,5 +235,37 @@ void main() {
     await tester.tap(find.text('Apply to Set'));
     await tester.pumpAndSettle();
     expect(applied, 140.0);
+  });
+
+  testWidgets('PlateCalculatorDialog exposes 55 lb plates when owned by a gym inventory', (tester) async {
+    final homeGym = GymPlateInventory(
+      isUnlimited: false,
+      pairsLb: {55.0: 2, 45.0: 2, 15.0: 1, 10.0: 2, 5.0: 2, 2.5: 1},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showPlateCalculatorDialog(
+                ctx,
+                unit: 'lb',
+                inventory: homeGym,
+              ),
+              child: const Text('Open Home Calc'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Home Calc'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('+55 (2)'), findsOneWidget);
+    await tester.tap(find.text('+55 (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('155 lb'), findsOneWidget);
+    expect(find.textContaining('Per side: 55'), findsOneWidget);
   });
 }

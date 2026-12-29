@@ -49,6 +49,7 @@ class CardModeView extends StatelessWidget {
     required this.onSwapExercise,
     required this.onDeleteBlock,
     this.onDeleteSet,
+    this.onAddExercise,
   });
 
   final List<WorkoutBlock> blocks;
@@ -78,11 +79,18 @@ class CardModeView extends StatelessWidget {
   final void Function(String blockId, ExerciseDef target) onSwapExercise;
   final void Function(WorkoutBlock block, List<LoggedSet> blockSets) onDeleteBlock;
   final ValueChanged<LoggedSet>? onDeleteSet;
+  final VoidCallback? onAddExercise;
 
   @override
   Widget build(BuildContext context) {
     if (blocks.isEmpty) {
-      return const Center(child: Text('Tap "+ Exercise" to start logging.'));
+      return Center(
+        child: FilledButton.icon(
+          onPressed: onAddExercise,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Exercise'),
+        ),
+      );
     }
 
     final groupColorByBlockId = <String, Color>{};

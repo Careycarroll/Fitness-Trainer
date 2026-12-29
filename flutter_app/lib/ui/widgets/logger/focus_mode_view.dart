@@ -35,6 +35,7 @@ class FocusModeView extends ConsumerWidget {
     required this.onOpenSetSettings,
     required this.onOpenPlateCalculator,
     this.onDeleteSet,
+    this.onAddExercise,
   });
 
   final List<WorkoutBlock> blocks;
@@ -55,12 +56,17 @@ class FocusModeView extends ConsumerWidget {
   final void Function(LoggedSet set, ExerciseDef? ex) onOpenSetSettings;
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
   final ValueChanged<LoggedSet>? onDeleteSet;
+  final VoidCallback? onAddExercise;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (sets.isEmpty) {
-      return const Center(
-        child: Text('No exercises yet. Open ⋮ to add an exercise.'),
+      return Center(
+        child: FilledButton.icon(
+          onPressed: onAddExercise,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Exercise'),
+        ),
       );
     }
 

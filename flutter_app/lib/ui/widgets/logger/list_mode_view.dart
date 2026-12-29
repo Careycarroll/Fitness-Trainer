@@ -46,6 +46,7 @@ class ListModeView extends StatelessWidget {
     required this.onOpenPlateCalculator,
     required this.onSaveWodScore,
     this.onDeleteSet,
+    this.onAddExercise,
   });
 
   final List<WorkoutBlock> blocks;
@@ -68,12 +69,17 @@ class ListModeView extends StatelessWidget {
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
   final Future<void> Function(String blockId, int durationSec, int? rounds, int? extraReps) onSaveWodScore;
   final ValueChanged<LoggedSet>? onDeleteSet;
+  final VoidCallback? onAddExercise;
 
   @override
   Widget build(BuildContext context) {
     if (blocks.isEmpty || sets.isEmpty) {
-      return const Center(
-        child: Text('No exercises yet. Open ⋮ to add an exercise.'),
+      return Center(
+        child: FilledButton.icon(
+          onPressed: onAddExercise,
+          icon: const Icon(Icons.add),
+          label: const Text('Add Exercise'),
+        ),
       );
     }
 
