@@ -884,6 +884,74 @@ class LoggerController {
     );
   }
 
+  /// Auto 'Welcome Back' re-entry ramp (`#269`): lowers uncompleted working
+  /// loads by [loadFactor] (rounded to `2.5 lb` / `1.25 kg`) and trims up to
+  /// [trimSets] trailing working sets on exercises with `>= 3` working sets.
+  Future<({int updatedSets, int trimmedSets, Future<void> Function() undo})>
+      applyReEntryRamp({double loadFactor = 0.90, int trimSets = 1}) async {
+    final allSets = await _repo.watchSets(sessionId).first;
+    final snapshot = allSets.map((s) => s.toCompanion(false)).toList();
+
+    final qualifying = allSets
+        .where((s) =>
+            s.isComplete == 0 &&
+            s.setType != 'warmup' &&
+            s.parentSetId == null)
+        .toList();
+
+    final unit = _prefs.weightUnit;
+    final step = unit == 'kg' ? 1.25 : 2.5;
+
+    final toTrimIds = <String>{};
+    if (trimSets > 0) {
+      final byGroup = <String, List<LoggedSet>>{};
+      for (final s in qualifying) {
+        byGroup.putIfAbsent('${s.blockId}::${s.exerciseId}', () => []).add(s);
+      }
+      for (final group in byGroup.values) {
+        group.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+        var remaining = group.length;
+        var toRemove = trimSets;
+        for (var i = group.length - 1; i >= 0 && toRemove > 0; i--) {
+          if (remaining < 3) break;
+          toTrimIds.add(group[i].id);
+          remaining--;
+          toRemove--;
+        }
+      }
+    }
+
+    final toUpdate = <LoggedSetsCompanion>[];
+    for (final s in qualifying) {
+      if (toTrimIds.contains(s.id)) continue;
+      final curKg = s.weightKg ?? 0.0;
+      if (curKg <= 0.0) continue;
+      final disp = WorkoutLogic.kgToDisplay(curKg, unit);
+      final scaled = ReadinessEngine.scaleDisplayWeight(
+        displayWeight: disp,
+        loadMultiplier: loadFactor,
+        step: step,
+      );
+      final nextKg = WorkoutLogic.displayToKg(scaled, unit);
+      toUpdate.add(s.toCompanion(false).copyWith(weightKg: Value(nextKg)));
+    }
+
+    if (toUpdate.isNotEmpty) {
+      await _repo.upsertSets(toUpdate);
+    }
+    for (final id in toTrimIds) {
+      await _repo.deleteSet(id);
+    }
+
+    return (
+      updatedSets: toUpdate.length,
+      trimmedSets: toTrimIds.length,
+      undo: () async {
+        await _repo.upsertSets(snapshot);
+      },
+    );
+  }
+
   Future<({int trimmedSets, Future<void> Function() undo})>
       trimExcessFatigueSets({
     required Set<String> overMrvMuscles,

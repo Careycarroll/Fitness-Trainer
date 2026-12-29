@@ -10,6 +10,7 @@ import '../../engine/fatigue_budget_engine.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/busy_gym_provider.dart';
+import '../../providers/coaching_provider.dart';
 import '../../providers/fatigue_budget_provider.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
@@ -1115,6 +1116,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
 
   Future<void> _finish(BuildContext context, LoggerController ctrl) async {
     final summary = await ctrl.finishSession();
+    final achievedGoals =
+        await ref.read(trainingGoalsProvider.notifier).evaluateAndMarkAchievedGoals();
     if (!context.mounted) return;
     final replay = summary.replay;
     if (replay != null) {
@@ -1124,6 +1127,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       await showPostWorkoutReplay(
         context,
         data: replay,
+        achievedGoals: achievedGoals,
         onSaveAsTemplate: sets.isNotEmpty
             ? () => showSaveAsTemplateDialog(context, ref, session, sets)
             : null,

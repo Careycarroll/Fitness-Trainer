@@ -7,6 +7,7 @@ import '../../../data/db/app_database.dart';
 import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
+import '../../../providers/progression_provider.dart';
 import '../../../providers/settings_provider.dart';
 import 'animated_complete_button.dart';
 import 'gym_setup_pill.dart';
@@ -68,6 +69,7 @@ class FocusModeView extends ConsumerWidget {
         (p) => (
           gestureShortcutsEnabled: p.gestureShortcutsEnabled,
           hapticsEnabled: p.hapticsEnabled,
+          showCoachNotes: p.showCoachNotes,
         ),
       ),
     );
@@ -164,6 +166,56 @@ class FocusModeView extends ConsumerWidget {
                             exerciseName: ex.name,
                             padding: const EdgeInsets.only(top: 4),
                           ),
+                          if (gesturePrefs.showCoachNotes)
+                            Builder(
+                              builder: (ctx) {
+                                final note = ref.watch(
+                                  exerciseCoachNoteProvider(
+                                    (exerciseId: ex.id, unit: unit),
+                                  ),
+                                );
+                                if (note == null) return const SizedBox.shrink();
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(6),
+                                    onTap: () => onOpenSetSettings(activeSet, ex),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.primary.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.auto_awesome_outlined,
+                                            size: 13,
+                                            color: scheme.primary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              note,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                                    color: scheme.primary,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                         ],
                       ),
                     ),

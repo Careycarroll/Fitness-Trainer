@@ -221,3 +221,17 @@
   - Tap **Flag & Swap to ...**, verify the amber `Protecting: ...` banner appears at the top of the logger, confirm **Planner** and **Swap** respect the flag, and tap **Undo Swap** on the snackbar to verify swap rollback.
   - Open **Settings → Defaults & 1RM**, verify active timed flags show remaining days (`Xd left`) with a 1-tap clear chip (`×`), and verify expired entries auto-prune on reload.
   - Run `flutter test test/providers/timed_avoid_joints_test.dart test/ui/logger_options_and_set_removal_test.dart`.
+
+## Visual Craft, Distance Mode & Opt-In Gym Gestures (M21 Wave C: #228, #229, #257)
+- [ ] **Color-Coded Plate-Stack Graphics & Completion Pulse (`#228`):**
+  - Open **Plate Calculator** on a barbell lift (e.g., `225 lb` or `100 kg`) and verify proportional color-coded bumper plates render mirrored on both sides of the bar (blue `45 lb`, red `25 kg`, yellow `15 kg`, green `10 kg`, etc.).
+  - Confirm compact single-sleeve plate graphics appear inline in **Focus** and **Wallboard** plate pills, and hide cleanly for empty bar / dumbbell / bodyweight lifts.
+  - Complete a set in **Focus**, **Wallboard**, **List**, and **Card** and verify the snappy check pulse / `★ PR` badge pop; verify enabling OS **Reduce Motion** (`disableAnimations: true`) snaps instantaneously with zero animation.
+- [ ] **10-Foot Ambient Distance Mode (`#229`):**
+  - Tap the fullscreen icon (`Icons.fullscreen`) in the logger AppBar or Wallboard header, or pick **Distance (10ft)** in the `⋮` **View & HUD** tab.
+  - Confirm giant tabular-figure **Load × Reps** (with mirrored plate graphic) renders when idle, switches to giant **Rest countdown** (`+15s` / `SKIP REST`) during rest, and renders the giant **WOD clock** during active conditioning blocks.
+  - Verify oversized `72dp+` Prev / Complete / Next buttons, auto keep-screen-on while active, and clean return to Wallboard (wide) or Focus (phone) via **Exit Distance**.
+- [ ] **Opt-In Gym Gesture Shortcuts (`#257`):**
+  - Verify **Gym Gesture Shortcuts (Focus & Wallboard)** defaults **OFF** in **Settings → Preferences** and `⋮` **View & HUD**; confirm swiping/double-tapping the active card does nothing while off.
+  - Toggle **Gesture Shortcuts** ON and confirm fast horizontal swipes advance/rewind sets, double-tapping the card completes the set, and the 1-line hint caption appears inside the card.
+  - Run `flutter test test/ui/plate_stack_and_distance_mode_test.dart test/ui/gesture_shortcuts_test.dart`.

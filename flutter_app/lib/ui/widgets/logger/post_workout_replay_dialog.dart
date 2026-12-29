@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../../../engine/workout_logic.dart';
 import '../../../engine/workout_replay.dart';
+import '../../../providers/coaching_provider.dart';
 
 Future<void> showPostWorkoutReplay(
   BuildContext context, {
   required WorkoutReplayData data,
+  List<TrainingGoal> achievedGoals = const [],
   VoidCallback? onSaveAsTemplate,
 }) {
   final isWide = MediaQuery.sizeOf(context).width >= 700;
@@ -17,9 +19,10 @@ Future<void> showPostWorkoutReplay(
         insetPadding: const EdgeInsets.all(24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
+          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 740),
           child: _PostWorkoutReplayContent(
             data: data,
+            achievedGoals: achievedGoals,
             onSaveAsTemplate: onSaveAsTemplate,
           ),
         ),
@@ -37,6 +40,7 @@ Future<void> showPostWorkoutReplay(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.92),
       child: _PostWorkoutReplayContent(
         data: data,
+        achievedGoals: achievedGoals,
         onSaveAsTemplate: onSaveAsTemplate,
       ),
     ),
@@ -46,10 +50,12 @@ Future<void> showPostWorkoutReplay(
 class _PostWorkoutReplayContent extends StatelessWidget {
   const _PostWorkoutReplayContent({
     required this.data,
+    this.achievedGoals = const [],
     this.onSaveAsTemplate,
   });
 
   final WorkoutReplayData data;
+  final List<TrainingGoal> achievedGoals;
   final VoidCallback? onSaveAsTemplate;
 
   String _formatTonnage(double val) {
@@ -129,6 +135,15 @@ class _PostWorkoutReplayContent extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
+
+          if (hasPrs || achievedGoals.isNotEmpty) ...[
+            _MilestoneCelebrationCard(
+              prCount: data.prs.length,
+              achievedGoals: achievedGoals,
+              topPr: data.prs.isNotEmpty ? data.prs.first : null,
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // 2. 4-Tile KPI Strip
           Row(
@@ -319,6 +334,103 @@ class _PostWorkoutReplayContent extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MilestoneCelebrationCard extends StatelessWidget {
+  const _MilestoneCelebrationCard({
+    required this.prCount,
+    required this.achievedGoals,
+    this.topPr,
+  });
+
+  final int prCount;
+  final List<TrainingGoal> achievedGoals;
+  final ReplayPrItem? topPr;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final parts = <String>[
+      if (prCount > 0) '$prCount PR${prCount == 1 ? '' : 's'}',
+      if (achievedGoals.isNotEmpty)
+        '${achievedGoals.length} Goal${achievedGoals.length == 1 ? '' : 's'} Hit',
+    ];
+    final card = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5A623).withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFF5A623).withValues(alpha: 0.6),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.emoji_events, color: Color(0xFFF5A623), size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'New Milestone Unlocked!',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFFF5A623),
+                          ),
+                    ),
+                    Text(
+                      parts.join(' · '),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              if (topPr != null)
+                Text(
+                  '${topPr!.exerciseName}: ${WorkoutLogic.formatNum(topPr!.weightDisplay)} ${topPr!.headerLabel} × ${topPr!.reps}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+            ],
+          ),
+          if (achievedGoals.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final g in achievedGoals)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.check_circle, size: 15, color: Color(0xFF3FB950)),
+                    label: Text(g.title, style: const TextStyle(fontSize: 12)),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+    if (reduceMotion) return card;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutBack,
+      builder: (_, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.scale(scale: 0.94 + 0.06 * t, child: child),
+      ),
+      child: card,
     );
   }
 }

@@ -10,12 +10,16 @@ import 'package:uuid/uuid.dart';
 import '../../data/db/app_database.dart';
 import '../../engine/planner_engine.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/coaching_provider.dart';
 import '../../providers/engine_providers.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../widgets/calendar/month_calendar_card.dart';
 import '../widgets/calendar/session_summary_card.dart';
+import '../widgets/dashboard/goals_and_reports_sheet.dart';
+import '../widgets/dashboard/today_macros_card.dart';
+import '../widgets/dashboard/weekly_consistency_card.dart';
 import '../widgets/logger/post_workout_replay_dialog.dart';
 import '../widgets/logger/readiness_checkin_dialog.dart';
 
@@ -35,6 +39,17 @@ class LogHomeScreen extends ConsumerWidget {
     final monthSessions = monthSessionsAsync.valueOrNull ?? const <WorkoutSession>[];
     final daySessions = monthSessions.where((s) => s.date == selectedIso).toList();
     final activeSession = inProgressAsync.valueOrNull;
+    final detraining = ref.watch(detrainingStatusProvider);
+    final dismissedDate = ref.watch(dismissedWelcomeBackDateProvider);
+    final todayIso = formatIsoDate(DateTime.now());
+    final showWelcomeBack = detraining.shouldOfferRamp && dismissedDate != todayIso;
+    final goals = ref.watch(trainingGoalsProvider);
+    final activeGoals = goals.where((g) => !g.isAchieved).toList();
+    final nearestGoal = activeGoals.isNotEmpty
+        ? (List<TrainingGoal>.from(activeGoals)
+              ..sort((a, b) => b.progressRatio.compareTo(a.progressRatio)))
+            .first
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -186,6 +201,129 @@ class LogHomeScreen extends ConsumerWidget {
                 ),
           ];
 
+          final welcomeBackCard = showWelcomeBack
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    color: const Color(0xFFD29922).withValues(alpha: 0.14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: const Color(0xFFD29922).withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.waving_hand_outlined, color: Color(0xFFD29922)),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Welcome Back · ${detraining.daysSinceLastWorkout}d break',
+                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Ease back in with a deterministic −10% load & −1 set re-entry ramp on your next workout.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed: () async {
+                                  final plannedToday = daySessions
+                                      .where((s) => s.status == 'planned')
+                                      .firstOrNull;
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  if (plannedToday != null) {
+                                    final res = await ref
+                                        .read(loggerControllerProvider(plannedToday.id))
+                                        .applyReEntryRamp();
+                                    ref.read(dismissedWelcomeBackDateProvider.notifier).state =
+                                        todayIso;
+                                    messenger.clearSnackBars();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        duration: const Duration(seconds: 5),
+                                        content: Text(
+                                          'Applied re-entry ramp (${res.updatedSets} scaled, ${res.trimmedSets} trimmed).',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Undo',
+                                          onPressed: res.undo,
+                                        ),
+                                      ),
+                                    );
+                                  } else {
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Re-entry ramp will be offered when you start a planned workout.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: const Text('Apply −10% / −1 Set Ramp'),
+                              ),
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(dismissedWelcomeBackDateProvider.notifier)
+                                    .state = todayIso,
+                                child: const Text('Dismiss'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              : null;
+
+          final goalsStrip = Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Card(
+              child: ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.flag_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: Text(
+                  activeGoals.isEmpty
+                      ? 'Goals & Mesocycle Reports'
+                      : '${activeGoals.length} active goal${activeGoals.length == 1 ? '' : 's'}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  nearestGoal != null
+                      ? 'Nearest: ${nearestGoal.title} (${(nearestGoal.progressRatio * 100).round()}%)'
+                      : 'Track lift e1RMs, weekly targets & archived blocks',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showGoalsAndReportsSheet(context),
+              ),
+            ),
+          );
+
+          final consistencyCard = const WeeklyConsistencyCard();
+          final macrosCard = const TodayMacrosCard();
+
           if (isWide) {
             return Padding(
               padding: const EdgeInsets.all(16),
@@ -197,14 +335,22 @@ class LogHomeScreen extends ConsumerWidget {
                     child: ListView(
                       children: [
                         if (resumeBanner != null) resumeBanner,
+                        consistencyCard,
+                        const SizedBox(height: 12),
                         calendar,
+                        const SizedBox(height: 12),
+                        macrosCard,
                       ],
                     ),
                   ),
                   const SizedBox(width: 20),
                   Expanded(
                     child: ListView(
-                      children: dayWidgets,
+                      children: [
+                        if (welcomeBackCard != null) welcomeBackCard,
+                        goalsStrip,
+                        ...dayWidgets,
+                      ],
                     ),
                   ),
                 ],
@@ -216,9 +362,15 @@ class LogHomeScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(14),
             children: [
               if (resumeBanner != null) resumeBanner,
-              calendar,
-              const SizedBox(height: 16),
+              if (welcomeBackCard != null) welcomeBackCard,
               ...dayWidgets,
+              const SizedBox(height: 12),
+              consistencyCard,
+              const SizedBox(height: 12),
+              macrosCard,
+              const SizedBox(height: 12),
+              goalsStrip,
+              calendar,
             ],
           );
         },
@@ -233,6 +385,34 @@ class LogHomeScreen extends ConsumerWidget {
   ) async {
     if (session.status == 'planned') {
       final prefs = ref.read(appPreferencesProvider);
+      final detraining = ref.read(detrainingStatusProvider);
+      final todayIso = formatIsoDate(DateTime.now());
+      final dismissedDate = ref.read(dismissedWelcomeBackDateProvider);
+      if (detraining.shouldOfferRamp && dismissedDate != todayIso && context.mounted) {
+        final applyRamp = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('Welcome Back (${detraining.daysSinceLastWorkout}d off)'),
+            content: const Text(
+              'Apply a −10% load and −1 set re-entry ramp to ease back into this workout?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Skip'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Apply Ramp'),
+              ),
+            ],
+          ),
+        );
+        ref.read(dismissedWelcomeBackDateProvider.notifier).state = todayIso;
+        if (applyRamp == true) {
+          await ref.read(loggerControllerProvider(session.id)).applyReEntryRamp();
+        }
+      }
       final existingCheckIn = ref.read(readinessProvider)[session.id];
       if (prefs.promptReadinessOnStart && existingCheckIn == null && context.mounted) {
         final result = await showReadinessCheckInDialog(

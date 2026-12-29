@@ -9,11 +9,13 @@ import '../../engine/trend_models.dart';
 import '../../engine/trends_analytics.dart';
 import '../../engine/workout_logic.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/coaching_provider.dart';
 import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/trends_provider.dart';
+import '../widgets/dashboard/goals_and_reports_sheet.dart';
 import '../widgets/trends/distribution_charts.dart';
 import '../widgets/trends/series_charts.dart';
 import '../widgets/trends/trend_editor_sheets.dart';
@@ -276,6 +278,26 @@ class TrendsScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             weekActivityCard,
           ],
+          const SizedBox(height: 12),
+          Consumer(
+            builder: (ctx, ref, _) {
+              final goals = ref.watch(trainingGoalsProvider);
+              final reports = ref.watch(mesocycleReportsProvider);
+              final activeGoals = goals.where((g) => !g.isAchieved).length;
+              return Card(
+                child: ListTile(
+                  leading: Icon(Icons.flag_outlined, color: scheme.primary),
+                  title: const Text('Goals & Mesocycle Reports'),
+                  subtitle: Text(
+                    '$activeGoals active goal${activeGoals == 1 ? '' : 's'} · '
+                    '${reports.length} archived report${reports.length == 1 ? '' : 's'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showGoalsAndReportsSheet(ctx),
+                ),
+              );
+            },
+          ),
           const SizedBox(height: 12),
           if (isWide)
             for (var i = 0; i < layout.cards.length; i += 2)

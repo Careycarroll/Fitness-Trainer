@@ -127,3 +127,42 @@ final reactiveDeloadProvider = Provider<ReactiveDeloadAssessment>((ref) {
     landmarks: mergedLandmarks,
   );
 });
+
+/// Deterministic 1-line rationale pill for Focus & Wallboard exercise cards (`#270`).
+final exerciseCoachNoteProvider =
+    Provider.family<String?, ({String exerciseId, String unit})>((ref, args) {
+  final completed =
+      ref.watch(completedSetsInWindowProvider(60)).valueOrNull ?? const [];
+  if (completed.isEmpty) return null;
+  final catalog = ref.watch(mergedExerciseCatalogProvider);
+  final ex = catalog[args.exerciseId];
+  if (ex == null) return null;
+  final history = buildExerciseHistorySnapshots(completed)[args.exerciseId];
+  if (history == null || history.isEmpty) return null;
+
+  final p = ref.watch(
+    appPreferencesProvider.select(
+      (s) => (
+        defaultRir: s.defaultRir,
+        plateIncrementKg: s.plateIncrementKg,
+        plateIncrementLb: s.plateIncrementLb,
+      ),
+    ),
+  );
+  final exPref = ref.watch(exercisePrefsProvider)[args.exerciseId];
+  final maxKg = ref.watch(knownMaxesProvider)[args.exerciseId];
+  final rx = ProgressionEngine.prescribeNext(
+    exercise: ex,
+    history: history,
+    repMin: ex.repLow ?? 6,
+    repMax: ex.repHigh ?? 10,
+    targetRir: p.defaultRir,
+    unit: args.unit,
+    customStep: exPref?.stepForUnit(args.unit),
+    defaultPlateIncrement:
+        args.unit == 'kg' ? p.plateIncrementKg : p.plateIncrementLb,
+    known1RmKg: maxKg,
+  );
+  if (rx.rationale.trim().isEmpty) return null;
+  return 'Coach: ${rx.rationale}';
+});

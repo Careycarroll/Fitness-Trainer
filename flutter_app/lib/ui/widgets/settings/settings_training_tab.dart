@@ -240,6 +240,13 @@ class _SettingsTrainingTabState extends ConsumerState<SettingsTrainingTab> {
               value: prefs.rirAdaptiveRestEnabled,
               onChanged: notifier.setRirAdaptiveRestEnabled,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Coach Notes on Exercise Cards'),
+              subtitle: const Text('Show 1-line progression rationale in Focus & Wallboard modes'),
+              value: prefs.showCoachNotes,
+              onChanged: notifier.setShowCoachNotes,
+            ),
             const SizedBox(height: 6),
             Text('WOD Prep Countdown', style: Theme.of(context).textTheme.labelMedium),
             Wrap(

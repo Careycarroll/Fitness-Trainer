@@ -9,6 +9,7 @@ import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/engine_providers.dart';
 import '../../../providers/fatigue_budget_provider.dart';
+import '../../../providers/progression_provider.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
@@ -161,6 +162,7 @@ class WallboardModeView extends ConsumerWidget {
         (p) => (
           gestureShortcutsEnabled: p.gestureShortcutsEnabled,
           hapticsEnabled: p.hapticsEnabled,
+          showCoachNotes: p.showCoachNotes,
         ),
       ),
     );
@@ -281,6 +283,54 @@ class WallboardModeView extends ConsumerWidget {
                   exerciseName: ex.name,
                   padding: const EdgeInsets.only(top: 8),
                 ),
+                if (gesturePrefs.showCoachNotes)
+                  Builder(
+                    builder: (ctx) {
+                      final note = ref.watch(
+                        exerciseCoachNoteProvider((exerciseId: ex.id, unit: unit)),
+                      );
+                      if (note == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => onOpenSetSettings(activeSet, ex),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_outlined,
+                                  size: 14,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    note,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                                          color: scheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 const SizedBox(height: 18),
 
                 // Giant Side-by-Side Steppers

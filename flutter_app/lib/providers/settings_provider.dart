@@ -69,6 +69,9 @@ class AppPreferencesState {
   final bool showWallboardRirStrip;
   final bool rirAdaptiveRestEnabled;
   final bool gestureShortcutsEnabled;
+  final int weeklyDaysTarget;
+  final bool showCoachNotes;
+  final bool macrosCardCollapsed;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -97,6 +100,9 @@ class AppPreferencesState {
     this.showWallboardRirStrip = true,
     this.rirAdaptiveRestEnabled = true,
     this.gestureShortcutsEnabled = false,
+    this.weeklyDaysTarget = 4,
+    this.showCoachNotes = true,
+    this.macrosCardCollapsed = false,
   });
 
   AppPreferencesState copyWith({
@@ -126,6 +132,9 @@ class AppPreferencesState {
     bool? showWallboardRirStrip,
     bool? rirAdaptiveRestEnabled,
     bool? gestureShortcutsEnabled,
+    int? weeklyDaysTarget,
+    bool? showCoachNotes,
+    bool? macrosCardCollapsed,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -160,6 +169,9 @@ class AppPreferencesState {
             rirAdaptiveRestEnabled ?? this.rirAdaptiveRestEnabled,
         gestureShortcutsEnabled:
             gestureShortcutsEnabled ?? this.gestureShortcutsEnabled,
+        weeklyDaysTarget: weeklyDaysTarget ?? this.weeklyDaysTarget,
+        showCoachNotes: showCoachNotes ?? this.showCoachNotes,
+        macrosCardCollapsed: macrosCardCollapsed ?? this.macrosCardCollapsed,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -176,6 +188,9 @@ class AppPreferencesState {
         'uiScale': uiScale,
         'timedAvoidJoints': timedAvoidJoints,
         'gestureShortcutsEnabled': gestureShortcutsEnabled,
+        'weeklyDaysTarget': weeklyDaysTarget,
+        'showCoachNotes': showCoachNotes,
+        'macrosCardCollapsed': macrosCardCollapsed,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -235,6 +250,11 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           timedAvoidJoints: activeTimed,
           gestureShortcutsEnabled:
               (j['gestureShortcutsEnabled'] as bool?) ?? next.gestureShortcutsEnabled,
+          weeklyDaysTarget:
+              ((j['weeklyDaysTarget'] as num?)?.toInt() ?? next.weeklyDaysTarget).clamp(1, 7),
+          showCoachNotes: (j['showCoachNotes'] as bool?) ?? next.showCoachNotes,
+          macrosCardCollapsed:
+              (j['macrosCardCollapsed'] as bool?) ?? next.macrosCardCollapsed,
         );
       } catch (_) {}
     }
@@ -442,6 +462,21 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
 
   Future<void> setGestureShortcutsEnabled(bool enabled) async {
     state = state.copyWith(gestureShortcutsEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setWeeklyDaysTarget(int target) async {
+    state = state.copyWith(weeklyDaysTarget: target.clamp(1, 7));
+    await _savePrefs();
+  }
+
+  Future<void> setShowCoachNotes(bool enabled) async {
+    state = state.copyWith(showCoachNotes: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setMacrosCardCollapsed(bool collapsed) async {
+    state = state.copyWith(macrosCardCollapsed: collapsed);
     await _savePrefs();
   }
 }
