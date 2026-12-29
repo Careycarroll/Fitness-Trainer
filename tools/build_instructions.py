@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-build_instructions.py — data/exercises/instructions/*.md  ->  js/data/instructions.json
+build_instructions.py — data/exercises/instructions/*.md  ->  flutter_app/assets/data/instructions.json
 
 Mirrors tools/build_seed.py (ADR-016: markdown is the authoring surface, JSON is
 generated). Same determinism contract, same --check mode, same failure posture.
@@ -53,28 +53,25 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MD_DIR = os.path.join(ROOT, "data", "exercises", "instructions")
-SEED = os.path.join(ROOT, "js", "data", "exercises.seed.json")
-OUT = os.path.join(ROOT, "js", "data", "instructions.json")
+SEED = os.path.join(ROOT, "flutter_app", "assets", "data", "exercises.seed.json")
+OUT = os.path.join(ROOT, "flutter_app", "assets", "data", "instructions.json")
 
 # The slugs that HAVE text, as a sorted array. ~2 KB.
 #
-# js/ui/app.js needs to know whether to render a disclosure at all, and
-# renderSetGroup is SYNCHRONOUS — it cannot await the lazy chunk. Importing the
-# full instructions.json eagerly to answer a yes/no question would put ~250 KB of
-# prose on the cold-start path at full coverage. This answers it for 2 KB and
-# leaves the prose lazy.
-OUT_SLUGS = os.path.join(ROOT, "js", "data", "instruction-slugs.json")
+# Kept alongside instructions.json so callers can check coverage cheaply without
+# parsing the full prose payload.
+OUT_SLUGS = os.path.join(ROOT, "flutter_app", "assets", "data", "instruction-slugs.json")
 
 SLUGS_NOTE = (
     "GENERATED FILE — do not edit. Built by tools/build_instructions.py. "
-    "The slugs that have instruction text, so the UI can decide whether to "
-    "render a disclosure without loading the prose."
+    "The slugs that have instruction text, so callers can check coverage "
+    "without loading the prose."
 )
 
 NOTE = (
     "GENERATED FILE — do not edit. Built from data/exercises/instructions/*.md "
     "by tools/build_instructions.py. Edit the markdown and re-run "
-    "`npm run build:instructions`."
+    "`python3 tools/build_instructions.py`."
 )
 
 # A step is a numbered or bulleted line. Everything else — headings, blank
@@ -106,7 +103,7 @@ def parse(path: str) -> tuple[str | None, list[str]]:
 
 def catalog_slugs() -> set[str]:
     if not os.path.exists(SEED):
-        sys.exit(f"{SEED} does not exist; run `npm run build:seed` first")
+        sys.exit(f"{SEED} does not exist; run `python3 tools/build_seed.py` first")
     with open(SEED, encoding="utf-8") as fh:
         doc = json.load(fh)
     return {e["id"] for e in doc.get("exercises", [])}
@@ -152,6 +149,14 @@ def build() -> dict:
               "reads as authored."
         )
 
+    missing = sorted(known - set(instructions))
+    if missing:
+        sys.exit(
+            f"missing instruction file(s) for {len(missing)} catalog exercise(s):\n  "
+            + "\n  ".join(f"{s}.md" for s in missing)
+            + "\nAdd data/exercises/instructions/<slug>.md for each missing exercise."
+        )
+
     return {
         "schemaVersion": 1,
         "note": NOTE,
@@ -193,7 +198,7 @@ def main() -> int:
                 return 1
             if open(path, encoding="utf-8").read() != want:
                 print(f"FAIL  {label} is stale — "
-                      f"regenerate with `npm run build:instructions`")
+                      f"regenerate with `python3 tools/build_instructions.py`")
                 return 1
         print(f"  ok    instructions.json matches source "
               f"({count} exercises, {steps} steps)")

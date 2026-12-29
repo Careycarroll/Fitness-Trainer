@@ -20,6 +20,6 @@ Seated Forward Fold,seated-forward-fold,yoga_fold,mobility,mobility,hamstrings|e
 Seated Spinal Twist,seated-spinal-twist,thoracic_rotation,mobility,mobility,obliques|mid_back,glutes,bodyweight,FALSE,1,1,30,60,5,TRUE,time,,,,,,lower_back,,,TRUE,,seated
 Butterfly Stretch,butterfly-stretch,hip_mobility,mobility,mobility,adductors,hip_flexors,bodyweight,FALSE,1,1,30,60,5,FALSE,time,,,,,,hip,,,TRUE,,seated
 Pilates Hundred,pilates-hundred,pilates_core,mobility,mobility,abs,hip_flexors,bodyweight,FALSE,1,2,30,60,5,FALSE,time,,,,,,neck,,,TRUE,,supine
-Single Leg Stretch,pilates-single-leg-stretch,pilates_core,mobility,mobility,abs|hip_flexors,,bodyweight,FALSE,1,2,30,60,5,TRUE,time,,,,,,,,,TRUE,,supine
+Single Leg Stretch,pilates-single-leg-stretch,pilates_core,mobility,mobility,abs|hip_flexors,,bodyweight,FALSE,1,2,30,60,5,TRUE,time,,,,,,hip|neck,,,TRUE,,supine
 Supine Figure-4 Stretch,supine-figure-four,hip_mobility,mobility,mobility,glutes|abductors,,bodyweight,FALSE,1,1,30,60,5,TRUE,time,,,,,,hip,,,TRUE,,supine
 Side-Lying Thoracic Open Book,side-lying-open-book,thoracic_rotation,mobility,mobility,mid_back|chest,obliques,bodyweight,FALSE,1,1,30,60,5,TRUE,time,,,,,,shoulder,,,TRUE,,side_lying

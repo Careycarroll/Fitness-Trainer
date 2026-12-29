@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "GENERATED FILE — do not edit. Built from data/exercises/instructions/*.md by tools/build_instructions.py. Edit the markdown and re-run `npm run build:instructions`.",
+  "note": "GENERATED FILE — do not edit. Built from data/exercises/instructions/*.md by tools/build_instructions.py. Edit the markdown and re-run `python3 tools/build_instructions.py`.",
   "instructions": {
     "45-degree-hip-extension": {
       "steps": [
@@ -134,6 +134,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "band-box-squat": {
+      "steps": [
+        "Loop matching resistance bands around the bottom rack pegs or heavy dumbbells and attach the top ends evenly onto a barbell set in a rack, with a sturdy box placed directly behind you.",
+        "Unrack the bar across your upper back, step back into a slightly wider squat stance, and brace hard against the pulling tension.",
+        "Initiate by pushing your hips back toward the box, lowering under control while keeping your knees shoved out and shins roughly vertical.",
+        "Sit gently onto the box for a brief pause without relaxing your spine, then explode powerfully upward against the increasing band tension to full lockout."
+      ],
+      "source": "authored"
+    },
     "band-calf-raise": {
       "steps": [
         "Grab an exercise band and stand on it with your toes making sure that the length of the band between the foot and the arms is the same for both sides.",
@@ -179,6 +188,15 @@
         "Squeeze between your shoulder blades and hold briefly.",
         "Return under control without letting your shoulders round forward.",
         "The high elbow path is what makes this hit rear delts and upper back rather than lats."
+      ],
+      "source": "authored"
+    },
+    "band-hip-flexion": {
+      "steps": [
+        "Anchor a light resistance band low to a solid post and loop the opposite end around one ankle or midfoot, facing away from the anchor.",
+        "Stand tall (lightly touching a wall or rack for balance if needed) with core braced and standing glute gently squeezed.",
+        "Drive the banded knee smoothly straight up toward hip height or higher without leaning your torso backward or tucking your pelvis under.",
+        "Pause briefly at the top under tension, then lower slowly back to the floor before completing all reps on that side."
       ],
       "source": "authored"
     },
@@ -411,6 +429,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "barbell-glute-bridge": {
+      "steps": [
+        "Sit on the floor with legs straight out and roll a padded barbell over your thighs until it rests snugly in the crease of your hips.",
+        "Bend your knees and draw your heels back toward your glutes, planting feet flat and shoulder-width apart while lying your upper back flat on the floor.",
+        "Grip the bar firmly to stabilize it, brace your core with ribs tucked down, and drive upward through your heels to lift your hips high.",
+        "Squeeze your glutes hard at the top until thighs and torso form a straight line without arching your lower back, then lower under control."
+      ],
+      "source": "authored"
+    },
     "barbell-good-morning": {
       "steps": [
         "Begin with a bar on a rack at shoulder height. Rack the bar across the rear of your shoulders as you would a power squat, not on top of your shoulders. Keep your back tight, shoulder blades pinched together, and your knees slightly bent. Step back from the rack.",
@@ -513,6 +540,24 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "barbell-step-up": {
+      "steps": [
+        "Place a sturdy knee-high box or bench in front of you and unrack a barbell comfortably across your upper traps in a high-bar position.",
+        "Place one entire foot flat on top of the box while keeping your torso upright and core tightly braced.",
+        "Lean very slightly forward over the working leg and drive straight down through the top heel and midfoot to stand tall—avoid pushing off the trailing leg.",
+        "Control the eccentric lowering softly back to the floor so your body descends smoothly; complete all reps on one leg or alternate."
+      ],
+      "source": "authored"
+    },
+    "barbell-walking-lunge": {
+      "steps": [
+        "Position a barbell securely across your upper traps, unrack cleanly, and stand tall with feet hip-width apart and core braced.",
+        "Take a controlled forward stride, planting the front foot flat and lowering your hips straight down until the back knee gently kisses or hovers above the floor.",
+        "Keep your torso upright and front knee aligned over your toes as you push strongly through the front midfoot to drive forward into the next stride.",
+        "Maintain steady rhythm and balanced hips across each step, bringing the feet together cleanly at the end of your walkway."
+      ],
+      "source": "authored"
     },
     "barbell-wrist-curl": {
       "steps": [
@@ -663,6 +708,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "bodyweight-walking-lunge": {
+      "steps": [
+        "Stand tall with feet hip-width apart, core lightly braced, and hands on your hips or swung naturally at your sides.",
+        "Step forward with one leg and descend smoothly until both knees bend to roughly 90 degrees and the back knee lightly hovers above the floor.",
+        "Drive evenly through the front midfoot and heel to rise up and swing the rear leg directly forward into the next lunge step.",
+        "Keep your chest proud, hips level, and front knee tracking directly over the middle toes throughout."
+      ],
+      "source": "authored"
+    },
     "box-jump": {
       "steps": [
         "Begin with a box of an appropriate height 1-2 feet in front of you. Stand with your feet should width apart. This will be your starting position.",
@@ -712,6 +766,14 @@
       ],
       "source": "authored"
     },
+    "butterfly-stretch": {
+      "steps": [
+        "Sit upright on the mat and bring the soles of your feet gently together, letting your knees drop softly outward toward the floor.",
+        "Hold around your ankles or shins with a tall spine and draw your shoulders comfortably down.",
+        "Stay upright or hinge gently forward on an exhale, taking slow steady breaths as your inner thighs gradually relax."
+      ],
+      "source": "authored"
+    },
     "cable-chest-press": {
       "steps": [
         "Adjust the weight to an appropriate amount and be seated, grasping the handles. Your upper arms should be about 45 degrees to the body, with your head and chest up. The elbows should be bent to about 90 degrees. This will be your starting position.",
@@ -740,6 +802,15 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "cable-deadlift": {
+      "steps": [
+        "Attach a straight bar or D-handles to a low cable pulley and step back a foot or two so the cable pulls downward and slightly forward under light tension.",
+        "Stand with feet hip-width apart, hinge your hips back with a soft bend in the knees, and keep your spine long and lats tight.",
+        "Lower your torso under control while keeping the handle close to your thighs and shins until you feel a strong posterior-chain stretch.",
+        "Drive your feet through the floor and push your hips forward to stand tall, squeezing your glutes without leaning back at the top."
+      ],
+      "source": "authored"
     },
     "cable-external-rotation": {
       "steps": [
@@ -1030,6 +1101,32 @@
       ],
       "source": "authored"
     },
+    "cat-cow-flow": {
+      "steps": [
+        "Come onto all fours with hands directly under shoulders, knees under hips, and spine long and neutral.",
+        "Inhale into Cow: softly drop your belly, tilt your tailbone gently upward, broaden your chest, and look softly ahead.",
+        "Exhale into Cat: press the floor away, tuck your tailbone, round smoothly through your mid-back, and let your head relax heavy.",
+        "Flow calmly between both shapes at the pace of your slow breaths."
+      ],
+      "source": "authored"
+    },
+    "chair-squat": {
+      "steps": [
+        "Stand directly in front of a sturdy bench or chair with feet shoulder-width apart, toes turned slightly out, and arms crossed or extended forward for counterbalance.",
+        "Keep your chest lifted and core braced as you push your hips slightly back and bend your knees to lower toward the seat.",
+        "Lightly tap the chair surface with full control—avoid plopping down or losing spinal tension.",
+        "Drive immediately through your midfoot and heels to stand tall again, locking out hips and knees softly."
+      ],
+      "source": "authored"
+    },
+    "chaturanga-lower": {
+      "steps": [
+        "From a strong high plank, shift slightly forward onto the tips of your toes and draw your shoulder blades gently down your back.",
+        "Exhale and lower your body straight down as one solid board, hugging your elbows tightly alongside your ribcage until they bend near 90 degrees.",
+        "Keep your chest open and hips level with your shoulders, pausing briefly before transitioning smoothly forward or onto the floor."
+      ],
+      "source": "authored"
+    },
     "chest-dip": {
       "steps": [
         "For this exercise you will need access to parallel bars. To get yourself into the starting position, hold your body at arms length (arms locked) above the bars.",
@@ -1066,6 +1163,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "childs-pose": {
+      "steps": [
+        "From kneeling, bring your big toes close together, separate your knees comfortably wide, and sit your hips smoothly back toward your heels.",
+        "Walk both hands straight forward along the mat and gently rest your forehead down on the floor or a folded support.",
+        "Take slow, expansive breaths into the sides and back of your ribcage, letting your shoulders and lower back melt downward."
+      ],
+      "source": "authored"
+    },
     "chin-up": {
       "steps": [
         "Grab the pull-up bar with the palms facing your torso and a grip closer than the shoulder width.",
@@ -1096,6 +1201,16 @@
         "After the bar crosses the knees, complete the lift by driving the hips into the bar until your hips and knees are extended."
       ],
       "source": "free-exercise-db"
+    },
+    "clean-from-blocks": {
+      "steps": [
+        "Adjust pulling blocks so the barbell rests at your target starting height (mid-thigh, above knee, or below knee) and take a hook grip just outside your shins.",
+        "Set your hips down, lock your back flat, pull slack tightly out of the bar, and keep your weight balanced across the whole foot.",
+        "Initiate powerfully from the static dead stop by driving through the floor and sweeping the bar tight against your thighs.",
+        "At the power position, drive vertically into full triple extension with a strong shrug before pulling aggressively under the bar.",
+        "Receive the bar firmly in the front rack with fast elbows and a braced torso, then stand tall to complete the rep."
+      ],
+      "source": "authored"
     },
     "clean-pull": {
       "steps": [
@@ -1181,6 +1296,14 @@
         "After a pause at the contracted position, repeat the movement for the prescribed amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "cobra-pose": {
+      "steps": [
+        "Lie face down with the tops of your feet flat on the floor, legs extended straight back, and palms tucked lightly underneath your shoulders.",
+        "Inhale as you gently press the pubic bone down and lift your head and chest forward and slightly upward using mostly your upper-back muscles.",
+        "Keep elbows softly tucked in and shoulders dropped away from your ears, breathing calmly before exhaling softly back down."
+      ],
+      "source": "authored"
     },
     "concentration-curl": {
       "steps": [
@@ -1378,6 +1501,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "deficit-deadlift": {
+      "steps": [
+        "Stand on a low stable platform or bumper plate (1–3 inches high) with the barbell positioned over the middle of your feet.",
+        "Hinge down with a slightly lower hip position than your conventional deadlift, take a firm grip outside your knees, pull slack out of the bar, and lock your lats tight.",
+        "Keep your chest proud and back rigidly flat as you push aggressively through the floor with your legs to clear the knees.",
+        "Once past knee height, drive your hips firmly through to a tall standing lockout without leaning backward, then lower along the same tight path."
+      ],
+      "source": "authored"
+    },
     "deficit-push-up": {
       "steps": [
         "Place a dumbbell or low block under each hand and set up in a push-up position.",
@@ -1385,6 +1517,15 @@
         "Lower your chest below the level of your hands, which is the range a floor push-up cannot reach.",
         "Pause at the bottom stretch, then press back up to full lockout.",
         "Keep your elbows at roughly 45 degrees, not flared to the sides."
+      ],
+      "source": "authored"
+    },
+    "deficit-reverse-lunge": {
+      "steps": [
+        "Stand tall on top of a low box or bumper plate holding dumbbells at your sides, with feet hip-width apart and core braced.",
+        "Step one foot straight backward off the edge onto the floor, keeping your weight balanced on the elevated front foot.",
+        "Lower slowly until the back knee hovers just above the floor, taking advantage of the deeper front-hip and knee flexion without letting your front heel rise.",
+        "Drive through the front midfoot to pull the back foot up onto the plate and return to tall standing; complete all reps on one leg or alternate."
       ],
       "source": "authored"
     },
@@ -1416,6 +1557,14 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "downward-dog": {
+      "steps": [
+        "Start on hands and knees with wrists slightly ahead of shoulders, fingers spread wide, and toes tucked firmly under.",
+        "Exhale as you lift your knees and press your hips high and back to form an inverted V shape, lengthening the spine between your arms.",
+        "Allow a soft bend in the knees if hamstrings feel tight, gently drop your heels toward the mat, and take steady deep breaths."
+      ],
+      "source": "authored"
     },
     "drag-curl": {
       "steps": [
@@ -1617,6 +1766,16 @@
       ],
       "source": "free-exercise-db"
     },
+    "dumbbell-squat": {
+      "steps": [
+        "Hold a pair of dumbbells at your sides with arms relaxed straight down and palms facing inward, standing with feet shoulder-width apart and toes slightly turned out.",
+        "Keep your chest proud, shoulders packed down and back, and core braced tightly.",
+        "Lower smoothly by breaking at both the hips and knees, letting the dumbbells travel straight down just outside your shins.",
+        "Descend to full controlled depth with heels flat on the floor and knees tracking over your toes.",
+        "Drive through the midfoot to stand tall and finish with hips and knees locked out."
+      ],
+      "source": "authored"
+    },
     "dumbbell-standing-calf-raise": {
       "steps": [
         "Stand with your torso upright holding two dumbbells in your hands by your sides. Place the ball of the foot on a sturdy and stable wooden board (that is around 2-3 inches tall) while your heels extend off and touch the floor. This will be your starting position.",
@@ -1792,6 +1951,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "flow-high-plank": {
+      "steps": [
+        "Place palms flat directly beneath your shoulders with fingers spread wide, then step both feet straight back into one long line from heels to head.",
+        "Press the floor actively away to gently broaden across your upper back while tucking your tailbone slightly and bracing your core.",
+        "Breathe smoothly through your nose without holding your breath or letting your hips sag toward the floor."
+      ],
+      "source": "authored"
+    },
     "forward-sled-drag": {
       "steps": [
         "Attach a harness or hold straps and face away from the sled.",
@@ -1809,6 +1976,16 @@
         "Drive with short powerful steps, extending each leg fully behind you.",
         "Keep your hips low and your head neutral. Do not let your back round.",
         "Push for the prescribed distance or time, then rest fully before the next effort."
+      ],
+      "source": "authored"
+    },
+    "frankenstein-squat": {
+      "steps": [
+        "Set a barbell at collarbone height in a rack and step underneath so the bar rests across the front deltoids directly against the base of the throat.",
+        "Extend both arms straight out in front of you parallel to the floor—no hands on the bar—and lift your chest tall to create a solid shelf.",
+        "Unrack cleanly, take two short steps back into your squat stance, and brace your core hard.",
+        "Squat straight down between your heels while keeping your arms level and torso upright; if you lean forward, the bar will roll off.",
+        "Drive forcefully through the midfoot to return to standing with arms still extended straight ahead."
       ],
       "source": "authored"
     },
@@ -1916,6 +2093,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "halfway-lift": {
+      "steps": [
+        "From a forward fold, inhale and slide your fingertips lightly along your shins or thighs while extending your spine straight and parallel to the floor.",
+        "Draw your shoulder blades gently down your back, keep your neck long in line with your spine, and gaze softly down at the floor ahead.",
+        "Pause for a calm breath feeling clean hamstring and mid-back length before exhaling smoothly back down."
+      ],
+      "source": "authored"
+    },
     "hands-elevated-push-up": {
       "steps": [
         "Stand facing bench or sturdy elevated platform. Place hands on edge of bench or platform, slightly wider than shoulder width.",
@@ -1933,6 +2118,16 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "hang-clean-below-knee": {
+      "steps": [
+        "Deadlift the barbell to a tall standing position with a hook grip, then hinge your hips back and unlock your knees to lower the bar smoothly just below the kneecaps.",
+        "Hold a brief pause to verify your back is flat, lats are engaged pulling the bar close, shoulders are slightly ahead of the bar, and weight sits mid-foot.",
+        "Drive explosively through the floor while keeping the bar brushing close up your thighs into the power position.",
+        "Extend vertically through ankles, knees, and hips, shrug powerfully, and pull yourself rapidly underneath to catch the bar in a stable front rack.",
+        "Stand tall from the receiving squat with elbows high before lowering the bar cleanly back to the hang."
+      ],
+      "source": "authored"
     },
     "hang-power-clean": {
       "steps": [
@@ -2119,6 +2314,26 @@
       ],
       "source": "free-exercise-db"
     },
+    "jefferson-deadlift": {
+      "steps": [
+        "Straddle a loaded barbell with the bar running diagonally between your legs, front foot angled slightly out and rear foot positioned behind in a staggered split stance.",
+        "Hinge and squat down with a flat back to grip the bar in a mixed grip—one hand in front of the lead thigh and the other behind the rear thigh.",
+        "Brace your core, pack your lats, and wedge your hips down until your torso is tall and the bar rests tightly against your center of mass.",
+        "Push the floor away with both legs simultaneously to stand straight up and lock out hips and knees without twisting the trunk.",
+        "Lower the bar under control along the same straight vertical path, and alternate which leg leads on the next set."
+      ],
+      "source": "authored"
+    },
+    "jerk-dip": {
+      "steps": [
+        "Load the barbell in a squat rack at shoulder height and establish your front-rack grip with feet hip-width apart and torso tall and braced.",
+        "Unrack cleanly, take a deliberate step back, and set your ribs stacked directly over your pelvis with eyes straight ahead.",
+        "Keeping weight flat across your whole foot, bend only your knees forward a few inches so your torso moves straight down as if sliding down a wall.",
+        "Maintain tight elbows and a rigid upper back at the bottom without letting your chest tip forward or heels rise.",
+        "Drive crisply back up through the legs to the starting position without allowing the bar to crash or bounce."
+      ],
+      "source": "authored"
+    },
     "jm-press": {
       "steps": [
         "Start the exercise the same way you would a close grip bench press. You will lie on a flat bench while holding a barbell at arms length (fully extended) with the elbows in. However, instead of having the arms perpendicular to the torso, make sure the bar is set in a direct line above the upper chest. This will be your starting position.",
@@ -2174,6 +2389,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "kettlebell-front-squat": {
+      "steps": [
+        "Clean two kettlebells (or one for single-arm) into the rack position, resting each bell against your forearm and bicep with knuckles tucked under your chin and wrists neutral.",
+        "Set feet shoulder-width apart, brace your abs and upper back tight, and keep your elbows pointing slightly down and forward.",
+        "Squat straight down between your heels with a tall torso while preventing the bells from pulling your chest forward.",
+        "Drive powerfully through the midfoot to return to standing while keeping the rack tight and wrists straight."
+      ],
+      "source": "authored"
+    },
     "kettlebell-high-pull": {
       "steps": [
         "Place a kettlebell on the ground between your feet. Position your feet in a wide stance, and grasp the kettlebell with two hands. Set your hips back as far as possible, with your knees bent. Keep your chest and head up. This will be your starting position.",
@@ -2186,6 +2410,15 @@
         "Clean two kettlebells to your shoulders. Clean the kettlebells to your shoulders by extending through the legs and hips as you swing the kettlebells towards your shoulders. Rotate your wrists as you do so, so that the palms face forward. Squat down a few inches and reverse the motion rapidly driving both kettlebells overhead. Immediately after the initial push, squat down again and get under the kettlebells. Once the kettlebells are locked out, stand upright to complete the exercise."
       ],
       "source": "free-exercise-db"
+    },
+    "kettlebell-pistol-squat": {
+      "steps": [
+        "Hold a light kettlebell straight out in front of your chest with both hands (or racked close) to serve as an active counterbalance.",
+        "Balance on one working leg with the opposite leg held straight out ahead off the floor and brace your core tightly.",
+        "Lower slowly down onto the working heel and midfoot, keeping your knee aligned over your toes and rounding the upper back only minimally as you reach deep flexion.",
+        "Pause briefly with control at the bottom, then drive cleanly back up to full standing before switching legs."
+      ],
+      "source": "authored"
     },
     "kettlebell-row": {
       "steps": [
@@ -2253,6 +2486,24 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "kneeling-jump-squat": {
+      "steps": [
+        "Kneel upright on a padded mat with shins flat, knees hip-width apart, torso tall, and arms swung straight down at your sides.",
+        "Sit your hips smoothly back toward your heels as you swing your arms behind you to load up.",
+        "Violently snap your hips forward while swinging your arms upward and pulling your knees up underneath your chest.",
+        "Land cleanly on both flat feet in a balanced half-squat stance to absorb force softly, then reset gently back onto the pad before the next rep."
+      ],
+      "source": "authored"
+    },
+    "kneeling-squat": {
+      "steps": [
+        "Place a thick foam mat or pad on the floor inside a squat rack and set a barbell across your upper traps at kneeling height.",
+        "Kneel with knees slightly wider than hip width, toes either tucked or tops of feet flat, torso upright, and core braced hard.",
+        "Slowly push your hips straight back toward your heels while leaning your flat torso slightly forward under complete control.",
+        "Drive your hips powerfully forward to full extension, squeezing your glutes firmly at the top without hyperextending the lower back."
+      ],
+      "source": "authored"
     },
     "l-sit": {
       "steps": [
@@ -2388,6 +2639,14 @@
       ],
       "source": "authored"
     },
+    "low-kneeling-hip-flexor": {
+      "steps": [
+        "Kneel on one padded knee and step the opposite foot forward so both knees form comfortable 90-degree angles with torso stacked tall.",
+        "Gently tuck your tailbone under and lightly squeeze the back glute until you feel a clear stretch across the front of the kneeling hip.",
+        "Hold upright or gently shift forward a few inches while breathing calmly without arching your lower back; switch sides after holding."
+      ],
+      "source": "authored"
+    },
     "low-pulley-row-to-neck": {
       "steps": [
         "Sit on a low pulley row machine with a rope attachment.",
@@ -2510,6 +2769,15 @@
         "After a brief pause at the top, return the weight just above the start position, keeping tension on the muscles by not returning the weight to the stops until the set is complete."
       ],
       "source": "free-exercise-db"
+    },
+    "machine-glute-kickback": {
+      "steps": [
+        "Step onto the glute kickback machine, plant your supporting foot firmly on the platform, lean your chest cleanly into the pad, and grip the handles tightly.",
+        "Place the working foot (or heel/midfoot) snugly against the lever pad or roller with your knee tucked forward under light tension.",
+        "Drive the pad straight back and slightly up through your heel until your hip reaches full extension, squeezing the glute hard.",
+        "Control the return smoothly without swinging your hips or letting the stack slam; switch legs after finishing your set."
+      ],
+      "source": "authored"
     },
     "machine-hip-abduction": {
       "steps": [
@@ -2638,6 +2906,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "mountain-pose": {
+      "steps": [
+        "Stand tall with feet hip-width apart or big toes lightly touching, spreading your weight evenly across heels and balls of both feet.",
+        "Gently lift your kneecaps, lengthen your tailbone slightly downward, and draw your shoulders back and softly down away from your ears.",
+        "Breathe slowly through your nose, feeling the crown of your head rise tall while your arms relax cleanly at your sides with palms facing forward."
+      ],
+      "source": "authored"
+    },
     "muscle-snatch": {
       "steps": [
         "Begin with a loaded barbell held at the mid thigh position with a wide grip. The feet should be directly below the hips, with the feet turned out as needed. Lower the hips, with the chest up and the head looking forward. The shoulders should be just in front of the bar. This will be the starting position.",
@@ -2645,6 +2921,24 @@
         "Continue raising the bar to the overhead position, without rebending the knees."
       ],
       "source": "free-exercise-db"
+    },
+    "narrow-stance-back-squat": {
+      "steps": [
+        "Set the barbell across your upper traps (high bar works best), unrack cleanly, and step back into a narrower-than-shoulder-width stance with toes pointed nearly straight ahead or slightly out.",
+        "Brace your core firmly and keep your chest upright to emphasize deep forward knee travel and quad load.",
+        "Lower under control straight down between your heels, keeping full foot contact and stopping just before your lower back begins to tuck.",
+        "Drive straight upward through the midfoot to standing while keeping the knees aligned over the toes."
+      ],
+      "source": "authored"
+    },
+    "narrow-stance-hack-squat": {
+      "steps": [
+        "Step into the hack squat sled with shoulders pinned firmly under the pads, lower back pressed flat against the backrest, and feet set narrow near the lower half of the footplate.",
+        "Stand up slightly to release the safety handles, keeping knees unlocked and torso rigid.",
+        "Lower slowly into deep knee flexion while keeping your heels anchored flat on the platform and hips pinned flush against the pad.",
+        "Drive powerfully through the balls and midfoot of both feet to press the sled smoothly back up, stopping just short of hard knee lockout."
+      ],
+      "source": "authored"
     },
     "neck-curl": {
       "steps": [
@@ -2777,6 +3071,15 @@
       ],
       "source": "authored"
     },
+    "overhead-kettlebell-squat": {
+      "steps": [
+        "Press or snatch one or two kettlebells straight overhead, locking out the elbow(s) with shoulders packed away from the ears and biceps aligned near the ears.",
+        "Take a comfortable squat stance with toes turned slightly out, brace your trunk hard, and fix your gaze forward.",
+        "Descend slowly into a squat while actively pressing upward into the handle(s) so your arm stays vertical over the midfoot.",
+        "Hold control at the bottom without letting your torso fold, then drive through the full foot to stand back up under control."
+      ],
+      "source": "authored"
+    },
     "overhead-press": {
       "steps": [
         "Start by placing a barbell that is about chest high on a squat rack. Once you have selected the weights, grab the barbell using a pronated (palms facing forward) grip. Make sure to grip the bar wider than shoulder width apart from each other.",
@@ -2787,6 +3090,16 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "overhead-squat": {
+      "steps": [
+        "Set the barbell in a rack or snatch it overhead, taking a wide snatch grip with wrists slightly stacked and shoulders actively pressed upward into the bar.",
+        "Establish a shoulder-width stance with toes turned out slightly, brace your core hard, and keep the bar aligned directly over your midfoot.",
+        "Descend smoothly by breaking at the hips and knees together while keeping your torso upright and armpits turned slightly forward to lock the shoulders.",
+        "Hold active tension overhead in the bottom position without letting the bar drift forward or your heels lift.",
+        "Drive straight up through the full foot, maintaining a stable overhead lockout at the top before resetting your breath."
+      ],
+      "source": "authored"
     },
     "pallof-press": {
       "steps": [
@@ -2864,6 +3177,14 @@
       ],
       "source": "authored"
     },
+    "pigeon-pose": {
+      "steps": [
+        "From all fours or downward dog, bring one shin forward across the mat with the knee angled softly outside the hip and slide the back leg straight behind you.",
+        "Square both hips evenly toward the floor, using a folded blanket or block under the bent hip if it hovers high.",
+        "Take a deep breath tall, then stay upright or fold calmly forward over your forearms as you exhale; breathe slowly before switching sides."
+      ],
+      "source": "authored"
+    },
     "pike-push-up": {
       "steps": [
         "With your back to the wall bend at the waist and place both hands on the floor at shoulder width.",
@@ -2873,6 +3194,22 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "pilates-hundred": {
+      "steps": [
+        "Lie flat on your back, draw both knees into tabletop (or extend legs diagonally for more challenge), and curl your head, neck, and shoulders smoothly off the mat.",
+        "Extend both arms straight and hover them a few inches beside your hips with palms facing downward and ribs knitted tightly in.",
+        "Pump both arms vigorously up and down in small crisp pulses while inhaling calmly for five beats and exhaling evenly for five beats."
+      ],
+      "source": "authored"
+    },
+    "pilates-single-leg-stretch": {
+      "steps": [
+        "Lie on your back with your lower spine anchored gently down, lift head and shoulders softly, and draw one knee close toward your chest while extending the other leg long at a hovering angle.",
+        "Rest one hand lightly near the bent knee and the other near the ankle to keep hips square and pelvis steady.",
+        "Exhale smoothly as you switch legs in a controlled scissoring rhythm, keeping your core engaged and neck relaxed."
+      ],
+      "source": "authored"
     },
     "pistol-squat": {
       "steps": [
@@ -2938,6 +3275,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "plie-dumbbell-squat": {
+      "steps": [
+        "Stand wider than shoulder width with toes turned outward around 35–45 degrees, holding one dumbbell vertically with both hands cupped under the top head.",
+        "Tall chest, relaxed arms hanging directly beneath your hips, and core braced.",
+        "Sit straight down between your hips while actively pushing your knees out in line with your toes so your inner thighs stretch under control.",
+        "Pause briefly at the bottom without rounding your lower back, then drive up through the full foot while squeezing your quads, adductors, and glutes."
+      ],
+      "source": "authored"
+    },
     "plyometric-push-up": {
       "steps": [
         "Move into a prone position on the floor, supporting your weight on your hands and toes.",
@@ -2987,6 +3333,16 @@
         "Immediately recover by driving through the heels, keeping the torso upright and elbows up. Continue until you have risen to a standing position, and complete the repetition by returning the weight to the boxes."
       ],
       "source": "free-exercise-db"
+    },
+    "power-jerk": {
+      "steps": [
+        "Unrack the barbell in a strong front-rack position with feet under the hips, wrists stacked slightly back, and elbows positioned slightly lower than a front squat so you can drive through the bar.",
+        "Brace your core tight and execute a crisp, vertical 3–4 inch knee dip with weight balanced across your whole foot.",
+        "Reverse violently upward by extending ankles, knees, and hips to drive the bar straight overhead.",
+        "Drop quickly into a quarter-to-half squat catch with feet jumping slightly wider, arms punched straight to lockout, and head pushed slightly through.",
+        "Pause briefly to prove total overhead stability, then stand tall and bring the bar back under control to the rack or shoulders."
+      ],
+      "source": "authored"
     },
     "power-snatch": {
       "steps": [
@@ -3521,6 +3877,23 @@
       ],
       "source": "free-exercise-db"
     },
+    "seated-forward-fold": {
+      "steps": [
+        "Sit tall on the floor with both legs extended straight ahead and feet gently flexed, shifting slightly forward onto your sitting bones.",
+        "Inhale to lengthen your spine upward, then exhale and hinge smoothly from your hips to walk your hands along your shins toward your ankles or feet.",
+        "Relax your neck and shoulders softly, keeping knees slightly bent if needed, and breathe evenly into the hamstring stretch."
+      ],
+      "source": "authored"
+    },
+    "seated-good-morning": {
+      "steps": [
+        "Set a sturdy flat bench inside a squat rack and unrack a barbell across your upper traps, sitting tall near the front edge with feet planted wide and firmly on the floor.",
+        "Lift your chest, brace your trunk solidly, and maintain a long neutral spine from tailbone to head.",
+        "Hinge cleanly forward from the hips while gently pushing your belly between your thighs until you feel a controlled stretch through the hips and low back.",
+        "Reverse smoothly by driving your hips down into the bench and pulling your torso back upright without rounding your spine."
+      ],
+      "source": "authored"
+    },
     "seated-lateral-raise": {
       "steps": [
         "Pick a couple of dumbbells and sit at the end of a flat bench with your feet firmly on the floor. Hold the dumbbells with your palms facing in and your arms straight down at your sides at arms' length. This will be your starting position.",
@@ -3539,6 +3912,14 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "seated-spinal-twist": {
+      "steps": [
+        "Sit tall with legs extended or comfortably crossed, placing one hand lightly on the floor behind your hips as a gentle support.",
+        "Inhale to grow tall through the crown of your head, then exhale and rotate your ribcage smoothly toward your back hand, resting your free hand on the opposite knee.",
+        "Stay grounded through both sitting bones and deepen slightly on each calm exhale before unwinding and switching sides."
+      ],
+      "source": "authored"
     },
     "see-saw-press": {
       "steps": [
@@ -3570,6 +3951,15 @@
       ],
       "source": "authored"
     },
+    "side-jackknife": {
+      "steps": [
+        "Lie cleanly on one side with your body straight, bottom arm extended out along the floor for balance, and top hand resting lightly behind your ear.",
+        "Slightly stack or stagger your legs with toes angled forward and lightly brace your obliques before lifting.",
+        "Crunch sideways by simultaneously raising your torso and drawing your straight top leg (or both legs) toward your top elbow.",
+        "Squeeze your side waist firmly at peak contraction without rolling forward, lower slowly with control, and repeat on the other side."
+      ],
+      "source": "authored"
+    },
     "side-lying-hip-raise": {
       "steps": [
         "Lie on your side with your legs stacked and straight.",
@@ -3577,6 +3967,15 @@
         "Keeping both legs straight, lift the top leg as high as your hip allows.",
         "Hold briefly at the top, then lower under control without letting the leg rest.",
         "Do not roll backward. The hip stays stacked over the bottom hip."
+      ],
+      "source": "authored"
+    },
+    "side-lying-open-book": {
+      "steps": [
+        "Lie on your side with knees bent together near 90 degrees stacked straight in front of you, resting your head softly and reaching both arms straight ahead with palms touching.",
+        "Pin your knees together (or squeeze a pillow/foam roller between them) so your pelvis stays completely locked in place.",
+        "Inhale and sweep the top arm slowly across your chest and open wide behind you toward the opposite floor, letting your gaze smoothly follow your hand.",
+        "Exhale calmly in the open stretch before returning the arm slowly to start; complete reps on both sides."
       ],
       "source": "authored"
     },
@@ -3785,6 +4184,24 @@
       ],
       "source": "authored"
     },
+    "single-leg-box-squat": {
+      "steps": [
+        "Stand in front of a knee-high box or bench on one working leg with the free leg lifted slightly forward and arms extended ahead for counterbalance.",
+        "Brace your core, keep the working foot planted flat, and slowly sit your hips back and down without letting the knee cave inward.",
+        "Touch the box lightly under total control without rocking backward or slamming onto the seat.",
+        "Drive cleanly upward through the single working midfoot to return to full standing; repeat on the opposite side."
+      ],
+      "source": "authored"
+    },
+    "single-leg-cable-kickback": {
+      "steps": [
+        "Attach an ankle cuff to a low cable pulley, secure it around one ankle, and face the stack holding the upright lightly for balance.",
+        "Stand slightly back under tension with a slight forward torso lean, braced abs, and soft bend in the standing knee.",
+        "Keeping your working knee mostly straight (or slightly fixed), drive your heel smoothly straight backward and slightly up using only your glute.",
+        "Hold the peak squeeze for a beat without arching your lower back, then return slowly under control; finish all reps before switching sides."
+      ],
+      "source": "authored"
+    },
     "single-leg-dumbbell-calf-raise": {
       "steps": [
         "Stand with the ball of one foot on a step or plate, heel hanging off the edge.",
@@ -3795,6 +4212,15 @@
       ],
       "source": "authored"
     },
+    "single-leg-glute-bridge": {
+      "steps": [
+        "Lie flat on your back with one knee bent and foot planted firmly on the floor while the opposite leg extends straight out or bends tucked toward your chest.",
+        "Brace your core gently so your lower back stays neutral against the mat and press your palms flat at your sides for stability.",
+        "Drive through the planted heel to lift your hips upward until your torso and working thigh align cleanly, keeping both hip bones level.",
+        "Squeeze the working glute hard at the top for a beat, then lower smoothly and finish all reps before switching sides."
+      ],
+      "source": "authored"
+    },
     "single-leg-hip-thrust": {
       "steps": [
         "Sit with your upper back on a bench and both feet flat on the floor.",
@@ -3802,6 +4228,15 @@
         "Drive through the heel of the working leg to raise your hips until your torso and thigh form a line.",
         "Keep your pelvis level. If the free hip drops, lower the range rather than forcing it.",
         "Lower under control and complete all reps before switching sides."
+      ],
+      "source": "authored"
+    },
+    "single-leg-leg-extension": {
+      "steps": [
+        "Sit upright in the leg extension machine with your back flush against the pad and align your knee joint cleanly with the machine's pivot axis.",
+        "Position the lower roller pad just above your ankle on one working leg while keeping the resting leg relaxed behind or off the pad.",
+        "Grip the side handles firmly to lock your hips down, then extend your knee smoothly to full straight contraction and squeeze the quad briefly.",
+        "Lower the weight slowly under control without letting the stack bang, completing all reps before switching legs."
       ],
       "source": "authored"
     },
@@ -3996,6 +4431,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "smith-machine-leg-press": {
+      "steps": [
+        "Position a flat bench underneath a Smith machine bar so you can lie on your back with hips tucked cleanly beneath the bar path.",
+        "Plant both bare or flat-soled feet firmly against the underside of the barbell shoulder-width apart, then unhook the safety latches by pushing upward.",
+        "Keep your lower back pressed flat against the bench as you slowly bend your knees and lower the bar straight down toward your chest under control.",
+        "Press through the midfoot straight back up to just short of knee lockout, and re-latch the bar carefully when finished."
+      ],
+      "source": "authored"
+    },
     "smith-machine-overhead-press": {
       "steps": [
         "To begin, place a flat bench (or preferably one with back support) underneath a smith machine. Position the barbell at a height so that when seated on the flat bench, the arms must be almost fully extended to reach the barbell.",
@@ -4028,6 +4472,24 @@
       ],
       "source": "free-exercise-db"
     },
+    "smith-machine-split-squat": {
+      "steps": [
+        "Position yourself under the Smith machine bar in a staggered split stance—front foot flat, rear heel lifted high—and unhook the safety latches with torso upright.",
+        "Square your hips forward and brace your core tightly before initiating the descent.",
+        "Lower straight down under control by bending both knees until the rear knee hovers just above the floor while weight stays mainly on the front midfoot.",
+        "Push forcefully through the front foot to return to the start without locking out harshly, completing all reps before switching sides."
+      ],
+      "source": "authored"
+    },
+    "smith-machine-squat": {
+      "steps": [
+        "Set the Smith machine bar just below shoulder height and position your feet slightly forward of the bar path (or directly underneath for more knee travel), shoulder-width apart.",
+        "Step under the bar across your upper traps, unhook the safety latches cleanly, and brace your core with chest tall.",
+        "Lower under control by flexing hips and knees together until your thighs reach at least parallel while keeping your back tight against the bar.",
+        "Drive smoothly through the midfoot back to standing without hyperextending the lower back, and re-latch securely when finished."
+      ],
+      "source": "authored"
+    },
     "smith-machine-upright-row": {
       "steps": [
         "With the bar at thigh level, load an appropriate weight.",
@@ -4050,6 +4512,16 @@
       ],
       "source": "free-exercise-db"
     },
+    "snatch-balance": {
+      "steps": [
+        "Unrack the barbell across your upper back in a wide snatch grip with feet in your pulling or squatting stance and chest lifted tall.",
+        "Take a controlled breath, brace your core, and initiate a quick, shallow dip with your torso completely vertical—or drop directly without a dip if prescribed.",
+        "Drive upward with your legs just enough to unweight the bar, then immediately punch your arms out and drop beneath it into a full overhead squat.",
+        "Catch the bar firmly with locked elbows, active shoulders pushing up into the bar, and hips settled between your heels.",
+        "Hold steady in the bottom for a beat to confirm balance, then stand straight up through your full foot."
+      ],
+      "source": "authored"
+    },
     "snatch-deadlift": {
       "steps": [
         "The snatch deadlift strengthens the first pull of the snatch. Begin with a wide snatch grip with the barbell placed on the platform. The feet should be directly under the hips, with the feet turned out. Squat down to the bar, keeping the back in absolute extension with the head facing forward.",
@@ -4057,6 +4529,16 @@
         "At that point, drive your hips through the bar as you lay back. Return the bar to the platform by reversing the motion."
       ],
       "source": "free-exercise-db"
+    },
+    "snatch-from-blocks": {
+      "steps": [
+        "Set pulling blocks so the bar rests at your target height, grip wide in a hook grip, and pull the slack tight with shoulders directly above or slightly ahead of the bar.",
+        "Lock in a rigid flat back, engage your lats to pin the bar close, and spread balanced pressure across your whole foot.",
+        "Push aggressively off the blocks straight upward from a dead stop, sweeping the bar tight against your thighs to the hip crease.",
+        "Reach forceful triple extension overhead with a sharp shrug, then drop swiftly under the bar into a full overhead squat with elbows punched to lockout.",
+        "Stabilize firmly overhead in the bottom before standing straight up to finish the lift."
+      ],
+      "source": "authored"
     },
     "snatch-pull": {
       "steps": [
@@ -4074,6 +4556,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "sphinx-pose": {
+      "steps": [
+        "Lie on your stomach with legs long behind you and prop yourself gently onto your forearms, aligning elbows right under shoulders and palms flat ahead.",
+        "Press lightly through the forearms to draw your chest forward and broaden across the collarbones while keeping the neck long.",
+        "Soften your shoulders away from your ears and breathe calmly into your belly for a gentle lower-back extension hold."
+      ],
+      "source": "authored"
+    },
     "spider-curl": {
       "steps": [
         "Start out by setting the bar on the part of the preacher bench that you would normally sit on. Make sure to align the barbell properly so that it is balanced and will not fall off.",
@@ -4085,6 +4575,16 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "split-clean": {
+      "steps": [
+        "Set up over the barbell with a hook grip just outside your knees, shoulders slightly over the bar, flat back, and eyes focused ahead.",
+        "Push steadily through the floor to raise the bar past your knees while keeping it close to your shins and maintaining your back angle.",
+        "As the bar sweeps to mid-to-upper thigh, extend violently upward through hips, knees, and ankles while shrugging hard.",
+        "Pull yourself under the bar and punch your elbows forward into the front rack while snapping your feet rapidly into a balanced front-and-back split stance.",
+        "Secure the bar firmly on the shoulders, then recover front foot first and rear foot second to finish standing tall."
+      ],
+      "source": "authored"
     },
     "split-jerk": {
       "steps": [
@@ -4115,6 +4615,25 @@
       ],
       "source": "free-exercise-db"
     },
+    "squat-jerk": {
+      "steps": [
+        "Start with the barbell secured in a solid front-rack position across your shoulders, grip just outside shoulder width, feet hip-width apart, and elbows slightly down for pressing leverage.",
+        "Take a big breath, brace your trunk rigidly, and perform a shallow, vertical dip by bending the knees straight forward while keeping the torso upright.",
+        "Explode straight upward through the legs and hips to launch the bar vertically overhead.",
+        "Immediately pull yourself underneath the bar into a full overhead squat, catching it with elbows locked out hard and shoulders actively elevated.",
+        "Stabilize firmly in the bottom, then stand straight up through the full foot to finish the lift with the bar directly over midfoot."
+      ],
+      "source": "authored"
+    },
+    "stability-ball-back-extension": {
+      "steps": [
+        "Position your hips and lower abdomen across the center of a stability ball with your feet braced wide against a wall or anchored securely on the floor.",
+        "Cross your arms over your chest or touch your fingertips lightly behind your ears, starting with your torso flexed comfortably over the ball.",
+        "Brace your glutes and extend your hips and torso smoothly upward until your body forms a straight line from heels to head—avoid hyperextending.",
+        "Pause briefly at the top under muscular control, then lower slowly back around the curve of the ball."
+      ],
+      "source": "authored"
+    },
     "stability-ball-crunch": {
       "steps": [
         "Lie on an exercise ball with your lower back curvature pressed against the spherical surface of the ball. Your feet should be bent at the knee and pressed firmly against the floor. The upper torso should be hanging off the top of the ball. The arms should either be kept alongside the body or crossed on top of your chest as these positions avoid neck strains (as opposed to the hands behind the back of the head position).",
@@ -4124,6 +4643,15 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "stability-ball-hip-thrust": {
+      "steps": [
+        "Roll a stability ball behind you and rest your upper back and shoulder blades firmly against the top curve of the ball, feet planted flat and shins roughly vertical.",
+        "Tuck your chin slightly, brace your core to keep ribs knitted down, and place hands lightly on your hips or holding a dumbbell across your hip crease.",
+        "Lower your hips steadily toward the floor while letting the ball stay stable beneath your upper back.",
+        "Drive upward through your heels to full hip extension, squeezing your glutes hard at the top without arching your lower back."
+      ],
+      "source": "authored"
     },
     "stability-ball-leg-curl": {
       "steps": [
@@ -4183,6 +4711,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "standing-cable-hip-extension": {
+      "steps": [
+        "Strap an ankle cuff onto a low cable pulley and stand facing the machine a step or two back with both hands resting lightly on the frame.",
+        "Brace your core firmly, lock your pelvis neutral, and shift weight cleanly onto the supporting leg with a soft knee.",
+        "Sweep the cuffed leg smoothly backward in pure hip extension while keeping the working knee extended and toes pointing down.",
+        "Pause briefly at full glute contraction without letting your lower back sag, then lower steadily back to neutral before switching legs."
+      ],
+      "source": "authored"
+    },
     "standing-cable-lift": {
       "steps": [
         "Connect a standard handle on a tower, and move the cable to the lowest pulley position.",
@@ -4214,6 +4751,22 @@
         "Repeat for the opposite side, continuing to alternate between arms."
       ],
       "source": "free-exercise-db"
+    },
+    "standing-forward-fold": {
+      "steps": [
+        "Stand with feet hip-width apart, softly bend your knees, and hinge forward from the hips as you exhale so your torso drapes toward your thighs.",
+        "Let your head, neck, and shoulders relax completely downward, allowing arms to hang heavy or lightly clasp opposite elbows.",
+        "Breathe slowly into the backs of your legs and lower back, gradually letting tension release before rolling softly back up."
+      ],
+      "source": "authored"
+    },
+    "standing-overhead-reach": {
+      "steps": [
+        "From standing, inhale deeply and sweep both arms smoothly out and straight overhead until palms face each other or lightly clasp.",
+        "Keep your ribs gently drawn down as you lengthen through both sides of your waist, shoulder blades gliding upward comfortably.",
+        "Take two or three calm breaths reaching softly taller without arching the lower back, then exhale to float your arms back down."
+      ],
+      "source": "authored"
     },
     "standing-single-leg-curl": {
       "steps": [
@@ -4312,6 +4865,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "supine-figure-four": {
+      "steps": [
+        "Lie comfortably on your back with both knees bent and feet flat on the floor, then cross one ankle cleanly across the opposite thigh just above the knee.",
+        "Flex the crossed foot gently to protect the knee, lift the bottom foot off the floor, and thread your hands behind the supporting thigh.",
+        "Relax your shoulders and head softly into the mat as you draw the legs gently closer on each exhale; switch sides after holding."
+      ],
+      "source": "authored"
+    },
     "suspension-biceps-curl": {
       "steps": [
         "Hold a handle in each hand, palms up, and lean back with arms extended.",
@@ -4358,6 +4919,15 @@
         "Pull your chest toward your hands, elbows tracking close to your sides.",
         "Squeeze the shoulder blades, then lower under control.",
         "The more horizontal your body, the harder it is."
+      ],
+      "source": "authored"
+    },
+    "suspension-split-squat": {
+      "steps": [
+        "Stand facing away from the suspension anchor and hook one rear foot securely into the handle cradle, hopping your front foot forward into a comfortable split stance.",
+        "Square your hips, stand tall with hands lightly on your hips or clasped at your chest, and brace your core.",
+        "Lower under control by tracking the front knee forward and letting the suspended rear leg glide straight back and down.",
+        "Drive hard through the front midfoot to stand back up while keeping balance and preventing the pelvis from tilting; switch legs after your set."
       ],
       "source": "authored"
     },
@@ -4408,6 +4978,14 @@
         "Straighten the knee against the band's pull, squeezing the quad hard at full extension.",
         "Hold the locked position for a beat, then let the knee bend back under control.",
         "Only the knee moves. If your hip is travelling backward, the band is too heavy."
+      ],
+      "source": "authored"
+    },
+    "thread-the-needle": {
+      "steps": [
+        "Start on all fours with a neutral spine, inhale to sweep one arm wide and open toward the ceiling.",
+        "Exhale and thread that arm underneath your chest across the floor, resting the outer shoulder and side of your head comfortably down.",
+        "Keep your hips centered above your knees and breathe gently into your upper back before switching sides."
       ],
       "source": "authored"
     },
@@ -4505,6 +5083,14 @@
       ],
       "source": "free-exercise-db"
     },
+    "upward-dog": {
+      "steps": [
+        "Lie prone with tops of feet pressed firmly down and hands planted beside your lower ribs with wrists under shoulders.",
+        "Inhale and straighten your arms cleanly to lift your chest forward and pull your thighs and knees completely off the floor.",
+        "Broaden your collarbones, keep your glutes softly engaged to protect the lower back, and breathe easily before rolling back."
+      ],
+      "source": "authored"
+    },
     "v-bar-pulldown": {
       "steps": [
         "Sit down on a pull-down machine with a V-Bar attached to the top pulley.",
@@ -4562,6 +5148,22 @@
       ],
       "source": "authored"
     },
+    "warrior-one": {
+      "steps": [
+        "Step one foot forward into a long lunge stance and angle the back foot roughly 45 degrees outward, grounding the outer edge of the back heel firmly.",
+        "Square your hips and chest toward the front of the mat, bend the front knee directly over the ankle, and sweep both arms overhead.",
+        "Breathe steadily as you soften your shoulders down and feel an active stretch across the back hip flexor; switch sides after holding."
+      ],
+      "source": "authored"
+    },
+    "warrior-two": {
+      "steps": [
+        "Stand wide and turn your front toes straight ahead while angling the back toes slightly inward, aligning front heel with the back arch.",
+        "Bend your front knee generously directly over the middle toes and open your hips and torso sideways toward the long edge of the mat.",
+        "Extend both arms out level with your shoulders, soften your gaze past the front fingertips, and breathe evenly before switching sides."
+      ],
+      "source": "authored"
+    },
     "weighted-bench-dip": {
       "steps": [
         "For this exercise you will need to place a bench behind your back and another one in front of you. With the benches perpendicular to your body, hold on to one bench on its edge with the hands close to your body, separated at shoulder width. Your arms should be fully extended.",
@@ -4581,6 +5183,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "weighted-jump-squat": {
+      "steps": [
+        "Hold light dumbbells at your sides (or a light goblet load against your chest) with feet shoulder-width apart and core braced.",
+        "Quickly descend into a quarter-to-half squat while loading your hips and knees evenly.",
+        "Explode straight upward off the floor into a vertical jump, extending ankles, knees, and hips fully while keeping the weights tight to your body.",
+        "Land softly on the balls of your feet and immediately roll to the heels, absorbing force smoothly into the next squat before resetting or repeating."
+      ],
+      "source": "authored"
+    },
     "weighted-pull-up": {
       "steps": [
         "Attach a weight to a dip belt and secure it around your waist. Grab the pull-up bar with the palms of your hands facing forward. For a medium grip, your hands should be spaced at shoulder width. Both arms should be extended in front of you holding the bar at the chosen grip.",
@@ -4597,6 +5208,15 @@
         "Lower your chest to the floor under control, keeping a straight line from head to heels.",
         "Press back up to full lockout.",
         "The plate must sit between the shoulder blades. Lower down your back and it will slide."
+      ],
+      "source": "authored"
+    },
+    "weighted-sissy-squat": {
+      "steps": [
+        "Hold a weight plate close to your chest with one hand—or hold a sturdy upright with your free hand—and stand on the balls of your feet or flat-footed near hip width.",
+        "Lock your hips straight in full extension and squeeze your glutes and abs so your torso and thighs stay in one rigid straight line from knees to head.",
+        "Slowly push your knees forward while leaning your straight torso backward to stretch the quads intensely under control.",
+        "Pause briefly at the lowest controlled range without bending at the hips, then flex your quads hard to pull yourself back to upright."
       ],
       "source": "authored"
     },
@@ -4667,6 +5287,15 @@
       ],
       "source": "free-exercise-db"
     },
+    "wide-stance-back-squat": {
+      "steps": [
+        "Position the barbell across your upper back or rear delts, unrack cleanly, and step out into a wide stance noticeably outside shoulder width with toes flared outward 25–40 degrees.",
+        "Take a big breath, brace your trunk tightly, and actively spread the floor apart with your feet.",
+        "Sit back and down smoothly while pushing your knees hard out in line with your toes so your inner thighs load evenly without caving.",
+        "Reach parallel depth with a rigid neutral spine, then drive upward through the whole foot and finish with glutes locked tightly."
+      ],
+      "source": "authored"
+    },
     "wide-stance-stiff-leg-deadlift": {
       "steps": [
         "Begin with a barbell loaded on the floor. Adopt a wide stance, and then bend at the hips to grab the bar. Your hips should be as far back as possible, and your legs nearly straight. Keep your back straight, and your head and chest up. This will be your starting position.",
@@ -4711,6 +5340,15 @@
         "Stand tall with the bar held tight to your body and your chest up.",
         "Walk for the prescribed distance or time, keeping your torso upright against the bar's forward pull.",
         "It will be uncomfortable on the arms. Use a towel or sleeves if needed, but do not let the bar slide down toward your wrists."
+      ],
+      "source": "authored"
+    },
+    "zercher-squat": {
+      "steps": [
+        "Set a barbell in a rack at elbow height and step in close, wedging the bar securely into the crooks of your bent elbows with your forearms pulled together or fists clenched.",
+        "Stand tall to unrack, step back into a shoulder-width stance with toes slightly out, and brace your upper back and core hard to keep the chest upright.",
+        "Lower under control by sitting straight down between your hips while keeping your elbows tight and lifted away from your knees.",
+        "Reach full depth with a neutral spine, then drive hard through the midfoot to stand back up without letting your torso collapse forward."
       ],
       "source": "authored"
     },

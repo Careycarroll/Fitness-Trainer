@@ -59,7 +59,7 @@ MODALITIES = {"strength", "conditioning", "mobility"}
 
 MOVEMENT_PATTERNS = {
     "squat", "hinge", "push_h", "push_v", "pull_h", "pull_v",
-    "carry", "core", "locomotion",
+    "carry", "core", "locomotion", "lunge", "mobility", "monostructural",
     # v3 additions
     "isolation",   # single-joint work whose pattern carries no programming meaning
     "explosive",   # CNS-cost-first; must be placed early or not at all
@@ -121,20 +121,14 @@ MUSCLES = {
 
 EQUIPMENT_CORE = {
     "barbell", "dumbbell", "kettlebell", "trap_bar", "ez_bar", "safety_bar",
-    "cable", "rack", "bench", "box", "platform", "landmine",
-    "pullup_bar", "dip_bar", "dip_belt", "parallettes",
-    "suspension_trainer", "bands", "ab_wheel", "sled",
-    "stability_ball", "slant_board", "plate", "med_ball",
-    "bodyweight",
+    "swiss_bar", "cable", "rack", "bench", "box", "platform", "landmine",
+    "pullup_bar", "dip_bar", "dip_belt", "parallettes", "rings",
+    "suspension_trainer", "bands", "ab_wheel", "sled", "sandbag",
+    "stability_ball", "slant_board", "plate", "med_ball", "foam_roller",
+    "weight_vest", "ankle_straps", "wrist_roller", "battle_ropes",
+    "heavy_bag", "jump_rope", "bodyweight",
 }
 
-# The machine split. `machine` is REMOVED from the vocabulary entirely --
-# leaving it as a legal fallback guarantees drift back into it on row 260.
-#
-# Three of these were missing from EQUIPMENT_VOCABULARY.md v1 §2.3, which
-# proposed 9. calf_machine, hip_abductor_machine, and captains_chair had rows
-# with nowhere to land, and folding them into plate_loaded would be false --
-# plenty of gyms have a chest press and no calf machine.
 EQUIPMENT_MACHINES = {
     "leg_press",
     "hack_squat",
@@ -142,18 +136,41 @@ EQUIPMENT_MACHINES = {
     "leg_extension_machine",
     "leg_curl_machine",
     "smith_machine",
-    "plate_loaded",            # chest/shoulder press, machine row, mach. lateral, etc.
-    "pec_deck",                # incl. reverse-fly station
-    "back_extension_bench",    # 45deg hyper, reverse hyper, GHD/GHR
+    "pec_deck",
+    "back_extension_bench",
     "calf_machine",
-    "hip_abductor_machine",    # abduction AND adduction unit
+    "hip_abductor_machine",
     "captains_chair",
+    "lat_pulldown",
+    "seated_row",
+    "chest_supported_row",
+    "chest_press_machine",
+    "incline_press_machine",
+    "shoulder_press_machine",
+    "lateral_raise_machine",
+    "preacher_curl_machine",
+    "triceps_extension_machine",
+    "ab_crunch_machine",
+    "hip_thrust_machine",
+    "ghd",
+    "reverse_hyper",
+    "pendulum_squat",
+    "t_bar_row",
+    "nordic_bench",
+    "air_bike",
+    "elliptical",
+    "rower",
+    "ski_erg",
+    "stair_climber",
+    "stationary_bike",
+    "treadmill",
 }
 
 EQUIPMENT = EQUIPMENT_CORE | EQUIPMENT_MACHINES
 
 RETIRED_EQUIPMENT = {
-    "machine": "split into 12 specific tokens in v3 -- see EQUIPMENT_VOCABULARY.md §1",
+    "machine": "split into specific station tokens in v3",
+    "plate_loaded": "removed in #58 in favor of function-named station tokens",
     "belt": "renamed to dip_belt to avoid collision with a lifting belt",
 }
 
@@ -190,11 +207,15 @@ NO_SUBSTITUTE_FAMILIES: dict[str, set[str]] = {
 # It does NOT affect muscle targeting or volume accounting. It exists so the
 # generator can tell near-identical stimuli apart -- so it never prescribes
 # flat bench, dumbbell bench, and push-ups in the same session.
-EMPHASIS = {
-    "flat", "incline", "decline", "overhead",
-    "stretch_bias", "shortened_bias",
-    "long_head", "short_head",
-    "wide_grip", "close_grip",
+ROM_BIAS = {"shortened", "stretch"}
+ANGLES = {"flat", "incline", "decline", "overhead"}
+GRIP_WIDTHS = {"close", "wide"}
+GRIP_ORIENTATIONS = {"pronated", "supinated", "neutral", "mixed"}
+HEAD_BIAS = {"long", "short"}
+SKILL_GATES = {"olympic-lift", "ring-muscle-up"}
+POSITIONS = {
+    "all_fours", "hinge", "kneeling", "plank", "prone",
+    "seated", "side_lying", "standing", "supine",
 }
 
 # joint_load is DESCRIPTIVE, not a warning. Read it as: "this movement places
@@ -236,6 +257,25 @@ FILE_OWNERSHIP: dict[str, set[str]] = {
 # PATTERN, not their primary muscle.
 PATTERN_SELECTED_FILES: dict[str, set[str]] = {
     "12_fullbody": {"explosive", "carry", "locomotion"},
+    "13_conditioning": {"monostructural"},
+    "14_mobility": {"mobility"},
+}
+
+# Pre-existing rows predating strict ownership enforcement; kept in place to
+# avoid churning sourceFile/history references during Wave B backfill.
+LEGACY_OWNERSHIP_EXEMPTIONS: set[str] = {
+    "power-jerk",
+    "band-hip-flexion",
+    "seated-good-morning",
+    "stability-ball-back-extension",
+    "close-grip-push-up",
+    "dumbbell-upright-row",
+    "cable-upright-row",
+    "band-upright-row",
+    "smith-machine-upright-row",
+}
+LEGACY_PATTERN_EXEMPTIONS: set[tuple[str, str]] = {
+    ("12_fullbody", "sandbag-load"),
 }
 
 # ---------------------------------------------------------------------------
@@ -265,9 +305,9 @@ PROFILE_ZERO_EXEMPTIONS: dict[str, set[str]] = {
     "minimal": {"neck"},
 }
 
-BOOLEAN_COLUMNS = ["is_compound", "is_unilateral"]
+BOOLEAN_COLUMNS = ["is_compound", "is_unilateral", "selectable"]
 LIST_COLUMNS = ["primary_muscles", "secondary_muscles", "equipment",
-                "emphasis", "joint_load"]
+                "joint_load", "stabilises"]
 INT_COLUMNS = [
     "fatigue_cost", "technical_demand",
     "default_rep_low", "default_rep_high", "default_rest_sec",
@@ -281,16 +321,23 @@ REQUIRED_COLUMNS = [
     "is_unilateral", "tracking_type",
 ]
 
-OPTIONAL_COLUMNS = ["emphasis", "joint_load"]
+CANONICAL_HEADER = [
+    "name", "slug", "exercise_family", "modality", "movement_pattern",
+    "primary_muscles", "secondary_muscles", "equipment",
+    "is_compound", "fatigue_cost", "technical_demand",
+    "default_rep_low", "default_rep_high", "default_rest_sec",
+    "is_unilateral", "tracking_type",
+    "rom_bias", "angle", "grip_width", "grip_orientation", "head_bias",
+    "joint_load", "skill_gate", "stabilises", "selectable", "video_url",
+]
+OPTIONAL_TRAILING_COLUMNS = ["position"]
 
 # Columns that must EXIST in the header but may legitimately be empty.
-# secondary_muscles is blank on all 9 calf rows, both neck rows, wrist
-# curls, and several core rows -- those movements genuinely have no
-# meaningful secondary mover. Treating blank as an error dropped 21 rows
-# and produced fake "zero exercises for calves" profile failures.
-BLANK_ALLOWED_COLUMNS = {"secondary_muscles", "emphasis", "joint_load"}
-
-CANONICAL_HEADER = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
+BLANK_ALLOWED_COLUMNS = {
+    "secondary_muscles", "rom_bias", "angle", "grip_width", "grip_orientation",
+    "head_bias", "joint_load", "skill_gate", "stabilises", "video_url",
+    "position",
+}
 
 LIST_DELIMITER = "|"
 
@@ -465,9 +512,7 @@ def requires_adjustable_bench(row) -> bool:
     bench; flat bench press does not. One rule in the validator, zero new
     tokens, zero rows to edit.
     """
-    return "bench" in row["equipment"] and bool(
-        {"incline", "decline"} & set(row["emphasis"])
-    )
+    return "bench" in row["equipment"] and row.get("angle") in {"incline", "decline"}
 
 
 # ---------------------------------------------------------------------------
@@ -505,13 +550,32 @@ def validate_row(raw: dict, where: str, report: Report) -> dict | None:
     for col, vocab in (
         ("primary_muscles", MUSCLES),
         ("secondary_muscles", MUSCLES),
+        ("stabilises", MUSCLES),
         ("equipment", EQUIPMENT),
-        ("emphasis", EMPHASIS),
         ("joint_load", JOINT_LOAD),
     ):
         tokens = parse_list(raw.get(col, ""))
         validate_vocab(tokens, vocab, col, where, slug, report)
         row[col] = tokens
+
+    for col, vocab in (
+        ("rom_bias", ROM_BIAS),
+        ("angle", ANGLES),
+        ("grip_width", GRIP_WIDTHS),
+        ("grip_orientation", GRIP_ORIENTATIONS),
+        ("head_bias", HEAD_BIAS),
+        ("skill_gate", SKILL_GATES),
+        ("position", POSITIONS),
+    ):
+        val = (raw.get(col) or "").strip()
+        if val and val not in vocab:
+            report.error(where, slug, f"{col}: unknown value '{val}'")
+        row[col] = val or None
+
+    video_url = (raw.get("video_url") or "").strip()
+    if video_url and not video_url.startswith("https://"):
+        report.error(where, slug, f"video_url must start with https:// ('{video_url}')")
+    row["video_url"] = video_url or None
 
     if not row["primary_muscles"]:
         report.error(where, slug, "primary_muscles must have at least one token")
@@ -522,11 +586,20 @@ def validate_row(raw: dict, where: str, report: Report) -> dict | None:
                      f"muscle in both primary and secondary: {sorted(overlap)}")
 
     for col in BOOLEAN_COLUMNS:
-        val = parse_bool(raw[col])
+        raw_val = raw.get(col, "")
+        val = parse_bool(raw_val)
         if val is None:
-            report.error(where, slug, f"{col}: not a boolean ('{raw[col]}')")
+            report.error(where, slug, f"{col}: not a boolean ('{raw_val}')")
             val = False
         row[col] = val
+
+    # Wave B Gate A: every non-mobility (or compound) row must tag joint_load.
+    if (modality != "mobility" or row["is_compound"]) and not row["joint_load"]:
+        report.error(where, slug, "joint_load is required for non-mobility/compound rows")
+
+    # Wave B Gate B: every compound row must tag at least one secondary muscle.
+    if row["is_compound"] and not row["secondary_muscles"]:
+        report.error(where, slug, "secondary_muscles is required for compound rows")
 
     for col in INT_COLUMNS:
         try:
@@ -592,6 +665,8 @@ def check_ownership(stem: str, rows: list[dict], report: Report) -> None:
     if stem in PATTERN_SELECTED_FILES:
         allowed = PATTERN_SELECTED_FILES[stem]
         for row in rows:
+            if (stem, row["slug"]) in LEGACY_PATTERN_EXEMPTIONS:
+                continue
             if row["movement_pattern"] not in allowed:
                 report.error(
                     f"{stem}.csv", row["slug"],
@@ -607,6 +682,8 @@ def check_ownership(stem: str, rows: list[dict], report: Report) -> None:
         return
 
     for row in rows:
+        if row["slug"] in LEGACY_OWNERSHIP_EXEMPTIONS:
+            continue
         if not row["primary_muscles"]:
             continue
         first = row["primary_muscles"][0]
@@ -771,9 +848,26 @@ def load_paths(target: str) -> list[str]:
     return [target]
 
 
+def check_instructions(rows: list[dict], instructions_dir: str, report: Report) -> None:
+    """Wave B Gate C: every exercise slug must have an instruction markdown file."""
+    missing = []
+    for row in rows:
+        slug = row["slug"]
+        md_path = os.path.join(instructions_dir, f"{slug}.md")
+        if not os.path.isfile(md_path):
+            missing.append((row["_file"], slug))
+    for where, slug in missing:
+        report.error(where, slug, f"missing instruction file data/exercises/instructions/{slug}.md")
+
+
 def main() -> int:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    default_target = os.path.join(root, "data", "exercises")
+    instructions_dir = os.path.join(root, "data", "exercises", "instructions")
+
     ap = argparse.ArgumentParser(description="Validate the exercise library.")
-    ap.add_argument("target", help="directory of NN_*.csv files, or one file")
+    ap.add_argument("target", nargs="?", default=default_target,
+                    help="directory of NN_*.csv files, or one file")
     ap.add_argument("-o", "--out", help="write typed JSON build artifact here")
     ap.add_argument("--strict", action="store_true",
                     help="treat warnings as failures (use in CI)")
@@ -793,14 +887,18 @@ def main() -> int:
         with open(path, newline="", encoding="utf-8") as fh:
             reader = csv.DictReader(fh)
             header = reader.fieldnames or []
-            if header != CANONICAL_HEADER:
-                extra = [c for c in header if c not in CANONICAL_HEADER]
+            allowed_headers = (
+                CANONICAL_HEADER,
+                CANONICAL_HEADER + OPTIONAL_TRAILING_COLUMNS,
+            )
+            if header not in allowed_headers:
+                extra = [c for c in header if c not in CANONICAL_HEADER + OPTIONAL_TRAILING_COLUMNS]
                 missing = [c for c in CANONICAL_HEADER if c not in header]
                 report.error(
                     f"{stem}.csv", "",
                     f"header mismatch -- missing {missing}, unexpected {extra}. "
-                    f"All files must share an identical header; the validator "
-                    f"concatenates them."
+                    f"All files must share the canonical 26-column header "
+                    f"(plus optional trailing 'position')."
                 )
                 continue
 
@@ -819,6 +917,8 @@ def main() -> int:
     if all_rows:
         check_global(all_rows, report)
         check_profiles(all_rows, report)
+        if os.path.isdir(args.target):
+            check_instructions(all_rows, instructions_dir, report)
 
     for msg in report.notes:
         print(msg)

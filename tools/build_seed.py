@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-build_seed.py — data/exercises/*.csv  ->  js/data/exercises.seed.json
+build_seed.py — data/exercises/*.csv  ->  flutter_app/assets/data/exercises.seed.json
 
 Implements ADR-016 (CSV is the authoring surface, JSON is generated) and the
 derivation table in ADR-026 (the engine vocabulary widens to the catalog's).
@@ -28,12 +28,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CSV_DIR = os.path.join(ROOT, "data", "exercises")
-OUT = os.path.join(ROOT, "js", "data", "exercises.seed.json")
+OUT = os.path.join(ROOT, "flutter_app", "assets", "data", "exercises.seed.json")
 
 NOTE = (
     "GENERATED FILE — do not edit. Built from data/exercises/*.csv by "
     "tools/build_seed.py (ADR-016, ADR-026). Edit the CSVs and re-run "
-    "`npm run build:seed`."
+    "`python3 tools/build_seed.py`."
 )
 
 # ---------------------------------------------------------------------------
@@ -395,7 +395,7 @@ def main() -> int:
         current = open(OUT, encoding="utf-8").read()
         if current != text:
             print("FAIL  exercises.seed.json is stale — "
-                  "regenerate with `npm run build:seed`")
+                  "regenerate with `python3 tools/build_seed.py`")
             return 1
         print(f"  ok    exercises.seed.json matches source ({count} exercises)")
         return 0

@@ -108,3 +108,80 @@
 - [ ] Open the Plate Inventory Sheet (`showPlateInventorySheet`), toggle presets, adjust pair counts, and confirm changes persist under `user_settings` (`plate_inventories`).
 - [ ] Open the Plate Calculator Dialog for a barbell lift, verify remaining pair counts render cleanly, and confirm a target requiring rounding displays the rounded-target banner.
 - [ ] Trigger **+ Warm-up Sets** in the logger and confirm generated warm-ups use `PlateInventoryEngine.buildMinimalWarmupRamp`.
+
+## Schema v3, Custom Exercise Parity & Per-Gym Setup Notes (M20 Wave A / A.1: #233, #239, #244, #249, #264)
+- [ ] **Custom Exercise Parity (`#233`):**
+  - Open **Catalog → + Custom Exercise** and verify **Engine & Safety Metadata** appears above Instructions (`Compound` / `Isolation` segmented button, `Load Type` dropdown, `Fatigue Cost` 1–5 chips, `Joint Load` filter chips).
+  - Verify switching **Pattern** between `push_h` and `isolation` auto-updates Compound/Isolation and default Fatigue Cost (`3` vs `2`) until manually overridden.
+  - Verify toggling equipment chips (e.g., `barbell`, `dumbbell`, `kettlebell`, `cable`, `machine`, `bands`, `bodyweight`) auto-derives the matching catalog `Load Type` token until manually overridden.
+  - Save a custom exercise with a `Joint Load` chip (e.g., `shoulder`), reopen it to confirm all 4 fields persist across restarts, and confirm it is filtered out when `shoulder` is selected in `avoidJoints`.
+- [ ] **Per-Gym Machine Pin & Seat Setup Pill (`#239`):**
+  - Open an exercise's `⋮` **Exercise Settings** sheet and tap **Gym Setup**.
+  - Enter a note (e.g., `Seat 4 · Pin 3`) and tap **Save**; verify the compact tappable setup pill renders cleanly in **Focus**, **Wallboard**, **List**, and **Card** (both standalone and grouped superset sub-cards).
+  - Switch the active gym profile in **Settings → Gym & Equip**, return to the workout, and confirm the note is hidden (zero empty spacing) when that profile has no note saved; switch back and confirm the note reappears.
+  - Tap the setup pill, tap **Clear**, and confirm the pill collapses cleanly.
+  - Delete a custom gym profile that has setup notes and verify associated `ExerciseGymSetups` rows cascade-delete cleanly.
+- [ ] **Foreign-Key Cascades, WAL Mode, Orphan-Safe Backup Import & Indexes (`#244`, `#249`, `#264`):**
+  - Verify deleting a `WorkoutSession` cascades to its `WorkoutBlocks` and `LoggedSets`.
+  - Verify restoring a backup JSON with an intentional orphan block, orphan set, or orphan gym setup succeeds without FK error `787` and inserts only valid rows.
+  - Verify upgrading a legacy `v2` backup JSON missing `fatigueCost`/`loadType`/`isCompound`/`jointLoad`/`exerciseGymSetups` parses and imports cleanly.
+  - Run `flutter test test/data/schema_migration_test.dart` and verify `v1 → v3` upgrade, `v2 → v3` `custom_exercises` upgrade, `PRAGMA foreign_key_check`, `EXPLAIN QUERY PLAN` composite index usage, profile cascade delete, and orphan-import filtering all pass.
+
+## Catalog Backfill & Validator Gates (M20 Wave B: #232, #236)
+- [ ] **Instruction Coverage (`#236`):**
+  - Open **Catalog** and inspect several previously blank entries across categories—Olympic/squat (`Overhead Squat`, `Zercher Squat`, `Snatch Balance`, `Band Box Squat`), glute (`Barbell Glute Bridge`, `Deficit Deadlift`, `Machine Glute Kickback`), core (`Side Jackknife`), and mobility (`Downward Facing Dog`, `Pigeon Pose`, `Pilates Hundred`, `Side-Lying Thoracic Open Book`)—and confirm every detail sheet displays clear, multi-step instructions.
+- [ ] **`avoidJoints` & `secondaryMuscles` Backfill (`#232`):**
+  - In **Settings → Defaults**, select `knee` under **Avoid Joints**, generate a 2-week plan in **Planner**, and confirm previously untagged knee-loaded lifts (`Leg Press`, `Goblet Squat`, `Bulgarian Split Squat`, `Safety Bar Squat`) never appear.
+  - Check `Safety Bar Squat`, `Kettlebell Swing`, `Cable Pull-Through`, `Single-Leg Romanian Deadlift`, and `B-Stance Romanian Deadlift` in **Catalog** / weekly volume calculations to confirm secondary synergist muscles contribute indirect volume without duplicating `primaryMuscles` or `stabilises`.
+- [ ] **Build Pipeline & Automated Gates:**
+  - From repo root, verify `python3 tools/build_seed.py --check`, `python3 tools/build_instructions.py --check`, and `python3 tools/validate_exercise_seed.py` all exit `0` against `flutter_app/assets/data/` (`557` exercises, `2578` steps, `PASS`).
+  - Run `cd flutter_app && flutter test test/data/catalog_integrity_test.dart` and confirm all 3 catalog integrity tests pass.
+
+## Hardening, Performance, Session Creation & Diagnostics (M20 Wave C: #220, #226, #240, #250, #251, #266)
+- [ ] **Android Manifest (`#226`, `#240`):**
+  - Install/run on Android emulator or device and confirm the app launcher label reads **Fitness Trainer** (not `fitness_trainer`).
+  - Confirm `AndroidManifest.xml` has `android:allowBackup="false"` and `android:fullBackupContent="false"`.
+- [ ] **Isolate JSON Decode (`#251`):**
+  - Launch cold and navigate to **Catalog** and **Planner → Presets**; confirm exercises (`557`), instructions (`557`), and classic presets load smoothly with no UI jank.
+  - Run `flutter test test/data/static_data_loader_test.dart`.
+- [ ] **Windowed Queries & Targeted Lookups (`#250`):**
+  - Open **Settings → Profile** and verify **Completed Workouts** reflects the exact total SQL count even with > 200 sessions.
+  - Complete a workout and confirm **Post-Workout Replay** still calculates 7-day rolling muscle-volume deltas and prior comparable session tonnage accurately, and propagates progression targets to the next upcoming planned session.
+  - Run `flutter test test/data/repository_window_test.dart`.
+- [ ] **Unified Session Creation (`#220`):**
+  - Save a workout containing a **Superset** or custom rest/rep values as a template, start it from **Templates** and from the **Command Palette (`⌘K`)**, and confirm block types, titles, reps, durations, and rest seconds restore faithfully (and `equipmentProfileId` is recorded on the new session).
+  - Test **+ Start Empty Workout**, **Quick Daily WOD**, **Planner → Schedule**, and **Duplicate to Today**; confirm duplicate resets `isComplete`, `completedAt`, and `isPr`.
+  - Run `flutter test test/services/session_creation_service_test.dart`.
+- [ ] **Local Crash & Diagnostic Log (`#266`):**
+  - Open **Settings → Preferences** and confirm **Diagnostics & Crash Log** renders below **Backup & Auto-Backup**.
+  - Tap **View Log** (scrollable monospace dialog), **Copy** (clipboard + snackbar), **Export `.txt`**, and **Clear**.
+  - Run `flutter test test/services/diagnostic_log_service_test.dart`.
+
+## Unified RIR-e1RM, Wallboard RIR Strip & Adaptive Rest (M20 Wave D: #231, #260, #283)
+- [ ] **Unified RIR-Aware e1RM (`#231`):**
+  - Log two sets with the same weight and reps (e.g., `100 kg × 5`), one at `RIR 2` and one at `RIR 0`; confirm the `RIR 2` set yields a higher e1RM in **Trends**, **Post-Workout Replay**, and **1RM Sync** while matching `ProgressionEngine.estimateE1rmKg` and capping effective reps (`reps + rir`) at `12`.
+  - Confirm manual 1RM entry in **Settings → Defaults** still treats entered all-out rep-maxes as `RIR 0`.
+- [ ] **Hideable Wallboard 1-Tap RIR Pill Strip (`#283`):**
+  - Open a strength workout in wide **Wallboard Mode** (`>= 840dp`) and verify the `RIR (REPS IN RESERVE)` strip renders `0`, `1`, `2`, `3`, `4+` pill buttons (`>= 48dp` tall) below the Load/Reps steppers.
+  - Tap `0` and confirm failure/warning styling; tap `2` and confirm selection moves; tap `2` again and confirm RIR clears back to `Target <defaultRir>`.
+  - Open **Settings → Defaults**, toggle **Wallboard 1-Tap RIR Strip** OFF, return to Wallboard, and verify the strip is hidden (persisting across restarts).
+- [ ] **RIR-Adaptive Rest Timer (`#260`):**
+  - With **RIR-Adaptive Rest Timer** ON (`defaultRir = 2`), log a compound working set at `RIR 0` (e.g., `120s` base rest) and complete it; verify the rest timer starts at `180s` and shows the `+60s RIR` pill in both **RestTimerBar** and Wallboard's **REST TIMER** banner.
+  - Log an isolation working set at `RIR 0` (`60s` base rest) and confirm it starts at `90s` with `+30s RIR`.
+  - Confirm `warmup` sets, sets logged at `actualRir >= targetRir`, and disabled toggle all start at base rest with no `+Xs RIR` badge.
+  - Run `flutter test test/engine/workout_logic_test.dart test/data/settings_defaults_test.dart test/ui/wallboard_rir_strip_test.dart`.
+
+## Bulletproof Timers — Persistence, Foreground Service, Ducking & Mini-Bar (M20 Wave E: #254, #255, #256, #262)
+- [ ] **Persistent Timers Across Restarts (`#254`):**
+  - Start a 60s rest timer (or an AMRAP WOD timer with rounds/extra reps), force-close / swipe away the app, relaunch, and confirm the timer resumes at the exact wall-clock remaining/elapsed seconds.
+  - Pause a rest timer, relaunch the app, and confirm it restores paused without auto-starting.
+  - Verify stale snapshots (>2h rest / >4h WOD) clear silently, and rest timers expired <10m ago trigger the completion alert on launch.
+- [ ] **Android Foreground Service & Lock Screen (`#255`):**
+  - Start a 60s rest timer on Android and background the app or lock the screen for 20s; confirm the `specialUse` foreground notification displays a live native countdown chronometer and remains alive across `MainActivity` destruction/rotation.
+  - Tap **Pause** / **Resume** and **Skip** directly from the notification shade and confirm the in-app timer responds immediately.
+- [ ] **Bulletproof Audio Ducking (`#256`):**
+  - Play Spotify/podcast audio on Android and start a 15s rest timer; confirm background media **ducks** (does not pause) during both `5-4-3-2-1` TTS cues and beep tones, and returns smoothly to full volume after `"Go"`.
+- [ ] **Persistent In-App Mini-Timer Bar (`#262`):**
+  - Start a rest or WOD timer, navigate to **Log**, **Plan**, **Trends**, **Catalog**, **Templates**, **Meals**, or **Settings** (both wide rail and compact bottom nav layouts), and confirm `ActiveTimerMiniBar` stays pinned at the bottom with `44dp+` controls (`+15s`, `Pause`/`Resume`, `Skip`/`Reset`).
+  - Tap the mini-timer bar's label area and confirm it jumps straight back to `/session/:id`.
+  - Run `flutter test test/providers/timer_persistence_test.dart test/ui/active_timer_mini_bar_test.dart`.
