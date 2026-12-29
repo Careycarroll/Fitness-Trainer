@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/data_repository.dart';
+import '../engine/plate_inventory.dart';
 import '../engine/readiness_engine.dart';
 import '../engine/workout_logic.dart';
 import '../ui/theme/app_theme.dart';
 import 'app_providers.dart';
+import 'feature_providers.dart';
 
 class AppPreferencesState {
   final String weightUnit;
@@ -688,4 +690,63 @@ class ReadinessNotifier extends StateNotifier<Map<String, ReadinessCheckIn>> {
 final readinessProvider =
     StateNotifierProvider<ReadinessNotifier, Map<String, ReadinessCheckIn>>((ref) {
   return ReadinessNotifier(ref.watch(dataRepositoryProvider));
+});
+
+// ---- Per-Profile Plate Inventories (user_settings key: 'plate_inventories') ----
+
+class PlateInventoriesNotifier extends StateNotifier<Map<String, GymPlateInventory>> {
+  PlateInventoriesNotifier(this._repo) : super(const {}) {
+    _load();
+  }
+
+  final DataRepository _repo;
+
+  Future<void> _load() async {
+    final raw = await _repo.getSetting('plate_inventories');
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (mounted) {
+        state = j.map(
+          (k, v) => MapEntry(k, GymPlateInventory.fromJson(v as Map<String, dynamic>)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> saveInventory(String profileId, GymPlateInventory inv) async {
+    final next = Map<String, GymPlateInventory>.from(state)..[profileId] = inv;
+    state = next;
+    await _save();
+  }
+
+  Future<void> resetInventory(String profileId) async {
+    final next = Map<String, GymPlateInventory>.from(state)..remove(profileId);
+    state = next;
+    await _save();
+  }
+
+  Future<void> _save() => _repo.setSetting(
+        'plate_inventories',
+        jsonEncode(state.map((k, v) => MapEntry(k, v.toJson()))),
+      );
+}
+
+final plateInventoriesProvider =
+    StateNotifierProvider<PlateInventoriesNotifier, Map<String, GymPlateInventory>>((ref) {
+  return PlateInventoriesNotifier(ref.watch(dataRepositoryProvider));
+});
+
+final activePlateInventoryProvider = Provider<GymPlateInventory>((ref) {
+  final activeProfile = ref.watch(activeProfileProvider);
+  final inventories = ref.watch(plateInventoriesProvider);
+  final prefs = ref.watch(appPreferencesProvider);
+  if (activeProfile != null && inventories.containsKey(activeProfile.id)) {
+    return inventories[activeProfile.id]!;
+  }
+  return GymPlateInventory(
+    isUnlimited: true,
+    barWeightLb: prefs.barWeightLb,
+    barWeightKg: prefs.barWeightKg,
+  );
 });

@@ -90,3 +90,8 @@
 - [ ] Verify the active amber strip (`Busy Gym: ... locked`) appears at the top of the logger body with `Edit` and `Clear`, and the AppBar icon displays the lockout count badge.
 - [ ] Apply a **Swap** and confirm replacement weights seed from prior history (or clear to empty) rather than carrying over the old exercise's barbell load; tap **Undo** on the 5-second snackbar to restore both blocks and sets.
 - [ ] Toggle an impacted lift to **Defer**, apply, and confirm its block moves to the end of the session order.
+
+## Time Crunch Antagonist Superset Generator (#203)
+- [ ] Verify `PlannerEngine.generate` with `targetSessionMinutes: 30` compresses sessions using antagonist supersets and stays within the time cap.
+- [ ] Verify dual high-CNS compounds (`fatigueCost >= 4`) and exercises sharing primary muscles are never paired together.
+- [ ] Confirm scheduled superset blocks interleave sets round-by-round (`A1, B1, A2, B2, ...`) in the logger.
