@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'providers/app_providers.dart';
 import 'providers/session_providers.dart';
 import 'providers/settings_provider.dart';
+import 'providers/sync_provider.dart';
 import 'providers/wod_timer_provider.dart';
 import 'services/audio_cue_service.dart';
 import 'ui/screens/catalog_screen.dart';
@@ -73,6 +74,8 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
       if (!mounted) return;
       unawaited(ref.read(restTimerProvider.notifier).hydrate());
       unawaited(ref.read(wodTimerProvider.notifier).hydrate());
+      unawaited(ref.read(dataRepositoryProvider).purgeExpiredTrash());
+      unawaited(ref.read(syncProvider.notifier).syncIfDue());
       _notifActionSub = ref
           .read(audioCueServiceProvider)
           .onNotificationAction
@@ -103,6 +106,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(restTimerProvider.notifier).syncFromWallClock();
+      unawaited(ref.read(syncProvider.notifier).syncIfDue());
     }
   }
 

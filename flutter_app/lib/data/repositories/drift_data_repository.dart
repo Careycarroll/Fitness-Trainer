@@ -4,7 +4,10 @@ import 'package:drift/drift.dart';
 
 import '../db/app_database.dart';
 import '../models/backup_payload.dart';
+import '../../engine/sync_merge_engine.dart';
 import 'data_repository.dart';
+
+const String kSyncTombstonesKey = 'sync_tombstones_v1';
 
 class DriftDataRepository implements DataRepository {
   DriftDataRepository(this.db);
@@ -14,7 +17,10 @@ class DriftDataRepository implements DataRepository {
   @override
   Stream<List<WorkoutSession>> watchSessionsInRange(String startDate, String endDate) {
     return (db.select(db.workoutSessions)
-          ..where((t) => t.date.isBiggerOrEqualValue(startDate) & t.date.isSmallerOrEqualValue(endDate))
+          ..where((t) =>
+              t.date.isBiggerOrEqualValue(startDate) &
+              t.date.isSmallerOrEqualValue(endDate) &
+              t.status.equals('deleted').not())
           ..orderBy([(t) => OrderingTerm.asc(t.date)]))
         .watch();
   }
@@ -22,9 +28,12 @@ class DriftDataRepository implements DataRepository {
   @override
   Stream<List<WorkoutSession>> watchRecentSessions({int? limit, String? sinceDate}) {
     final query = db.select(db.workoutSessions);
-    if (sinceDate != null) {
-      query.where((t) => t.date.isBiggerOrEqualValue(sinceDate));
-    }
+    query.where((t) {
+      final notDeleted = t.status.equals('deleted').not();
+      return sinceDate != null
+          ? (notDeleted & t.date.isBiggerOrEqualValue(sinceDate))
+          : notDeleted;
+    });
     query.orderBy([
       (t) => OrderingTerm.desc(t.date),
       (t) => OrderingTerm.desc(t.startedAt),
@@ -33,6 +42,14 @@ class DriftDataRepository implements DataRepository {
       query.limit(limit);
     }
     return query.watch();
+  }
+
+  @override
+  Stream<List<WorkoutSession>> watchDeletedSessions() {
+    return (db.select(db.workoutSessions)
+          ..where((t) => t.status.equals('deleted'))
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .watch();
   }
 
   @override
@@ -138,13 +155,105 @@ class DriftDataRepository implements DataRepository {
   }
 
   @override
-  Future<void> deleteSession(String sessionId) async {
+  Future<Map<String, String>> getTombstones() async {
+    final raw = await getSetting(kSyncTombstonesKey);
+    if (raw == null || raw.trim().isEmpty) return <String, String>{};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return <String, String>{};
+    }
+  }
+
+  @override
+  Future<void> saveTombstones(Map<String, String> tombstones) async {
+    await setSetting(kSyncTombstonesKey, jsonEncode(tombstones));
+  }
+
+  Future<void> _recordTombstones(Iterable<String> keys, [String? isoTs]) async {
+    final list = keys.toList();
+    if (list.isEmpty) return;
+    final now = isoTs ?? _nowIso();
+    final map = await getTombstones();
+    for (final k in list) {
+      map[k] = now;
+    }
+    await saveTombstones(map);
+  }
+
+  @override
+  Future<void> softDeleteSession(String sessionId) async {
+    await (db.update(db.workoutSessions)..where((t) => t.id.equals(sessionId)))
+        .write(WorkoutSessionsCompanion(
+      status: const Value('deleted'),
+      updatedAt: Value(_nowIso()),
+    ));
+  }
+
+  @override
+  Future<void> restoreSession(String sessionId) async {
+    final existing = await getSessionById(sessionId);
+    if (existing == null) return;
+    final restoredStatus =
+        (existing.completedAt != null && existing.completedAt!.isNotEmpty)
+            ? 'completed'
+            : 'planned';
+    await (db.update(db.workoutSessions)..where((t) => t.id.equals(sessionId)))
+        .write(WorkoutSessionsCompanion(
+      status: Value(restoredStatus),
+      updatedAt: Value(_nowIso()),
+    ));
+  }
+
+  @override
+  Future<void> permanentlyDeleteSession(String sessionId) async {
     await db.transaction(() async {
       await (db.delete(db.loggedSets)..where((t) => t.sessionId.equals(sessionId))).go();
       await (db.delete(db.workoutBlocks)..where((t) => t.sessionId.equals(sessionId))).go();
       await (db.delete(db.workoutSessions)..where((t) => t.id.equals(sessionId))).go();
+      await _recordTombstones(['session:$sessionId']);
     });
   }
+
+  @override
+  Future<int> purgeExpiredTrash({
+    Duration retention = const Duration(days: 30),
+    DateTime? now,
+  }) async {
+    final refNow = (now ?? DateTime.now()).toUtc();
+    final cutoff = refNow.subtract(retention);
+    final tombstoneCutoff = refNow.subtract(const Duration(days: 90));
+
+    return db.transaction(() async {
+      final deletedRows = await (db.select(db.workoutSessions)
+            ..where((t) => t.status.equals('deleted')))
+          .get();
+      final tombstones = await getTombstones();
+      var purged = 0;
+
+      for (final r in deletedRows) {
+        final deletedAt = DateTime.tryParse(r.updatedAt)?.toUtc();
+        if (deletedAt != null && deletedAt.isBefore(cutoff)) {
+          await (db.delete(db.loggedSets)..where((t) => t.sessionId.equals(r.id))).go();
+          await (db.delete(db.workoutBlocks)..where((t) => t.sessionId.equals(r.id))).go();
+          await (db.delete(db.workoutSessions)..where((t) => t.id.equals(r.id))).go();
+          tombstones['session:${r.id}'] = refNow.toIso8601String();
+          purged++;
+        }
+      }
+
+      tombstones.removeWhere((_, ts) {
+        final parsed = DateTime.tryParse(ts)?.toUtc();
+        return parsed != null && parsed.isBefore(tombstoneCutoff);
+      });
+      await saveTombstones(tombstones);
+      return purged;
+    });
+  }
+
+  @override
+  Future<void> deleteSession(String sessionId) => softDeleteSession(sessionId);
 
   @override
   Future<void> deletePlannedSessionsFrom(String isoDate) async {
@@ -157,6 +266,7 @@ class DriftDataRepository implements DataRepository {
         await (db.delete(db.workoutBlocks)..where((t) => t.sessionId.equals(r.id))).go();
         await (db.delete(db.workoutSessions)..where((t) => t.id.equals(r.id))).go();
       }
+      await _recordTombstones(rows.map((r) => 'session:${r.id}'));
     });
   }
 
@@ -171,6 +281,7 @@ class DriftDataRepository implements DataRepository {
         await (db.delete(db.workoutBlocks)..where((t) => t.sessionId.equals(r.id))).go();
         await (db.delete(db.workoutSessions)..where((t) => t.id.equals(r.id))).go();
       }
+      await _recordTombstones(rows.map((r) => 'session:${r.id}'));
     });
   }
 
@@ -183,6 +294,7 @@ class DriftDataRepository implements DataRepository {
         await (db.delete(db.workoutBlocks)..where((t) => t.sessionId.equals(r.id))).go();
         await (db.delete(db.workoutSessions)..where((t) => t.id.equals(r.id))).go();
       }
+      await _recordTombstones(rows.map((r) => 'session:${r.id}'));
     });
   }
 
@@ -242,6 +354,7 @@ class DriftDataRepository implements DataRepository {
         await (db.update(db.equipmentProfiles)..where((t) => t.id.equals(remaining.first.id)))
             .write(const EquipmentProfilesCompanion(isActive: Value(true)));
       }
+      await _recordTombstones(['profile:$profileId']);
     });
   }
 
@@ -282,10 +395,21 @@ class DriftDataRepository implements DataRepository {
       final meals = await db.select(db.mealLogs).get();
       final customEx = await db.select(db.customExercises).get();
       final gymSetups = await db.select(db.exerciseGymSetups).get();
+      final settingsMap = {for (final r in settings) r.key: r.valueJson};
+      Map<String, String> tombstones = const {};
+      final rawTomb = settingsMap[kSyncTombstonesKey];
+      if (rawTomb != null && rawTomb.trim().isNotEmpty) {
+        try {
+          tombstones = (jsonDecode(rawTomb) as Map<String, dynamic>)
+              .map((k, v) => MapEntry(k, v.toString()));
+        } catch (_) {}
+      }
 
       return BackupPayload(
-        version: 2,
-        exportedAt: DateTime.now().toUtc().toIso8601String(),
+        version: 3,
+        exportedAt: _nowIso(),
+        deviceId: settingsMap['sync_device_id_v1'],
+        tombstones: tombstones,
         sessions: sessions
             .map((s) => BackupSession(
                   id: s.id,
@@ -303,6 +427,8 @@ class DriftDataRepository implements DataRepository {
                   sessionRpe: s.sessionRpe,
                   bodyweightKg: s.bodyweightKg,
                   notes: s.notes,
+                  updatedAt: s.updatedAt,
+                  deviceId: s.deviceId,
                 ))
             .toList(),
         blocks: blocks
@@ -341,6 +467,8 @@ class DriftDataRepository implements DataRepository {
                   parentSetId: st.parentSetId,
                   dropIndex: st.dropIndex,
                   notes: st.notes,
+                  updatedAt: st.updatedAt,
+                  deviceId: st.deviceId,
                 ))
             .toList(),
         profiles: profiles
@@ -355,7 +483,7 @@ class DriftDataRepository implements DataRepository {
                   updatedAt: p.updatedAt,
                 ))
             .toList(),
-        settings: {for (final r in settings) r.key: r.valueJson},
+        settings: settingsMap,
         templates: templates
             .map((t) => BackupTemplate(
                   id: t.id,
@@ -368,7 +496,13 @@ class DriftDataRepository implements DataRepository {
                 ))
             .toList(),
         bodyMetrics: metrics
-            .map((m) => BackupBodyMetric(id: m.id, date: m.date, weightKg: m.weightKg))
+            .map((m) => BackupBodyMetric(
+                  id: m.id,
+                  date: m.date,
+                  weightKg: m.weightKg,
+                  updatedAt: m.updatedAt,
+                  deviceId: m.deviceId,
+                ))
             .toList(),
         meals: meals
             .map((m) => BackupMeal(
@@ -380,6 +514,8 @@ class DriftDataRepository implements DataRepository {
                   proteinG: m.proteinG,
                   carbsG: m.carbsG,
                   fatG: m.fatG,
+                  updatedAt: m.updatedAt,
+                  deviceId: m.deviceId,
                 ))
             .toList(),
         customExercises: customEx
@@ -421,8 +557,27 @@ class DriftDataRepository implements DataRepository {
   }
 
   @override
-  Future<void> importSnapshot(BackupPayload payload) async {
+  Future<void> importSnapshot(BackupPayload payload) =>
+      _replaceSnapshot(payload, preserveDeviceLocalSettings: false);
+
+  @override
+  Future<void> applyMergedPayload(BackupPayload merged) =>
+      _replaceSnapshot(merged, preserveDeviceLocalSettings: true);
+
+  Future<void> _replaceSnapshot(
+    BackupPayload payload, {
+    required bool preserveDeviceLocalSettings,
+  }) async {
     await db.transaction(() async {
+      final localSettings = preserveDeviceLocalSettings
+          ? {
+              for (final r in await db.select(db.userSettings).get())
+                if (SyncMergeEngine.deviceLocalSettingKeys.contains(r.key) &&
+                    r.key != kSyncTombstonesKey)
+                  r.key: r.valueJson,
+            }
+          : const <String, String>{};
+
       await db.delete(db.loggedSets).go();
       await db.delete(db.workoutBlocks).go();
       await db.delete(db.workoutSessions).go();
@@ -433,6 +588,17 @@ class DriftDataRepository implements DataRepository {
       await db.delete(db.bodyMetrics).go();
       await db.delete(db.mealLogs).go();
       await db.delete(db.customExercises).go();
+
+      final settingsToInsert = Map<String, String>.from(payload.settings);
+      if (preserveDeviceLocalSettings) {
+        for (final key in SyncMergeEngine.deviceLocalSettingKeys) {
+          settingsToInsert.remove(key);
+        }
+        settingsToInsert.addAll(localSettings);
+      }
+      if (payload.tombstones.isNotEmpty) {
+        settingsToInsert[kSyncTombstonesKey] = jsonEncode(payload.tombstones);
+      }
 
       // Filter child rows against parent IDs so legacy/edited backup JSONs
       // with dangling references never violate SQLite FK constraints.
@@ -471,6 +637,8 @@ class DriftDataRepository implements DataRepository {
                   sessionRpe: Value(s.sessionRpe),
                   bodyweightKg: Value(s.bodyweightKg),
                   notes: Value(s.notes),
+                  updatedAt: Value(s.updatedAt),
+                  deviceId: Value(s.deviceId),
                 )),
           );
         }
@@ -515,6 +683,8 @@ class DriftDataRepository implements DataRepository {
                   parentSetId: Value(st.parentSetId),
                   dropIndex: Value(st.dropIndex),
                   notes: Value(st.notes),
+                  updatedAt: Value(st.updatedAt),
+                  deviceId: Value(st.deviceId),
                 )),
           );
         }
@@ -531,10 +701,10 @@ class DriftDataRepository implements DataRepository {
                 )),
           );
         }
-        if (payload.settings.isNotEmpty) {
+        if (settingsToInsert.isNotEmpty) {
           b.insertAll(
             db.userSettings,
-            payload.settings.entries
+            settingsToInsert.entries
                 .map((e) => UserSettingsCompanion.insert(key: e.key, valueJson: e.value)),
           );
         }
@@ -557,6 +727,8 @@ class DriftDataRepository implements DataRepository {
                   id: m.id,
                   date: m.date,
                   weightKg: m.weightKg,
+                  updatedAt: Value(m.updatedAt),
+                  deviceId: Value(m.deviceId),
                 )),
           );
         }
@@ -572,6 +744,8 @@ class DriftDataRepository implements DataRepository {
                   proteinG: Value(m.proteinG),
                   carbsG: Value(m.carbsG),
                   fatG: Value(m.fatG),
+                  updatedAt: Value(m.updatedAt),
+                  deviceId: Value(m.deviceId),
                 )),
           );
         }
@@ -802,7 +976,10 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> deleteCustomExercise(String id) async {
-    await (db.delete(db.customExercises)..where((t) => t.id.equals(id))).go();
+    await db.transaction(() async {
+      await (db.delete(db.customExercises)..where((t) => t.id.equals(id))).go();
+      await _recordTombstones(['custom_ex:$id']);
+    });
   }
 
   @override
@@ -871,7 +1048,9 @@ class DriftDataRepository implements DataRepository {
     String? sinceDate,
     String? untilDate,
   }) {
-    Expression<bool> predicate = db.loggedSets.isComplete.equals(1);
+    Expression<bool> predicate =
+        db.loggedSets.isComplete.equals(1) &
+            db.workoutSessions.status.equals('deleted').not();
     if (sinceDate != null) {
       predicate = predicate & db.workoutSessions.date.isBiggerOrEqualValue(sinceDate);
     }
@@ -911,7 +1090,8 @@ class DriftDataRepository implements DataRepository {
     if (exerciseIds.isEmpty) return const [];
     Expression<bool> predicate =
         db.loggedSets.exerciseId.isIn(exerciseIds) &
-            db.loggedSets.isComplete.equals(1);
+            db.loggedSets.isComplete.equals(1) &
+            db.workoutSessions.status.equals('deleted').not();
     if (excludeSessionId != null) {
       predicate = predicate & db.workoutSessions.id.equals(excludeSessionId).not();
     }
@@ -953,7 +1133,10 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> deleteTemplate(String id) async {
-    await (db.delete(db.workoutTemplates)..where((t) => t.id.equals(id))).go();
+    await db.transaction(() async {
+      await (db.delete(db.workoutTemplates)..where((t) => t.id.equals(id))).go();
+      await _recordTombstones(['template:$id']);
+    });
   }
 
   @override
@@ -972,7 +1155,10 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> deleteBodyMetric(String id) async {
-    await (db.delete(db.bodyMetrics)..where((t) => t.id.equals(id))).go();
+    await db.transaction(() async {
+      await (db.delete(db.bodyMetrics)..where((t) => t.id.equals(id))).go();
+      await _recordTombstones(['metric:$id']);
+    });
   }
 
   @override
@@ -1000,6 +1186,9 @@ class DriftDataRepository implements DataRepository {
 
   @override
   Future<void> deleteMeal(String id) async {
-    await (db.delete(db.mealLogs)..where((t) => t.id.equals(id))).go();
+    await db.transaction(() async {
+      await (db.delete(db.mealLogs)..where((t) => t.id.equals(id))).go();
+      await _recordTombstones(['meal:$id']);
+    });
   }
 }

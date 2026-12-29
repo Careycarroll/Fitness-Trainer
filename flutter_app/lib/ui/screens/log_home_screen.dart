@@ -407,12 +407,13 @@ class LogHomeScreen extends ConsumerWidget {
     WidgetRef ref,
     WorkoutSession session,
   ) async {
+    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Workout?'),
+        title: const Text('Move to Recently Deleted?'),
         content: Text(
-          'Delete "${session.title}"? This will remove the workout and all of its logged sets.',
+          'Move "${session.title}" to Recently Deleted? You can restore this workout for 30 days in Settings → Data & Backup.',
         ),
         actions: [
           TextButton(
@@ -431,7 +432,19 @@ class LogHomeScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true) return;
-    await ref.read(dataRepositoryProvider).deleteSession(session.id);
+    final repo = ref.read(dataRepositoryProvider);
+    await repo.softDeleteSession(session.id);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text('Moved "${session.title}" to Recently Deleted.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => repo.restoreSession(session.id),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmDeletePlan(

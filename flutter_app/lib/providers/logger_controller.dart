@@ -20,6 +20,7 @@ import 'busy_gym_provider.dart';
 import 'progression_provider.dart';
 import 'session_providers.dart';
 import 'settings_provider.dart';
+import 'sync_provider.dart';
 
 class FinishSummary {
   final int completedSets;
@@ -654,6 +655,7 @@ class LoggerController {
     _ref.read(restTimerProvider.notifier).skip();
     _ref.read(busyGymLockoutProvider(sessionId).notifier).clear();
     unawaited(_ref.read(autoBackupProvider.notifier).runBackup());
+    unawaited(_ref.read(syncProvider.notifier).syncIfDue(throttle: Duration.zero));
 
     final replay = existing != null
         ? await buildReplayForSession(

@@ -181,6 +181,70 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                         }
                     }
 
+                    "listFolderFiles" -> {
+                        val treeUriStr = call.argument<String>("treeUri")
+                        val prefix = call.argument<String>("prefix") ?: ""
+                        if (treeUriStr.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing treeUri", null)
+                            return@setMethodCallHandler
+                        }
+                        ioExecutor.execute {
+                            try {
+                                val treeUri = Uri.parse(treeUriStr)
+                                val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                                val childrenUri =
+                                    DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+                                val files = mutableListOf<String>()
+                                contentResolver.query(
+                                    childrenUri,
+                                    arrayOf(
+                                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                                    ),
+                                    null,
+                                    null,
+                                    null
+                                )?.use { cursor ->
+                                    while (cursor.moveToNext()) {
+                                        val name = cursor.getString(1) ?: continue
+                                        if (name.startsWith(prefix) && name.endsWith(".json")) {
+                                            files.add(name)
+                                        }
+                                    }
+                                }
+                                runOnUiThread { result.success(files.sorted()) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("LIST_FAILED", e.message, null) }
+                            }
+                        }
+                    }
+
+                    "readFolderFile" -> {
+                        val treeUriStr = call.argument<String>("treeUri")
+                        val fileName = call.argument<String>("fileName")
+                        if (treeUriStr.isNullOrBlank() || fileName.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing treeUri or fileName", null)
+                            return@setMethodCallHandler
+                        }
+                        ioExecutor.execute {
+                            try {
+                                val treeUri = Uri.parse(treeUriStr)
+                                val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                                val docUri = findChildDocument(treeUri, treeDocId, fileName)
+                                if (docUri == null) {
+                                    runOnUiThread { result.success(null) }
+                                    return@execute
+                                }
+                                val content = contentResolver.openInputStream(docUri)?.use { input ->
+                                    input.bufferedReader(Charsets.UTF_8).readText()
+                                }
+                                runOnUiThread { result.success(content) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("READ_FAILED", e.message, null) }
+                            }
+                        }
+                    }
+
                     else -> result.notImplemented()
                 }
             }

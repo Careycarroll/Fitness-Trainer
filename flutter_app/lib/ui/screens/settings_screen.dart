@@ -18,10 +18,12 @@ import '../../providers/engine_providers.dart';
 import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/sync_provider.dart';
 import '../../services/audio_cue_service.dart';
 import '../../services/diagnostic_log_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/settings/plate_inventory_sheet.dart';
+import '../widgets/settings/trash_archive_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -1744,6 +1746,35 @@ class _PreferencesTab extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 16),
+        const _SectionTitle('Cross-Device Folder Sync'),
+        const _FolderSyncCard(),
+        const SizedBox(height: 16),
+        const _SectionTitle('Recently Deleted Workouts'),
+        Consumer(
+          builder: (context, ref, _) {
+            final count =
+                ref.watch(deletedSessionsProvider).valueOrNull?.length ?? 0;
+            return Card(
+              child: ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Recently Deleted (30-Day Trash)'),
+                subtitle: Text(
+                  count == 0
+                      ? 'No deleted workouts'
+                      : '$count workout${count == 1 ? '' : 's'} · tap to restore or purge',
+                ),
+                trailing: count > 0
+                    ? Badge(
+                        label: Text('$count'),
+                        child: const Icon(Icons.chevron_right),
+                      )
+                    : const Icon(Icons.chevron_right),
+                onTap: () => showTrashArchiveSheet(context),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
         const _SectionTitle('Diagnostics & Crash Log'),
         const _DiagnosticsLogCard(),
       ],
@@ -1867,6 +1898,147 @@ class _PreferencesTab extends ConsumerWidget {
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
     }
+  }
+}
+
+class _FolderSyncCard extends ConsumerWidget {
+  const _FolderSyncCard();
+
+  Future<void> _pickAndRestoreCheckpoint(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(syncProvider.notifier);
+    final checkpoints = await notifier.listCheckpoints();
+    if (!context.mounted) return;
+    if (checkpoints.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pre-sync checkpoints available yet.')),
+      );
+      return;
+    }
+
+    final selected = await showDialog<File>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Pre-Sync Checkpoint'),
+        content: SizedBox(
+          width: 420,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: checkpoints.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final f = checkpoints[i];
+              final name = f.uri.pathSegments.last;
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history),
+                title: Text(name, style: const TextStyle(fontSize: 13)),
+                onTap: () => Navigator.of(ctx).pop(f),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    await notifier.restoreCheckpoint(selected);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Restored local database from checkpoint.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(syncProvider);
+    final notifier = ref.read(syncProvider.notifier);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Auto-Sync Shared Folder'),
+              subtitle: Text(
+                sync.folderLabel ?? 'Choose a shared folder (Syncthing, Drive, iCloud, OneDrive)',
+              ),
+              value: sync.enabled,
+              onChanged: notifier.setSyncEnabled,
+            ),
+            if (sync.lastSummary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '${sync.lastSummary}${sync.lastSyncAt != null ? ' · ${sync.lastSyncAt!.substring(0, 16).replaceFirst('T', ' ')}' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            if (sync.lastError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Error: ${sync.lastError}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                ),
+              ),
+            Text(
+              'Zero-conflict per-device file sync${sync.deviceId != null ? ' (${sync.deviceId})' : ''}. Saves a local safety checkpoint before every merge.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: Text(sync.folderUri == null ? 'Choose Folder' : 'Change Folder'),
+                  onPressed: sync.isSyncing ? null : notifier.pickSyncFolder,
+                ),
+                FilledButton.tonalIcon(
+                  icon: sync.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 18),
+                  label: const Text('Sync Now'),
+                  onPressed: sync.folderUri == null || sync.isSyncing
+                      ? null
+                      : notifier.syncNow,
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('Checkpoints'),
+                  onPressed: () => _pickAndRestoreCheckpoint(context, ref),
+                ),
+                if (sync.folderUri != null)
+                  TextButton(
+                    onPressed: sync.isSyncing ? null : notifier.clearSyncFolder,
+                    child: const Text('Disconnect'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

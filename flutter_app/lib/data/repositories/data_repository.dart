@@ -31,9 +31,17 @@ abstract class DataRepository {
   Future<void> setSetting(String key, String valueJson);
 
   // Sessions
+  Stream<List<WorkoutSession>> watchDeletedSessions();
   Future<void> upsertSession(WorkoutSessionsCompanion session);
   Future<void> upsertSessions(List<WorkoutSessionsCompanion> sessions);
   Future<void> rescheduleSession(String sessionId, String newDate);
+  Future<void> softDeleteSession(String sessionId);
+  Future<void> restoreSession(String sessionId);
+  Future<void> permanentlyDeleteSession(String sessionId);
+  Future<int> purgeExpiredTrash({
+    Duration retention = const Duration(days: 30),
+    DateTime? now,
+  });
   Future<void> deleteSession(String sessionId);
   Future<void> deletePlannedSessionsFrom(String isoDate);
   Future<void> deletePlannedSessionsByPlan(String planId);
@@ -51,9 +59,12 @@ abstract class DataRepository {
   Future<void> deleteProfile(String profileId);
   Future<void> seedDefaultProfilesIfEmpty(List<BackupProfile> defaults);
 
-  // Backup v2
+  // Backup & Sync
   Future<BackupPayload> exportSnapshot();
   Future<void> importSnapshot(BackupPayload payload);
+  Future<void> applyMergedPayload(BackupPayload merged);
+  Future<Map<String, String>> getTombstones();
+  Future<void> saveTombstones(Map<String, String> tombstones);
 
   // Trends
   Stream<List<CompletedSetWithDate>> watchCompletedSetsWithDate({

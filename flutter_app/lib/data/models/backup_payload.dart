@@ -16,6 +16,8 @@ class BackupSession {
   final double? sessionRpe;
   final double? bodyweightKg;
   final String? notes;
+  final String updatedAt;
+  final String? deviceId;
 
   const BackupSession({
     required this.id,
@@ -33,6 +35,8 @@ class BackupSession {
     this.sessionRpe,
     this.bodyweightKg,
     this.notes,
+    this.updatedAt = '',
+    this.deviceId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -51,6 +55,8 @@ class BackupSession {
         'sessionRpe': sessionRpe,
         'bodyweightKg': bodyweightKg,
         'notes': notes,
+        'updatedAt': updatedAt,
+        'deviceId': deviceId,
       };
 
   factory BackupSession.fromJson(Map<String, dynamic> j) => BackupSession(
@@ -69,6 +75,8 @@ class BackupSession {
         sessionRpe: (j['sessionRpe'] as num?)?.toDouble(),
         bodyweightKg: (j['bodyweightKg'] as num?)?.toDouble(),
         notes: j['notes'] as String?,
+        updatedAt: (j['updatedAt'] as String?) ?? '',
+        deviceId: j['deviceId'] as String?,
       );
 }
 
@@ -151,6 +159,8 @@ class BackupSet {
   final String? parentSetId;
   final int? dropIndex;
   final String? notes;
+  final String updatedAt;
+  final String? deviceId;
 
   const BackupSet({
     required this.id,
@@ -171,6 +181,8 @@ class BackupSet {
     this.parentSetId,
     this.dropIndex,
     this.notes,
+    this.updatedAt = '',
+    this.deviceId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -192,6 +204,8 @@ class BackupSet {
         'parentSetId': parentSetId,
         'dropIndex': dropIndex,
         'notes': notes,
+        'updatedAt': updatedAt,
+        'deviceId': deviceId,
       };
 
   factory BackupSet.fromJson(Map<String, dynamic> j) => BackupSet(
@@ -213,6 +227,8 @@ class BackupSet {
         parentSetId: j['parentSetId'] as String?,
         dropIndex: (j['dropIndex'] as num?)?.toInt(),
         notes: j['notes'] as String?,
+        updatedAt: (j['updatedAt'] as String?) ?? '',
+        deviceId: j['deviceId'] as String?,
       );
 }
 
@@ -292,23 +308,31 @@ class BackupBodyMetric {
   final String id;
   final String date;
   final double weightKg;
+  final String updatedAt;
+  final String? deviceId;
 
   const BackupBodyMetric({
     required this.id,
     required this.date,
     required this.weightKg,
+    this.updatedAt = '',
+    this.deviceId,
   });
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'date': date,
         'weightKg': weightKg,
+        'updatedAt': updatedAt,
+        'deviceId': deviceId,
       };
 
   factory BackupBodyMetric.fromJson(Map<String, dynamic> j) => BackupBodyMetric(
         id: j['id'] as String,
         date: j['date'] as String,
         weightKg: (j['weightKg'] as num).toDouble(),
+        updatedAt: (j['updatedAt'] as String?) ?? '',
+        deviceId: j['deviceId'] as String?,
       );
 }
 
@@ -321,6 +345,8 @@ class BackupMeal {
   final int proteinG;
   final int carbsG;
   final int fatG;
+  final String updatedAt;
+  final String? deviceId;
 
   const BackupMeal({
     required this.id,
@@ -331,6 +357,8 @@ class BackupMeal {
     this.proteinG = 0,
     this.carbsG = 0,
     this.fatG = 0,
+    this.updatedAt = '',
+    this.deviceId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -342,6 +370,8 @@ class BackupMeal {
         'proteinG': proteinG,
         'carbsG': carbsG,
         'fatG': fatG,
+        'updatedAt': updatedAt,
+        'deviceId': deviceId,
       };
 
   factory BackupMeal.fromJson(Map<String, dynamic> j) => BackupMeal(
@@ -353,6 +383,8 @@ class BackupMeal {
         proteinG: (j['proteinG'] as num?)?.toInt() ?? 0,
         carbsG: (j['carbsG'] as num?)?.toInt() ?? 0,
         fatG: (j['fatG'] as num?)?.toInt() ?? 0,
+        updatedAt: (j['updatedAt'] as String?) ?? '',
+        deviceId: j['deviceId'] as String?,
       );
 }
 
@@ -470,6 +502,8 @@ class BackupExerciseGymSetup {
 class BackupPayload {
   final int version;
   final String exportedAt;
+  final String? deviceId;
+  final Map<String, String> tombstones;
   final List<BackupSession> sessions;
   final List<BackupBlock> blocks;
   final List<BackupSet> sets;
@@ -482,8 +516,10 @@ class BackupPayload {
   final List<BackupExerciseGymSetup> exerciseGymSetups;
 
   const BackupPayload({
-    this.version = 2,
+    this.version = 3,
     required this.exportedAt,
+    this.deviceId,
+    this.tombstones = const {},
     this.sessions = const [],
     this.blocks = const [],
     this.sets = const [],
@@ -496,9 +532,44 @@ class BackupPayload {
     this.exerciseGymSetups = const [],
   });
 
+  BackupPayload copyWith({
+    int? version,
+    String? exportedAt,
+    String? deviceId,
+    Map<String, String>? tombstones,
+    List<BackupSession>? sessions,
+    List<BackupBlock>? blocks,
+    List<BackupSet>? sets,
+    List<BackupProfile>? profiles,
+    Map<String, String>? settings,
+    List<BackupTemplate>? templates,
+    List<BackupBodyMetric>? bodyMetrics,
+    List<BackupMeal>? meals,
+    List<BackupCustomExercise>? customExercises,
+    List<BackupExerciseGymSetup>? exerciseGymSetups,
+  }) =>
+      BackupPayload(
+        version: version ?? this.version,
+        exportedAt: exportedAt ?? this.exportedAt,
+        deviceId: deviceId ?? this.deviceId,
+        tombstones: tombstones ?? this.tombstones,
+        sessions: sessions ?? this.sessions,
+        blocks: blocks ?? this.blocks,
+        sets: sets ?? this.sets,
+        profiles: profiles ?? this.profiles,
+        settings: settings ?? this.settings,
+        templates: templates ?? this.templates,
+        bodyMetrics: bodyMetrics ?? this.bodyMetrics,
+        meals: meals ?? this.meals,
+        customExercises: customExercises ?? this.customExercises,
+        exerciseGymSetups: exerciseGymSetups ?? this.exerciseGymSetups,
+      );
+
   Map<String, dynamic> toJson() => {
         'version': version,
         'exportedAt': exportedAt,
+        'deviceId': deviceId,
+        'tombstones': tombstones,
         'sessions': sessions.map((e) => e.toJson()).toList(),
         'blocks': blocks.map((e) => e.toJson()).toList(),
         'sets': sets.map((e) => e.toJson()).toList(),
@@ -516,6 +587,9 @@ class BackupPayload {
   factory BackupPayload.fromJson(Map<String, dynamic> j) => BackupPayload(
         version: (j['version'] as num?)?.toInt() ?? 2,
         exportedAt: (j['exportedAt'] as String?) ?? '',
+        deviceId: j['deviceId'] as String?,
+        tombstones: (j['tombstones'] as Map<String, dynamic>? ?? const {})
+            .map((k, v) => MapEntry(k, v.toString())),
         sessions: (j['sessions'] as List<dynamic>? ?? [])
             .map((e) => BackupSession.fromJson(e as Map<String, dynamic>))
             .toList(),

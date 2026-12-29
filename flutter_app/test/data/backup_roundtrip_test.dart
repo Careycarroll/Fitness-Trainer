@@ -90,7 +90,7 @@ void main() {
     await repo2.importSnapshot(decoded);
     final roundTripped = await repo2.exportSnapshot();
 
-    expect(roundTripped.version, 2);
+    expect(roundTripped.version, 3);
     expect(roundTripped.sessions.length, 1);
     expect(roundTripped.sessions.first.title, 'Upper A');
     expect(roundTripped.blocks.length, 1);
