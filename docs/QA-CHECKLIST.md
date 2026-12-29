@@ -95,3 +95,8 @@
 - [ ] Verify `PlannerEngine.generate` with `targetSessionMinutes: 30` compresses sessions using antagonist supersets and stays within the time cap.
 - [ ] Verify dual high-CNS compounds (`fatigueCost >= 4`) and exercises sharing primary muscles are never paired together.
 - [ ] Confirm scheduled superset blocks interleave sets round-by-round (`A1, B1, A2, B2, ...`) in the logger.
+
+## Home-Gym Plate Inventory & Warm-Up Minimization (#204)
+- [ ] Verify `PlateInventoryEngine.solveLoad` respects bounded plate pair counts (e.g. substituting `25 + 10 + 10` when only 1 pair of `45s` is owned) and supports fractional `1.25 lb` micro-plates.
+- [ ] Verify solving a target above owned stock returns `achievable: false` with `resolvedWeight` capped at `maxBarbellLoad`.
+- [ ] Verify `buildMinimalWarmupRamp` produces strictly increasing, inventory-achievable warm-up steps for `225 lb` and minimizes plate stripping.
