@@ -106,6 +106,18 @@ class SettingsPreferencesTab extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: 20),
+        const _PrefSectionTitle('Gym Ergonomics & Gestures'),
+        Card(
+          child: SwitchListTile(
+            title: const Text('Gym Gesture Shortcuts (Focus & Wallboard)'),
+            subtitle: const Text(
+              'Swipe left/right to switch sets, double-tap card to complete set',
+            ),
+            value: prefs.gestureShortcutsEnabled,
+            onChanged: notifier.setGestureShortcutsEnabled,
+          ),
+        ),
       ],
     );
 

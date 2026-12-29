@@ -6,6 +6,7 @@ import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
+import 'animated_complete_button.dart';
 import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
 import 'wod_group_panel.dart';
@@ -552,10 +553,7 @@ class CardModeView extends StatelessWidget {
                 ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  isDone ? Icons.check_circle : Icons.check_circle_outline,
-                  color: isDone ? const Color(0xFF3FB950) : null,
-                ),
+                icon: AnimatedCompleteIcon(isComplete: isDone),
                 onPressed: () => onToggleComplete(st),
               ),
             ],

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/assets/exercise_def.dart';
 import '../../../data/db/app_database.dart';
@@ -6,10 +8,12 @@ import '../../../engine/plate_inventory.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/app_providers.dart';
 import '../../../providers/settings_provider.dart';
+import 'animated_complete_button.dart';
 import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
+import 'plate_stack_graphic.dart';
 
-class FocusModeView extends StatelessWidget {
+class FocusModeView extends ConsumerWidget {
   const FocusModeView({
     super.key,
     required this.blocks,
@@ -52,12 +56,21 @@ class FocusModeView extends StatelessWidget {
   final ValueChanged<LoggedSet>? onDeleteSet;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (sets.isEmpty) {
       return const Center(
         child: Text('No exercises yet. Open ⋮ to add an exercise.'),
       );
     }
+
+    final gesturePrefs = ref.watch(
+      appPreferencesProvider.select(
+        (p) => (
+          gestureShortcutsEnabled: p.gestureShortcutsEnabled,
+          hapticsEnabled: p.hapticsEnabled,
+        ),
+      ),
+    );
 
     final idx = focusedIndex.clamp(0, sets.length - 1);
     final activeSet = sets[idx];
@@ -100,10 +113,7 @@ class FocusModeView extends StatelessWidget {
             : WorkoutLogic.blockLabel(blk.blockType))
         : null;
 
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
+    final card = Card(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
             side: BorderSide(color: scheme.primary.withValues(alpha: 0.5), width: 1.5),
@@ -177,11 +187,26 @@ class FocusModeView extends StatelessWidget {
                     onTap: () => onOpenPlateCalculator(activeSet),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '◎ $plates',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                      child: Row(
+                        children: [
+                          PlateStackGraphic.fromLoad(
+                            totalWeightDisplay: wtDisp,
+                            unit: unit,
+                            equipment: ex.equipment,
+                            inventory: plateInventory,
+                            maxHeight: 26,
+                            showLabels: false,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '◎ $plates',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                             ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -250,15 +275,65 @@ class FocusModeView extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 18),
-                FilledButton.icon(
+                AnimatedCompleteButton(
+                  isComplete: activeSet.isComplete == 1,
+                  isPr: activeSet.isPr == 1,
+                  minHeight: 48,
                   onPressed: () => onToggleComplete(activeSet),
-                  icon: Icon(activeSet.isComplete == 1 ? Icons.check_circle : Icons.check),
-                  label: Text(activeSet.isComplete == 1 ? 'Completed' : 'Complete Set'),
                 ),
+                if (gesturePrefs.gestureShortcutsEnabled) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Swipe ◀▶ sets · Double-tap card to complete',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
+        );
+
+    final activeCard = gesturePrefs.gestureShortcutsEnabled
+        ? GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: (details) {
+              final vel = details.primaryVelocity;
+              if (vel == null || vel.abs() < 350.0) return;
+              if (vel < -350.0 && idx < sets.length - 1) {
+                if (gesturePrefs.hapticsEnabled) {
+                  try {
+                    HapticFeedback.lightImpact();
+                  } catch (_) {}
+                }
+                onChangeFocus(idx + 1);
+              } else if (vel > 350.0 && idx > 0) {
+                if (gesturePrefs.hapticsEnabled) {
+                  try {
+                    HapticFeedback.lightImpact();
+                  } catch (_) {}
+                }
+                onChangeFocus(idx - 1);
+              }
+            },
+            onDoubleTap: () {
+              if (gesturePrefs.hapticsEnabled) {
+                try {
+                  HapticFeedback.mediumImpact();
+                } catch (_) {}
+              }
+              onToggleComplete(activeSet);
+            },
+            child: card,
+          )
+        : card;
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        activeCard,
         const SizedBox(height: 12),
         Row(
           children: [

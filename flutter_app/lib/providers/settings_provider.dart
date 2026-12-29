@@ -25,6 +25,23 @@ String _formatIsoDateLocal(DateTime dt) =>
     '${dt.month.toString().padLeft(2, '0')}-'
     '${dt.day.toString().padLeft(2, '0')}';
 
+/// Computes the active avoided joint set from permanent [avoidJoints] plus
+/// non-expired [timedAvoidJoints] without allocating inside Riverpod `.select()`.
+Set<String> computeEffectiveAvoidJoints(
+  List<String> avoidJoints,
+  Map<String, String> timedAvoidJoints, [
+  DateTime? now,
+]) {
+  final today = _formatIsoDateLocal(now ?? DateTime.now());
+  final active = <String>{...avoidJoints};
+  for (final entry in timedAvoidJoints.entries) {
+    if (entry.value.compareTo(today) >= 0) {
+      active.add(entry.key);
+    }
+  }
+  return active;
+}
+
 class AppPreferencesState {
   final String weightUnit;
   final String distanceUnit;
@@ -51,6 +68,7 @@ class AppPreferencesState {
   final bool promptReadinessOnStart;
   final bool showWallboardRirStrip;
   final bool rirAdaptiveRestEnabled;
+  final bool gestureShortcutsEnabled;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -78,6 +96,7 @@ class AppPreferencesState {
     this.promptReadinessOnStart = true,
     this.showWallboardRirStrip = true,
     this.rirAdaptiveRestEnabled = true,
+    this.gestureShortcutsEnabled = false,
   });
 
   AppPreferencesState copyWith({
@@ -106,6 +125,7 @@ class AppPreferencesState {
     bool? promptReadinessOnStart,
     bool? showWallboardRirStrip,
     bool? rirAdaptiveRestEnabled,
+    bool? gestureShortcutsEnabled,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -138,18 +158,12 @@ class AppPreferencesState {
             showWallboardRirStrip ?? this.showWallboardRirStrip,
         rirAdaptiveRestEnabled:
             rirAdaptiveRestEnabled ?? this.rirAdaptiveRestEnabled,
+        gestureShortcutsEnabled:
+            gestureShortcutsEnabled ?? this.gestureShortcutsEnabled,
       );
 
-  Set<String> effectiveAvoidJointsAt([DateTime? now]) {
-    final today = _formatIsoDateLocal(now ?? DateTime.now());
-    final active = <String>{...avoidJoints};
-    for (final entry in timedAvoidJoints.entries) {
-      if (entry.value.compareTo(today) >= 0) {
-        active.add(entry.key);
-      }
-    }
-    return active;
-  }
+  Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
+      computeEffectiveAvoidJoints(avoidJoints, timedAvoidJoints, now);
 
   Set<String> get effectiveAvoidJoints => effectiveAvoidJointsAt();
 
@@ -161,6 +175,7 @@ class AppPreferencesState {
         'accentColor': accentColor.id,
         'uiScale': uiScale,
         'timedAvoidJoints': timedAvoidJoints,
+        'gestureShortcutsEnabled': gestureShortcutsEnabled,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -218,6 +233,8 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           accentColor: AppAccentColor.fromId(j['accentColor'] as String?),
           uiScale: (j['uiScale'] as num?)?.toDouble() ?? next.uiScale,
           timedAvoidJoints: activeTimed,
+          gestureShortcutsEnabled:
+              (j['gestureShortcutsEnabled'] as bool?) ?? next.gestureShortcutsEnabled,
         );
       } catch (_) {}
     }
@@ -421,6 +438,11 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setRirAdaptiveRestEnabled(bool enabled) async {
     state = state.copyWith(rirAdaptiveRestEnabled: enabled);
     await _saveTrainingDefaults();
+  }
+
+  Future<void> setGestureShortcutsEnabled(bool enabled) async {
+    state = state.copyWith(gestureShortcutsEnabled: enabled);
+    await _savePrefs();
   }
 }
 

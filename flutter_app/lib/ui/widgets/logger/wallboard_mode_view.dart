@@ -12,9 +12,11 @@ import '../../../providers/fatigue_budget_provider.dart';
 import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/wod_timer_provider.dart';
+import 'animated_complete_button.dart';
 import 'fatigue_budget_strip.dart';
 import 'gym_setup_pill.dart';
 import 'numeric_entry_sheet.dart';
+import 'plate_stack_graphic.dart';
 
 /// Adaptive two-pane Tablet / Desktop Gym Wallboard (#216):
 /// - Left pane (~58%): high-visibility Rest/WOD clock readable from across the room,
@@ -47,6 +49,7 @@ class WallboardModeView extends ConsumerWidget {
     required this.onOpenPlateCalculator,
     required this.onSaveWodScore,
     this.onDeleteSet,
+    this.onEnterDistanceMode,
   });
 
   final String sessionId;
@@ -73,6 +76,7 @@ class WallboardModeView extends ConsumerWidget {
   final ValueChanged<LoggedSet> onOpenPlateCalculator;
   final void Function(String blockId, int durationSec, int? rounds, int? extraReps) onSaveWodScore;
   final ValueChanged<LoggedSet>? onDeleteSet;
+  final VoidCallback? onEnterDistanceMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -152,18 +156,16 @@ class WallboardModeView extends ConsumerWidget {
     final badge = WorkoutLogic.setTypeBadge(activeSet.setType, activeSet.dropIndex, idx + 1);
     final instructions = ref.watch(instructionsProvider).valueOrNull ?? const {};
     final cues = instructions[ex.id]?.steps.take(2).toList() ?? const <String>[];
+    final gesturePrefs = ref.watch(
+      appPreferencesProvider.select(
+        (p) => (
+          gestureShortcutsEnabled: p.gestureShortcutsEnabled,
+          hapticsEnabled: p.hapticsEnabled,
+        ),
+      ),
+    );
 
-    return ListView(
-      children: [
-        // 1. High-Visibility Clock HUD (WOD or Rest Timer)
-        if (isCond)
-          _buildCondClockBanner(context, ref, blk)
-        else
-          _buildRestClockBanner(context, ref, activeSet, ex, idx),
-        const SizedBox(height: 12),
-
-        // 2. Giant Active Exercise Card
-        Card(
+    final activeCard = Card(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: scheme.primary.withValues(alpha: 0.6), width: 1.5),
@@ -205,6 +207,12 @@ class WallboardModeView extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (onEnterDistanceMode != null)
+                      IconButton(
+                        tooltip: 'Distance Mode (10ft)',
+                        icon: const Icon(Icons.fullscreen),
+                        onPressed: onEnterDistanceMode,
+                      ),
                     if (activeSet.isComplete == 0 && onDeleteSet != null)
                       IconButton(
                         tooltip: 'Remove set',
@@ -231,7 +239,14 @@ class WallboardModeView extends ConsumerWidget {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.calculate_outlined, size: 18, color: scheme.primary),
+                          PlateStackGraphic.fromLoad(
+                            totalWeightDisplay: wtDisp,
+                            unit: unit,
+                            equipment: ex.equipment,
+                            inventory: plateInventory,
+                            maxHeight: 26,
+                            showLabels: false,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -356,19 +371,12 @@ class WallboardModeView extends ConsumerWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(54),
-                        ),
+                      child: AnimatedCompleteButton(
+                        isComplete: activeSet.isComplete == 1,
+                        isPr: activeSet.isPr == 1,
+                        minHeight: 54,
+                        fontSize: 17,
                         onPressed: () => onToggleComplete(activeSet),
-                        icon: Icon(
-                          activeSet.isComplete == 1 ? Icons.check_circle : Icons.check,
-                          size: 22,
-                        ),
-                        label: Text(
-                          activeSet.isComplete == 1 ? 'Completed' : 'Complete Set',
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -417,10 +425,63 @@ class WallboardModeView extends ConsumerWidget {
                     ),
                   ),
                 ],
+                if (gesturePrefs.gestureShortcutsEnabled) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Swipe ◀▶ sets · Double-tap card to complete',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
+        );
+
+    final wrappedCard = gesturePrefs.gestureShortcutsEnabled
+        ? GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: (details) {
+              final vel = details.primaryVelocity;
+              if (vel == null || vel.abs() < 350.0) return;
+              if (vel < -350.0 && idx < sets.length - 1) {
+                if (gesturePrefs.hapticsEnabled) {
+                  try {
+                    HapticFeedback.lightImpact();
+                  } catch (_) {}
+                }
+                onChangeFocus(idx + 1);
+              } else if (vel > 350.0 && idx > 0) {
+                if (gesturePrefs.hapticsEnabled) {
+                  try {
+                    HapticFeedback.lightImpact();
+                  } catch (_) {}
+                }
+                onChangeFocus(idx - 1);
+              }
+            },
+            onDoubleTap: () {
+              if (gesturePrefs.hapticsEnabled) {
+                try {
+                  HapticFeedback.mediumImpact();
+                } catch (_) {}
+              }
+              onToggleComplete(activeSet);
+            },
+            child: activeCard,
+          )
+        : activeCard;
+
+    return ListView(
+      children: [
+        if (isCond)
+          _buildCondClockBanner(context, ref, blk)
+        else
+          _buildRestClockBanner(context, ref, activeSet, ex, idx),
+        const SizedBox(height: 12),
+        wrappedCard,
       ],
     );
   }
@@ -1071,10 +1132,10 @@ class WallboardModeView extends ConsumerWidget {
               onTap: () => onToggleComplete(st),
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: Icon(
-                  isDone ? Icons.check_circle : Icons.radio_button_unchecked,
+                child: AnimatedCompleteIcon(
+                  isComplete: isDone,
                   size: 20,
-                  color: isDone ? const Color(0xFF3FB950) : scheme.onSurfaceVariant,
+                  incompleteIcon: Icons.radio_button_unchecked,
                 ),
               ),
             ),

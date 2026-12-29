@@ -18,6 +18,7 @@ import '../../services/gym_hud_service.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 import '../widgets/logger/busy_gym_sheet.dart';
 import '../widgets/logger/card_mode_view.dart';
+import '../widgets/logger/distance_mode_view.dart';
 import '../widgets/logger/exercise_settings_sheet.dart';
 import '../widgets/logger/fatigue_budget_strip.dart';
 import '../widgets/logger/focus_mode_view.dart';
@@ -137,11 +138,33 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     );
   }
 
+  void _setViewMode(LoggerViewMode next, {bool wallboard = false}) {
+    final wasDistance = _mode == LoggerViewMode.distance && !_useWallboard;
+    final isDistance = next == LoggerViewMode.distance && !wallboard;
+    setState(() {
+      _useWallboard = wallboard;
+      _mode = next;
+      if (_mode != LoggerViewMode.card) {
+        _editOrder = false;
+        _selectedBlockIds.clear();
+      }
+    });
+    if (isDistance && !wasDistance) {
+      unawaited(_gymHud.setKeepScreenOn(true));
+    } else if (!isDistance && wasDistance) {
+      unawaited(_gymHud.setKeepScreenOn(ref.read(appPreferencesProvider).keepScreenOn));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(
       appPreferencesProvider.select((p) => p.keepScreenOn),
-      (_, next) => unawaited(_gymHud.setKeepScreenOn(next)),
+      (_, next) {
+        if (_mode != LoggerViewMode.distance || _useWallboard) {
+          unawaited(_gymHud.setKeepScreenOn(next));
+        }
+      },
     );
     ref.listen<bool>(
       appPreferencesProvider.select((p) => p.volumeKeyCompleteEnabled),
@@ -156,10 +179,14 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
           plateIncrementLb: p.plateIncrementLb,
           defaultRestSec: p.defaultRestSec,
           wodPrepSec: p.wodPrepSec,
-          effectiveAvoidJoints: p.effectiveAvoidJoints,
+          avoidJoints: p.avoidJoints,
           timedAvoidJoints: p.timedAvoidJoints,
         ),
       ),
+    );
+    final effectiveAvoidJoints = computeEffectiveAvoidJoints(
+      loggerPrefs.avoidJoints,
+      loggerPrefs.timedAvoidJoints,
     );
 
     final blocks =
@@ -183,6 +210,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     final scheme = Theme.of(context).colorScheme;
     final isWideScreen = MediaQuery.sizeOf(context).width >= kWallboardBreakpointDp;
     final showWallboard = isWideScreen && _useWallboard;
+    final isDistanceMode = !showWallboard && _mode == LoggerViewMode.distance;
     final focusedSet = sets.isNotEmpty ? sets[_focusedIndex.clamp(0, sets.length - 1)] : null;
     final focusedEx =
         focusedSet != null ? resolveExerciseDisplay(focusedSet.exerciseId, exercises) : null;
@@ -226,9 +254,24 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               exercises,
               activeEquip,
               lockedEquip,
-              loggerPrefs.effectiveAvoidJoints,
+              effectiveAvoidJoints,
             ),
           ),
+          if (isWideScreen || isDistanceMode)
+            IconButton(
+              tooltip: isDistanceMode ? 'Exit Distance Mode' : 'Distance Mode (10ft)',
+              icon: Icon(
+                isDistanceMode ? Icons.fullscreen_exit : Icons.fullscreen,
+                color: isDistanceMode ? scheme.primary : null,
+              ),
+              onPressed: () {
+                if (isDistanceMode) {
+                  _setViewMode(LoggerViewMode.focus, wallboard: isWideScreen);
+                } else {
+                  _setViewMode(LoggerViewMode.distance, wallboard: false);
+                }
+              },
+            ),
           if (isWideScreen)
             IconButton(
               tooltip: showWallboard ? 'Exit Wallboard' : 'Gym Wallboard',
@@ -236,7 +279,10 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 showWallboard ? Icons.view_sidebar : Icons.view_sidebar_outlined,
                 color: showWallboard ? scheme.primary : null,
               ),
-              onPressed: () => setState(() => _useWallboard = !_useWallboard),
+              onPressed: () => _setViewMode(
+                _mode == LoggerViewMode.distance ? LoggerViewMode.focus : _mode,
+                wallboard: !_useWallboard,
+              ),
             ),
           if (_editOrder)
             TextButton(
@@ -277,7 +323,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
               focusedEx: focusedEx,
               isWideScreen: isWideScreen,
               unit: loggerPrefs.weightUnit,
-              avoidJoints: loggerPrefs.effectiveAvoidJoints,
+              avoidJoints: effectiveAvoidJoints,
               activeEquip: activeEquip,
               activeGymName: activeProfile?.name,
               fatigueSnapshot: fatigueSnapshot,
@@ -301,7 +347,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 exercises,
                 activeEquip,
                 lockedEquip,
-                loggerPrefs.effectiveAvoidJoints,
+                effectiveAvoidJoints,
               ),
               onClear: () =>
                   ref.read(busyGymLockoutProvider(widget.sessionId).notifier).clear(),
@@ -319,7 +365,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 focusedEx,
                 exercises,
                 activeEquip,
-                loggerPrefs.effectiveAvoidJoints,
+                effectiveAvoidJoints,
               ),
               onClear: () async {
                 final notifier = ref.read(appPreferencesProvider.notifier);
@@ -328,7 +374,10 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                 }
               },
             ),
-          if (!showWallboard && _mode != LoggerViewMode.timer && sets.isNotEmpty)
+          if (!showWallboard &&
+              _mode != LoggerViewMode.timer &&
+              !isDistanceMode &&
+              sets.isNotEmpty)
             FatigueBudgetStrip(
               snapshot: fatigueSnapshot,
               onTap: () => _openFatigueSheet(context, ctrl, fatigueSnapshot),
@@ -372,6 +421,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                     onSetRir: ctrl.setRir,
                     onToggleComplete: ctrl.toggleComplete,
                     onDeleteSet: (s) => _deleteSetWithUndo(context, ctrl, s),
+                    onEnterDistanceMode: () =>
+                        _setViewMode(LoggerViewMode.distance, wallboard: false),
                     onOpenSetSettings: (s, ex) => _openSetSettings(
                       context,
                       ctrl,
@@ -379,7 +430,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                       ex,
                       exercises,
                       activeEquip,
-                      loggerPrefs.effectiveAvoidJoints,
+                      effectiveAvoidJoints,
                     ),
                     onOpenPlateCalculator: (s) =>
                         _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
@@ -415,7 +466,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           ex,
                           exercises,
                           activeEquip,
-                          loggerPrefs.effectiveAvoidJoints,
+                          effectiveAvoidJoints,
                         ),
                         onOpenPlateCalculator: (s) =>
                             _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
@@ -448,7 +499,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           ex,
                           exercises,
                           activeEquip,
-                          loggerPrefs.effectiveAvoidJoints,
+                          effectiveAvoidJoints,
                         ),
                         onOpenPlateCalculator: (s) =>
                             _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
@@ -519,7 +570,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           ex,
                           exercises,
                           activeEquip,
-                          loggerPrefs.effectiveAvoidJoints,
+                          effectiveAvoidJoints,
                         ),
                         onOpenPlateCalculator: (s) =>
                             _openPlateCalc(context, ctrl, s, loggerPrefs.weightUnit),
@@ -538,7 +589,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                             target: target,
                             catalog: exercises.values,
                             availableEquipment: activeEquip,
-                            avoidJoints: loggerPrefs.effectiveAvoidJoints,
+                            avoidJoints: effectiveAvoidJoints,
                           );
                           if (replacement != null) {
                             await ctrl.swapExercise(blkId, target.id, replacement);
@@ -574,9 +625,28 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                           extraReps: extra,
                         ),
                       ),
+                    LoggerViewMode.distance => DistanceModeView(
+                        sessionId: widget.sessionId,
+                        blocks: blocks,
+                        sets: sets,
+                        exercises: exercises,
+                        focusedIndex: _focusedIndex,
+                        unit: loggerPrefs.weightUnit,
+                        exercisePrefs: exercisePrefs,
+                        plateInventory: plateInventory,
+                        defaultRestSec: loggerPrefs.defaultRestSec,
+                        prepSec: loggerPrefs.wodPrepSec,
+                        onChangeFocus: (i) => setState(() => _focusedIndex = i),
+                        onToggleComplete: ctrl.toggleComplete,
+                        onExit: () => _setViewMode(
+                          LoggerViewMode.focus,
+                          wallboard: isWideScreen,
+                        ),
+                      ),
                   },
           ),
-          if (!showWallboard && _mode != LoggerViewMode.timer) const RestTimerBar(),
+          if (!showWallboard && _mode != LoggerViewMode.timer && !isDistanceMode)
+            const RestTimerBar(),
         ],
       ),
     );
@@ -638,19 +708,8 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       best1RmKg: best1RmKg,
       readinessLabel: readinessLabel,
       fatigueLabel: 'Fatigue: $usedStr / $budStr · $mrvTag',
-      onSelectWallboard: () => setState(() {
-        _useWallboard = true;
-        _editOrder = false;
-        _selectedBlockIds.clear();
-      }),
-      onSelectMode: (next) => setState(() {
-        _useWallboard = false;
-        _mode = next;
-        if (_mode != LoggerViewMode.card) {
-          _editOrder = false;
-          _selectedBlockIds.clear();
-        }
-      }),
+      onSelectWallboard: () => _setViewMode(LoggerViewMode.focus, wallboard: true),
+      onSelectMode: (next) => _setViewMode(next, wallboard: false),
       onApply1RmPercentWeight: (w) {
         if (focusedSet != null) ctrl.setWeightDirect(focusedSet, w, unit);
       },

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../engine/plate_inventory.dart';
+import 'plate_stack_graphic.dart';
 
 Future<double?> showPlateCalculatorDialog(
   BuildContext context, {
@@ -100,6 +101,15 @@ class _PlateCalculatorDialogState extends State<_PlateCalculatorDialog> {
             '${_total.toStringAsFixed(_total % 1 == 0 ? 0 : 1)} ${widget.unit}',
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
+          if (_perSide.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            PlateStackGraphic(
+              perSidePlates: _perSide,
+              unit: widget.unit,
+              maxHeight: 54,
+              mirrored: true,
+            ),
+          ],
           if (_roundedNote != null) ...[
             const SizedBox(height: 4),
             Text(

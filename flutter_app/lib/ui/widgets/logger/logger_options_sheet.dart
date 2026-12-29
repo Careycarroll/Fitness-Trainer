@@ -10,7 +10,7 @@ import '../../../engine/workout_logic.dart';
 import '../../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
 
-enum LoggerViewMode { focus, list, card, timer }
+enum LoggerViewMode { focus, list, card, timer, distance }
 
 /// Redesigned 3-tab Logger Options bottom sheet (`#225`, `#261`, `#222`):
 /// - Tab 1: View & HUD
@@ -250,6 +250,7 @@ class LoggerOptionsSheet extends StatelessWidget {
                 (LoggerViewMode.list, 'List', Icons.view_list_outlined),
                 (LoggerViewMode.card, 'Card', Icons.view_agenda_outlined),
                 (LoggerViewMode.timer, 'Timer', Icons.timer_outlined),
+                (LoggerViewMode.distance, 'Distance (10ft)', Icons.tv_outlined),
               ])
                 ChoiceChip(
                   avatar: Icon(entry.$3, size: 16),
@@ -280,6 +281,7 @@ class LoggerOptionsSheet extends StatelessWidget {
                       hapticsEnabled: p.hapticsEnabled,
                       volumeKeyCompleteEnabled: p.volumeKeyCompleteEnabled,
                       showWallboardRirStrip: p.showWallboardRirStrip,
+                      gestureShortcutsEnabled: p.gestureShortcutsEnabled,
                     )),
               );
               final notifier = modalRef.read(appPreferencesProvider.notifier);
@@ -327,6 +329,14 @@ class LoggerOptionsSheet extends StatelessWidget {
                     title: const Text('Show RIR Strip (Wallboard)'),
                     value: hud.showWallboardRirStrip,
                     onChanged: notifier.setShowWallboardRirStrip,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.swipe_outlined),
+                    title: const Text('Gesture Shortcuts'),
+                    subtitle: const Text('Swipe ◀▶ sets, double-tap to complete'),
+                    value: hud.gestureShortcutsEnabled,
+                    onChanged: notifier.setGestureShortcutsEnabled,
                   ),
                 ],
               );

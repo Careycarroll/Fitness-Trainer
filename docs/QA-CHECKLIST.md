@@ -201,3 +201,23 @@
   - Open **Checkpoints** in the Sync card, verify a pre-merge safety checkpoint was recorded (up to 5 retained), and confirm restoring a checkpoint rolls local state back cleanly.
   - Place a malformed `.json` file named `fitness_trainer_sync_broken.json` in the folder and tap **Sync Now**; confirm it skips cleanly (`1 skipped`) and logs to **Diagnostics & Crash Log** without corrupting local data.
   - Run `flutter test test/engine/sync_merge_engine_test.dart test/services/folder_sync_service_test.dart`.
+
+## Logger Decomposition, `.select()` Perf, Set Removal & Joint Twinge Flag (M21 Wave B: #225, #252, #261, #222)
+- [ ] **3-Tab Logger Options Sheet & Mega-Screen Split (`#225`):**
+  - Open the logger `⋮` button and verify the modal bottom sheet displays 3 tabs: **View & HUD**, **Exercise**, and **Workout**.
+  - On **View & HUD**, switch between `Wallboard` (wide), `Focus`, `List`, `Card`, and `Timer` and toggle **Keep Awake**, **OLED Black**, **Haptics**, **Vol-Down Complete** (Android), and **Show RIR Strip (Wallboard)**.
+  - On **Exercise**, verify the Est. 1RM % strip and 2-column tool grid (`Plate Calculator`, `History & Info`, `Swap Exercise`, `Flag Joint Twinge`, `Copy Last Session`, `+ Warm-up Sets`) plus **Remove Current Set**.
+  - On **Workout**, verify `Add Exercise`, `Edit / Group Blocks`, `Rename Workout`, `Location & Workout Notes`, `Readiness Check-In`, `Fatigue`, `Save as Template`, and completed-only `View Workout Replay` / `Reopen Workout`.
+  - Verify **Settings** preserves all 3 tabs (`Gym & Equip`, `Defaults & 1RM`, `Preferences`) cleanly after decomposition.
+- [ ] **Scoped Riverpod Watches (`.select()`) (`#252`):**
+  - Toggle unrelated settings (e.g., distance unit or theme) and verify logger state, focused set, and active equipment profile stay smooth with no regressions.
+- [ ] **Intuitive Set Removal Across All 4 Views (`#261`):**
+  - Verify uncompleted sets show an inline remove-set icon button in **Focus**, **Wallboard**, **List**, and **Card** modes (plus swipe-left-to-dismiss in **List** and **Card**), while completed sets hide the inline delete icon.
+  - Tap remove (or swipe), verify the **Set removed** 5-second snackbar appears, and tap **Undo** to restore the set cleanly.
+  - Open **Exercise Settings** and verify **Swap Exercise**, **Flag Joint Twinge**, and **Delete Set** appear at the top.
+- [ ] **1-Tap Joint/Pain Twinge Flag (`#222`):**
+  - On an exercise with `jointLoad` (e.g., `Barbell Bench Press`), tap **Flag Joint Twinge** from the `⋮` Exercise tab or Exercise Settings.
+  - Confirm loaded joints are pre-selected with a warning badge, select duration (`1d` / `3d` / `7d` / `14d` / `Until cleared`), and verify **Joint-Safe Alternatives** filters out all selected + existing avoided joints.
+  - Tap **Flag & Swap to ...**, verify the amber `Protecting: ...` banner appears at the top of the logger, confirm **Planner** and **Swap** respect the flag, and tap **Undo Swap** on the snackbar to verify swap rollback.
+  - Open **Settings → Defaults & 1RM**, verify active timed flags show remaining days (`Xd left`) with a 1-tap clear chip (`×`), and verify expired entries auto-prune on reload.
+  - Run `flutter test test/providers/timed_avoid_joints_test.dart test/ui/logger_options_and_set_removal_test.dart`.
