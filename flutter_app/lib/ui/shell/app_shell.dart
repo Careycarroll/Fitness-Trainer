@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/active_timer_mini_bar.dart';
 import '../widgets/command_palette_dialog.dart';
 import 'more_sheet.dart';
 
@@ -136,14 +137,26 @@ class AppShell extends StatelessWidget {
               ],
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: child),
+            Expanded(
+              child: Column(
+                children: [
+                  Expanded(child: child),
+                  const ActiveTimerMiniBar(),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: child,
+      body: Column(
+        children: [
+          Expanded(child: child),
+          const ActiveTimerMiniBar(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _compactSelectedIndex,
         onDestinationSelected: (index) {

@@ -6,8 +6,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -15,6 +17,8 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -28,7 +32,6 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
@@ -51,10 +54,24 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val pendingSpeech = mutableListOf<Triple<String, Boolean, Float>>()
-    private val activeFocusRequests = ConcurrentHashMap<String, AudioFocusRequest>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val focusLock = Any()
+    private var focusRefCount = 0
+    private var sharedFocusRequest: AudioFocusRequest? = null
+    private val inFlightUtterances = mutableSetOf<String>()
+    private val focusSafetyTimeout = Runnable { releaseAllAudioFocus() }
     private var toneGenerator: ToneGenerator? = null
+    private var audioChannel: MethodChannel? = null
     private var gymHudChannel: MethodChannel? = null
     private var volumeKeyCaptureEnabled = false
+    private val timerActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.getStringExtra(TimerForegroundService.EXTRA_ACTION) ?: return
+            mainHandler.post {
+                audioChannel?.invokeMethod("onTimerNotificationAction", action)
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -168,8 +185,16 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        val timerFilter = IntentFilter(TimerForegroundService.BROADCAST_TIMER_ACTION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(timerActionReceiver, timerFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(timerActionReceiver, timerFilter)
+        }
+
+        audioChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
                 when (call.method) {
                     "speak" -> {
                         val text = call.argument<String>("text") ?: ""
@@ -183,15 +208,19 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
 
                     "stopSpeech" -> {
                         tts?.stop()
-                        abandonAllAudioFocus()
+                        synchronized(focusLock) {
+                            inFlightUtterances.clear()
+                        }
+                        releaseAllAudioFocus()
                         result.success(null)
                     }
 
                     "showOngoingTimerNotification" -> {
                         val title = call.argument<String>("title") ?: "Timer"
                         val body = call.argument<String>("body") ?: ""
+                        val remainingSec = call.argument<Int>("remainingSec") ?: 0
                         val isRunning = call.argument<Boolean>("isRunning") ?: true
-                        showOngoingNotification(title, body, isRunning)
+                        showOngoingNotification(title, body, remainingSec, isRunning)
                         result.success(null)
                     }
 
@@ -203,8 +232,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     }
 
                     "clearTimerNotification" -> {
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                        nm?.cancel(NOTIF_ONGOING_ID)
+                        stopTimerForegroundService()
                         result.success(null)
                     }
 
@@ -225,6 +253,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     else -> result.notImplemented()
                 }
             }
+        }
 
         gymHudChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, GYM_HUD_CHANNEL).apply {
             setMethodCallHandler { call, result ->
@@ -272,17 +301,17 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
-                    abandonAudioFocus(utteranceId)
+                    finishUtteranceFocus(utteranceId)
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    abandonAudioFocus(utteranceId)
+                    finishUtteranceFocus(utteranceId)
                 }
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    abandonAudioFocus(utteranceId)
+                    finishUtteranceFocus(utteranceId)
                 }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    abandonAudioFocus(utteranceId)
+                    finishUtteranceFocus(utteranceId)
                 }
             })
             ttsReady = true
@@ -306,51 +335,111 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
             return
         }
         val utteranceId = UUID.randomUUID().toString()
-        requestDuckingAudioFocus(utteranceId)
+        val droppedCount = synchronized(focusLock) {
+            val dropped = if (flush) {
+                val n = inFlightUtterances.size
+                inFlightUtterances.clear()
+                n
+            } else {
+                0
+            }
+            inFlightUtterances.add(utteranceId)
+            dropped
+        }
+        repeat(droppedCount) { releaseDuckingFocus() }
+        acquireDuckingFocus()
         tts?.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
         val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         tts?.speak(text, queueMode, null, utteranceId)
     }
 
-    private fun requestDuckingAudioFocus(utteranceId: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .build()
-        if (am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            activeFocusRequests[utteranceId] = req
+    private fun finishUtteranceFocus(utteranceId: String?) {
+        if (utteranceId == null) return
+        val removed = synchronized(focusLock) { inFlightUtterances.remove(utteranceId) }
+        if (removed) {
+            releaseDuckingFocus()
         }
     }
 
-    private fun abandonAudioFocus(utteranceId: String?) {
-        if (utteranceId == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val req = activeFocusRequests.remove(utteranceId) ?: return
+    private fun acquireDuckingFocus() {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        am.abandonAudioFocusRequest(req)
+        synchronized(focusLock) {
+            focusRefCount++
+            if (focusRefCount == 1) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val req = sharedFocusRequest ?: AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    )
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        .build()
+                        .also { sharedFocusRequest = it }
+                    am.requestAudioFocus(req)
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.requestAudioFocus(
+                        null,
+                        AudioManager.STREAM_NOTIFICATION,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    )
+                }
+            }
+            mainHandler.removeCallbacks(focusSafetyTimeout)
+            mainHandler.postDelayed(focusSafetyTimeout, 12_000L)
+        }
     }
 
-    private fun abandonAllAudioFocus() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    private fun releaseDuckingFocus() {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        for (req in activeFocusRequests.values) {
-            am.abandonAudioFocusRequest(req)
+        synchronized(focusLock) {
+            if (focusRefCount <= 0) return
+            focusRefCount--
+            if (focusRefCount == 0) {
+                mainHandler.removeCallbacks(focusSafetyTimeout)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    sharedFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.abandonAudioFocus(null)
+                }
+            }
         }
-        activeFocusRequests.clear()
+    }
+
+    private fun releaseAllAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        synchronized(focusLock) {
+            focusRefCount = 0
+            inFlightUtterances.clear()
+            mainHandler.removeCallbacks(focusSafetyTimeout)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                sharedFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        }
     }
 
     private fun playBeepAndBuzz() {
         try {
             if (toneGenerator == null) {
-                toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+                toneGenerator = try {
+                    ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+                } catch (_: RuntimeException) {
+                    ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+                }
             }
+            acquireDuckingFocus()
             toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 110)
-        } catch (_: Exception) {}
+            mainHandler.postDelayed({ releaseDuckingFocus() }, 220L)
+        } catch (_: Exception) {
+            releaseDuckingFocus()
+        }
 
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -410,23 +499,54 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun showOngoingNotification(title: String, body: String, isRunning: Boolean) {
+    private fun showOngoingNotification(
+        title: String,
+        body: String,
+        remainingSec: Int,
+        isRunning: Boolean
+    ) {
         if (!canPostNotifications()) return
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ONGOING_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
+        val intent = Intent(this, TimerForegroundService::class.java).apply {
+            action = TimerForegroundService.ACTION_START_OR_UPDATE
+            putExtra(TimerForegroundService.EXTRA_TITLE, title)
+            putExtra(TimerForegroundService.EXTRA_BODY, body)
+            putExtra(TimerForegroundService.EXTRA_REMAINING_SEC, remainingSec)
+            putExtra(TimerForegroundService.EXTRA_IS_RUNNING, isRunning)
         }
-        builder
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSmallIcon(applicationInfo.icon)
-            .setOngoing(isRunning)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(launchAppPendingIntent())
-        nm.notify(NOTIF_ONGOING_ID, builder.build())
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: Exception) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CHANNEL_ONGOING_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            builder
+                .setContentTitle(title)
+                .setContentText(body)
+                .setSmallIcon(applicationInfo.icon)
+                .setOngoing(isRunning)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(launchAppPendingIntent())
+            nm.notify(NOTIF_ONGOING_ID, builder.build())
+        }
+    }
+
+    private fun stopTimerForegroundService() {
+        val intent = Intent(this, TimerForegroundService::class.java).apply {
+            action = TimerForegroundService.ACTION_STOP
+        }
+        try {
+            startService(intent)
+        } catch (_: Exception) {}
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(NOTIF_ONGOING_ID)
     }
 
     private fun showAlertNotification(title: String, body: String) {
@@ -519,15 +639,19 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         volumeKeyCaptureEnabled = false
+        try {
+            unregisterReceiver(timerActionReceiver)
+        } catch (_: IllegalArgumentException) {}
+        audioChannel = null
         gymHudChannel = null
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        nm?.cancel(NOTIF_ONGOING_ID)
+        // Intentionally do NOT cancel NOTIF_ONGOING_ID here so TimerForegroundService
+        // survives Activity destruction, rotation, and background eviction (#255).
         tts?.stop()
         tts?.shutdown()
         tts = null
         toneGenerator?.release()
         toneGenerator = null
-        abandonAllAudioFocus()
+        releaseAllAudioFocus()
         ioExecutor.shutdown()
         super.onDestroy()
     }

@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/repositories/data_repository.dart';
 import '../engine/workout_logic.dart';
 import '../services/audio_cue_service.dart';
+import 'app_providers.dart';
 import 'settings_provider.dart';
 
 /// Converts compact UI labels like "30s Mountain Climbers" or "Rest (10s) → Squats"
@@ -93,10 +96,38 @@ class WodCueContext {
     if (movements.isNotEmpty) return movements.first;
     return 'Get ready';
   }
+
+  Map<String, dynamic> toJson() => {
+        'blockTitle': blockTitle,
+        'blockType': blockType,
+        'roundsTarget': roundsTarget,
+        'timeCapSec': timeCapSec,
+        'movements': movements,
+        'roundLabels': roundLabels,
+        'intervalWorkSec': intervalWorkSec,
+        'intervalRestSec': intervalRestSec,
+      };
+
+  factory WodCueContext.fromJson(Map<String, dynamic> j) => WodCueContext(
+        blockTitle: (j['blockTitle'] as String?) ?? 'Conditioning',
+        blockType: (j['blockType'] as String?) ?? 'amrap',
+        roundsTarget: (j['roundsTarget'] as num?)?.toInt(),
+        timeCapSec: (j['timeCapSec'] as num?)?.toInt(),
+        movements: (j['movements'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        roundLabels: (j['roundLabels'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        intervalWorkSec: (j['intervalWorkSec'] as num?)?.toInt(),
+        intervalRestSec: (j['intervalRestSec'] as num?)?.toInt() ?? 0,
+      );
 }
 
 class WodTimerState {
   final String? activeBlockId;
+  final String? sessionId;
+  final String? blockTitle;
   final bool running;
   final int accumulatedSec;
   final DateTime? startedAt;
@@ -106,6 +137,8 @@ class WodTimerState {
 
   const WodTimerState({
     this.activeBlockId,
+    this.sessionId,
+    this.blockTitle,
     this.running = false,
     this.accumulatedSec = 0,
     this.startedAt,
@@ -122,6 +155,8 @@ class WodTimerState {
 
   WodTimerState copyWith({
     String? activeBlockId,
+    String? sessionId,
+    String? blockTitle,
     bool? running,
     int? accumulatedSec,
     DateTime? startedAt,
@@ -132,6 +167,8 @@ class WodTimerState {
   }) =>
       WodTimerState(
         activeBlockId: activeBlockId ?? this.activeBlockId,
+        sessionId: sessionId ?? this.sessionId,
+        blockTitle: blockTitle ?? this.blockTitle,
         running: running ?? this.running,
         accumulatedSec: accumulatedSec ?? this.accumulatedSec,
         startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
@@ -142,12 +179,16 @@ class WodTimerState {
 }
 
 class WodTimerNotifier extends StateNotifier<WodTimerState> {
-  WodTimerNotifier(this._audio, this._readPrefs) : super(const WodTimerState());
+  WodTimerNotifier(this._audio, this._readPrefs, [this._repo])
+      : super(const WodTimerState());
+
+  static const String storageKey = 'active_wod_timer_v1';
+  static const int _staleMaxMs = 4 * 3600 * 1000; // 4 hours
+  static const int _audioLeadMs = 180;
 
   final AudioCueService _audio;
   final AppPreferencesState Function() _readPrefs;
-
-  static const int _audioLeadMs = 180;
+  final DataRepository? _repo;
 
   Timer? _ticker;
   Timer? _introTimer;
@@ -188,13 +229,134 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
     _ticker = null;
   }
 
-  void openBlock(String blockId, {WodCueContext? cueContext}) {
+  void _persist() {
+    final repo = _repo;
+    if (repo == null) return;
+    final blockId = state.activeBlockId;
+    if (blockId == null ||
+        (!state.running &&
+            state.accumulatedSec == 0 &&
+            state.prepRemainingSec == 0 &&
+            state.amrapRounds == 0 &&
+            state.extraReps == 0)) {
+      unawaited(repo.setSetting(storageKey, ''));
+      return;
+    }
+    final payload = <String, dynamic>{
+      'activeBlockId': blockId,
+      'sessionId': state.sessionId,
+      'blockTitle': state.blockTitle,
+      'running': state.running,
+      'accumulatedSec': state.accumulatedSec,
+      'startedAtEpochMs': state.startedAt?.millisecondsSinceEpoch,
+      'amrapRounds': state.amrapRounds,
+      'extraReps': state.extraReps,
+      'cueContext': _cueContext?.toJson(),
+      'savedAtEpochMs': DateTime.now().millisecondsSinceEpoch,
+    };
+    unawaited(repo.setSetting(storageKey, jsonEncode(payload)));
+  }
+
+  Future<void> hydrate() async {
+    final repo = _repo;
+    if (repo == null) return;
+    final raw = await repo.getSetting(storageKey);
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final savedAt = (j['savedAtEpochMs'] as num?)?.toInt() ?? 0;
+      if (savedAt <= 0 || nowMs - savedAt > _staleMaxMs) {
+        await repo.setSetting(storageKey, '');
+        return;
+      }
+      final blockId = j['activeBlockId'] as String?;
+      if (blockId == null || blockId.isEmpty) {
+        await repo.setSetting(storageKey, '');
+        return;
+      }
+      final ctxRaw = j['cueContext'];
+      if (ctxRaw is Map<String, dynamic>) {
+        _cueContext = WodCueContext.fromJson(ctxRaw);
+      }
+      final sessionId = j['sessionId'] as String?;
+      final blockTitle = (j['blockTitle'] as String?) ?? _cueContext?.blockTitle;
+      final running = (j['running'] as bool?) ?? false;
+      final accumulatedSec = (j['accumulatedSec'] as num?)?.toInt() ?? 0;
+      final startedAtMs = (j['startedAtEpochMs'] as num?)?.toInt();
+      final amrapRounds = (j['amrapRounds'] as num?)?.toInt() ?? 0;
+      final extraReps = (j['extraReps'] as num?)?.toInt() ?? 0;
+
+      if (running && startedAtMs != null) {
+        final deltaSec = ((nowMs - startedAtMs) ~/ 1000).clamp(0, 86400);
+        final elapsed = accumulatedSec + deltaSec;
+        final cap = _cueContext?.timeCapSec;
+        if (cap != null && cap > 0 && elapsed >= cap) {
+          _cancelTimers();
+          _resetCueTrackers();
+          state = WodTimerState(
+            activeBlockId: blockId,
+            sessionId: sessionId,
+            blockTitle: blockTitle,
+            running: false,
+            accumulatedSec: cap,
+            amrapRounds: amrapRounds,
+            extraReps: extraReps,
+          );
+          await repo.setSetting(storageKey, '');
+          return;
+        }
+        state = WodTimerState(
+          activeBlockId: blockId,
+          sessionId: sessionId,
+          blockTitle: blockTitle,
+          running: true,
+          accumulatedSec: accumulatedSec,
+          startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
+          prepRemainingSec: 0,
+          amrapRounds: amrapRounds,
+          extraReps: extraReps,
+        );
+        _lastWorkTickElapsed = elapsed;
+        _lastAudioElapsed = elapsed;
+        _startTicker(blockId);
+      } else if (accumulatedSec > 0 || amrapRounds > 0 || extraReps > 0) {
+        state = WodTimerState(
+          activeBlockId: blockId,
+          sessionId: sessionId,
+          blockTitle: blockTitle,
+          running: false,
+          accumulatedSec: accumulatedSec,
+          amrapRounds: amrapRounds,
+          extraReps: extraReps,
+        );
+      } else {
+        await repo.setSetting(storageKey, '');
+      }
+    } catch (_) {
+      await repo.setSetting(storageKey, '');
+    }
+  }
+
+  void openBlock(String blockId, {String? sessionId, WodCueContext? cueContext}) {
     if (cueContext != null) _cueContext = cueContext;
-    if (state.activeBlockId == blockId) return;
+    if (state.activeBlockId == blockId) {
+      if (sessionId != null || cueContext != null) {
+        state = state.copyWith(
+          sessionId: sessionId ?? state.sessionId,
+          blockTitle: cueContext?.blockTitle ?? state.blockTitle,
+        );
+      }
+      return;
+    }
     _cancelTimers();
     _resetCueTrackers();
     unawaited(_audio.clearTimerNotification());
-    state = WodTimerState(activeBlockId: blockId);
+    state = WodTimerState(
+      activeBlockId: blockId,
+      sessionId: sessionId,
+      blockTitle: cueContext?.blockTitle,
+    );
   }
 
   void _startTicker(String blockId, {int? prepSec}) {
@@ -229,6 +391,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
             prepRemainingSec: 0,
             startedAt: DateTime.now(),
           );
+          _persist();
           _handleWorkCue(blockId, state.accumulatedSec);
         } else if (visualNext != state.prepRemainingSec) {
           state = state.copyWith(prepRemainingSec: visualNext);
@@ -257,12 +420,13 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
 
   void toggleStartPause(
     String blockId, {
+    String? sessionId,
     int? prepSec,
     WodCueContext? cueContext,
   }) {
     if (cueContext != null) _cueContext = cueContext;
     if (state.activeBlockId != blockId) {
-      openBlock(blockId, cueContext: cueContext);
+      openBlock(blockId, sessionId: sessionId, cueContext: cueContext);
     }
 
     if (state.running) {
@@ -276,6 +440,7 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
         clearStartedAt: true,
         prepRemainingSec: 0,
       );
+      _persist();
       return;
     }
 
@@ -293,11 +458,14 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
 
     state = state.copyWith(
       activeBlockId: blockId,
+      sessionId: sessionId ?? state.sessionId,
+      blockTitle: cueContext?.blockTitle ?? state.blockTitle,
       running: true,
       prepRemainingSec: startPrep,
       startedAt: startPrep == 0 ? DateTime.now() : null,
       clearStartedAt: startPrep > 0,
     );
+    _persist();
 
     _cancelTimers();
     if (startPrep > 0) {
@@ -532,20 +700,30 @@ class WodTimerNotifier extends StateNotifier<WodTimerState> {
     _resetCueTrackers();
     unawaited(_audio.stopSpeech());
     unawaited(_audio.clearTimerNotification());
-    state = WodTimerState(activeBlockId: state.activeBlockId);
+    state = WodTimerState(
+      activeBlockId: state.activeBlockId,
+      sessionId: state.sessionId,
+      blockTitle: state.blockTitle,
+    );
+    _persist();
   }
 
-  void addAmrapRound() => state = state.copyWith(amrapRounds: state.amrapRounds + 1);
+  void addAmrapRound() {
+    state = state.copyWith(amrapRounds: state.amrapRounds + 1);
+    _persist();
+  }
 
   void stepExtraReps(int delta) {
     final next = (state.extraReps + delta).clamp(0, 999);
     state = state.copyWith(extraReps: next);
+    _persist();
   }
 
   @override
   void dispose() {
     _cancelTimers();
-    unawaited(_audio.clearTimerNotification());
+    // Do NOT clear persisted storage or ongoing notification on dispose so
+    // timers survive Activity/ProviderScope teardown (#254, #255).
     super.dispose();
   }
 }
@@ -555,5 +733,6 @@ final wodTimerProvider =
   return WodTimerNotifier(
     ref.watch(audioCueServiceProvider),
     () => ref.read(appPreferencesProvider),
+    ref.watch(dataRepositoryProvider),
   );
 });

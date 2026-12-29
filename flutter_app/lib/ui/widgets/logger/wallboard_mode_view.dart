@@ -692,6 +692,7 @@ class WallboardModeView extends ConsumerWidget {
                   child: FilledButton(
                     onPressed: () => wodNotifier.toggleStartPause(
                       blk.id,
+                      sessionId: blk.sessionId,
                       prepSec: prepSec,
                       cueContext: cueContext,
                     ),
@@ -837,7 +838,11 @@ class WallboardModeView extends ConsumerWidget {
                     ),
                   ] else
                     FilledButton.tonalIcon(
-                      onPressed: () => restNotifier.start(restSec, nextLabel: nextLabel),
+                      onPressed: () => restNotifier.start(
+                        restSec,
+                        nextLabel: nextLabel,
+                        sessionId: sessionId,
+                      ),
                       icon: const Icon(Icons.timer_outlined, size: 18),
                       label: Text('Start ${restSec}s Rest'),
                     ),

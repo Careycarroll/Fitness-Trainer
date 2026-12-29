@@ -242,7 +242,11 @@ class TimerModeView extends ConsumerWidget {
                               FilledButton.tonalIcon(
                                 onPressed: () {
                                   if (!isActive) {
-                                    wodNotifier.openBlock(blk.id, cueContext: cueContext);
+                                    wodNotifier.openBlock(
+                                      blk.id,
+                                      sessionId: blk.sessionId,
+                                      cueContext: cueContext,
+                                    );
                                   }
                                   wodNotifier.addAmrapRound();
                                 },
@@ -337,6 +341,7 @@ class TimerModeView extends ConsumerWidget {
                             ),
                             onPressed: () => wodNotifier.toggleStartPause(
                               blk.id,
+                              sessionId: blk.sessionId,
                               prepSec: prepSec,
                               cueContext: cueContext,
                             ),
@@ -600,6 +605,7 @@ class TimerModeView extends ConsumerWidget {
                                 restNotifier.start(
                                   restSec,
                                   nextLabel: nextLabel != 'Workout Complete' ? nextLabel : ex.name,
+                                  sessionId: activeSet.sessionId,
                                 );
                               }
                             },

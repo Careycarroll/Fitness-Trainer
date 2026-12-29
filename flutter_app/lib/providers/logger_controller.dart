@@ -576,6 +576,7 @@ class LoggerController {
               adapted.restSec,
               nextLabel: nextLabel,
               adaptiveDeltaSec: adapted.deltaSec,
+              sessionId: sessionId,
             );
       }
     }

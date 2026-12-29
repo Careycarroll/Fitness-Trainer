@@ -20,6 +20,9 @@ class _FakeAudioCueService implements AudioCueService {
   int stopCount = 0;
 
   @override
+  Stream<String> get onNotificationAction => const Stream.empty();
+
+  @override
   Future<void> speak(
     String text, {
     bool flush = false,

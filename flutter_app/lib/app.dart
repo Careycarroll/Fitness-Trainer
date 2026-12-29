@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'providers/app_providers.dart';
+import 'providers/session_providers.dart';
 import 'providers/settings_provider.dart';
+import 'providers/wod_timer_provider.dart';
+import 'services/audio_cue_service.dart';
 import 'ui/screens/catalog_screen.dart';
 import 'ui/screens/log_home_screen.dart';
 import 'ui/screens/meals_screen.dart';
@@ -49,8 +54,64 @@ final _routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class FitnessTrainerApp extends ConsumerWidget {
+class FitnessTrainerApp extends ConsumerStatefulWidget {
   const FitnessTrainerApp({super.key});
+
+  @override
+  ConsumerState<FitnessTrainerApp> createState() => _FitnessTrainerAppState();
+}
+
+class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
+    with WidgetsBindingObserver {
+  StreamSubscription<String>? _notifActionSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      if (!mounted) return;
+      unawaited(ref.read(restTimerProvider.notifier).hydrate());
+      unawaited(ref.read(wodTimerProvider.notifier).hydrate());
+      _notifActionSub = ref
+          .read(audioCueServiceProvider)
+          .onNotificationAction
+          .listen(_handleNotificationAction);
+    });
+  }
+
+  void _handleNotificationAction(String action) {
+    if (!mounted) return;
+    final rest = ref.read(restTimerProvider);
+    final wod = ref.read(wodTimerProvider);
+    if (action == 'toggle_pause') {
+      if (rest.isVisible) {
+        ref.read(restTimerProvider.notifier).togglePause();
+      } else if (wod.activeBlockId != null) {
+        ref.read(wodTimerProvider.notifier).toggleStartPause(wod.activeBlockId!);
+      }
+    } else if (action == 'skip') {
+      if (rest.isVisible) {
+        ref.read(restTimerProvider.notifier).skip();
+      } else if (wod.activeBlockId != null) {
+        ref.read(wodTimerProvider.notifier).reset();
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(restTimerProvider.notifier).syncFromWallClock();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _notifActionSub?.cancel();
+    super.dispose();
+  }
 
   void _goAndClosePalette(GoRouter router, String route) {
     final navCtx = _rootNavigatorKey.currentContext;
@@ -68,7 +129,7 @@ class FitnessTrainerApp extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     ref.watch(seedBootstrapProvider);
     final prefs = ref.watch(appPreferencesProvider);
     final router = ref.watch(_routerProvider);

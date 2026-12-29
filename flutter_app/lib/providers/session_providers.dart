@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/db/app_database.dart';
+import '../data/repositories/data_repository.dart';
 import '../engine/workout_logic.dart';
 import '../services/audio_cue_service.dart';
 import 'app_providers.dart';
@@ -58,6 +60,7 @@ class RestTimerState {
   final bool isExpanded;
   final String? nextLabel;
   final int adaptiveDeltaSec;
+  final String? sessionId;
 
   const RestTimerState({
     this.remainingSec = 0,
@@ -66,6 +69,7 @@ class RestTimerState {
     this.isExpanded = false,
     this.nextLabel,
     this.adaptiveDeltaSec = 0,
+    this.sessionId,
   });
 
   bool get isVisible => remainingSec > 0;
@@ -78,6 +82,7 @@ class RestTimerState {
     bool? isExpanded,
     String? nextLabel,
     int? adaptiveDeltaSec,
+    String? sessionId,
   }) =>
       RestTimerState(
         remainingSec: remainingSec ?? this.remainingSec,
@@ -86,23 +91,135 @@ class RestTimerState {
         isExpanded: isExpanded ?? this.isExpanded,
         nextLabel: nextLabel ?? this.nextLabel,
         adaptiveDeltaSec: adaptiveDeltaSec ?? this.adaptiveDeltaSec,
+        sessionId: sessionId ?? this.sessionId,
       );
 }
 
 class RestTimerNotifier extends StateNotifier<RestTimerState> {
-  RestTimerNotifier(this._audio, this._readPrefs) : super(const RestTimerState());
+  RestTimerNotifier(this._audio, this._readPrefs, [this._repo])
+      : super(const RestTimerState());
+
+  static const String storageKey = 'active_rest_timer_v1';
+  static const int _staleMaxMs = 2 * 3600 * 1000; // 2 hours
+  static const int _expiredGraceMs = 10 * 60 * 1000; // 10 minutes
+  static const int _audioLeadMs = 180;
 
   final AudioCueService _audio;
   final AppPreferencesState Function() _readPrefs;
-
-  static const int _audioLeadMs = 180;
+  final DataRepository? _repo;
 
   Timer? _timer;
   DateTime? _endsAt;
   int _lastSpokenSec = -1;
   bool _requestedNotifPerm = false;
 
-  void start(int seconds, {String? nextLabel, int adaptiveDeltaSec = 0}) {
+  void _persist() {
+    final repo = _repo;
+    if (repo == null) return;
+    if (!state.isVisible) {
+      unawaited(repo.setSetting(storageKey, ''));
+      return;
+    }
+    final payload = <String, dynamic>{
+      'endsAtEpochMs': _endsAt?.millisecondsSinceEpoch,
+      'pausedRemainingSec': state.remainingSec,
+      'totalSec': state.totalSec,
+      'isRunning': state.isRunning,
+      'nextLabel': state.nextLabel,
+      'adaptiveDeltaSec': state.adaptiveDeltaSec,
+      'sessionId': state.sessionId,
+      'savedAtEpochMs': DateTime.now().millisecondsSinceEpoch,
+    };
+    unawaited(repo.setSetting(storageKey, jsonEncode(payload)));
+  }
+
+  Future<void> hydrate() async {
+    final repo = _repo;
+    if (repo == null) return;
+    final raw = await repo.getSetting(storageKey);
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final savedAt = (j['savedAtEpochMs'] as num?)?.toInt() ?? 0;
+      if (savedAt <= 0 || nowMs - savedAt > _staleMaxMs) {
+        await repo.setSetting(storageKey, '');
+        return;
+      }
+      final totalSec = (j['totalSec'] as num?)?.toInt() ?? 0;
+      final isRunning = (j['isRunning'] as bool?) ?? false;
+      final nextLabel = j['nextLabel'] as String?;
+      final adaptiveDeltaSec = (j['adaptiveDeltaSec'] as num?)?.toInt() ?? 0;
+      final sessionId = j['sessionId'] as String?;
+
+      if (isRunning) {
+        final endsAtMs = (j['endsAtEpochMs'] as num?)?.toInt();
+        if (endsAtMs == null) {
+          await repo.setSetting(storageKey, '');
+          return;
+        }
+        final remMs = endsAtMs - nowMs;
+        if (remMs <= 0) {
+          if (remMs > -_expiredGraceMs) {
+            state = RestTimerState(
+              remainingSec: 1,
+              totalSec: totalSec > 0 ? totalSec : 1,
+              isRunning: true,
+              nextLabel: nextLabel,
+              adaptiveDeltaSec: adaptiveDeltaSec,
+              sessionId: sessionId,
+            );
+            _finishRest();
+          } else {
+            await repo.setSetting(storageKey, '');
+          }
+          return;
+        }
+        final visualRem = (remMs / 1000.0).ceil();
+        _endsAt = DateTime.fromMillisecondsSinceEpoch(endsAtMs);
+        _lastSpokenSec = -1;
+        state = RestTimerState(
+          remainingSec: visualRem,
+          totalSec: totalSec >= visualRem ? totalSec : visualRem,
+          isRunning: true,
+          nextLabel: nextLabel,
+          adaptiveDeltaSec: adaptiveDeltaSec,
+          sessionId: sessionId,
+        );
+        _postOngoing(visualRem, nextLabel, true);
+        _startTicker();
+      } else {
+        final pausedRem = (j['pausedRemainingSec'] as num?)?.toInt() ?? 0;
+        if (pausedRem <= 0) {
+          await repo.setSetting(storageKey, '');
+          return;
+        }
+        _timer?.cancel();
+        _endsAt = null;
+        _lastSpokenSec = -1;
+        state = RestTimerState(
+          remainingSec: pausedRem,
+          totalSec: totalSec >= pausedRem ? totalSec : pausedRem,
+          isRunning: false,
+          nextLabel: nextLabel,
+          adaptiveDeltaSec: adaptiveDeltaSec,
+          sessionId: sessionId,
+        );
+        _postOngoing(pausedRem, nextLabel, false);
+      }
+    } catch (_) {
+      await repo.setSetting(storageKey, '');
+    }
+  }
+
+  void syncFromWallClock() => _pollWallClock();
+
+  void start(
+    int seconds, {
+    String? nextLabel,
+    int adaptiveDeltaSec = 0,
+    String? sessionId,
+  }) {
     final safe = seconds.clamp(1, 3600);
     _timer?.cancel();
     _endsAt = DateTime.now().add(Duration(seconds: safe));
@@ -119,8 +236,10 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
       isExpanded: state.isExpanded,
       nextLabel: nextLabel,
       adaptiveDeltaSec: adaptiveDeltaSec,
+      sessionId: sessionId,
     );
     _postOngoing(safe, nextLabel, true);
+    _persist();
     _startTicker();
   }
 
@@ -171,6 +290,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     _endsAt = null;
     _lastSpokenSec = -1;
     state = const RestTimerState();
+    _persist();
     try {
       HapticFeedback.heavyImpact();
     } catch (_) {}
@@ -241,6 +361,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     }
     state = state.copyWith(remainingSec: nextRem, totalSec: nextTotal);
     _postOngoing(nextRem, state.nextLabel, state.isRunning);
+    _persist();
   }
 
   void togglePause() {
@@ -256,6 +377,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
       _endsAt = null;
       _postOngoing(state.remainingSec, state.nextLabel, false);
     }
+    _persist();
   }
 
   void skip() {
@@ -265,6 +387,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     unawaited(_audio.stopSpeech());
     unawaited(_audio.clearTimerNotification());
     state = const RestTimerState();
+    _persist();
   }
 
   void toggleExpanded() {
@@ -275,7 +398,8 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
   void dispose() {
     _timer?.cancel();
     _endsAt = null;
-    unawaited(_audio.clearTimerNotification());
+    // Do NOT clear persisted storage or ongoing notification on dispose so
+    // timers survive Activity/ProviderScope teardown (#254, #255).
     super.dispose();
   }
 }
@@ -285,5 +409,6 @@ final restTimerProvider =
   return RestTimerNotifier(
     ref.watch(audioCueServiceProvider),
     () => ref.read(appPreferencesProvider),
+    ref.watch(dataRepositoryProvider),
   );
 });

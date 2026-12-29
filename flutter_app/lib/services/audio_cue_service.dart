@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Platform-agnostic interface for hands-free timer voiceover (TTS),
 /// beep/vibration cues, and ongoing/alert notifications.
 abstract class AudioCueService {
+  Stream<String> get onNotificationAction;
+
   Future<void> speak(
     String text, {
     bool flush = false,
@@ -31,7 +35,22 @@ abstract class AudioCueService {
 }
 
 class PlatformAudioCueService implements AudioCueService {
+  PlatformAudioCueService() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onTimerNotificationAction') {
+        final action = call.arguments as String?;
+        if (action != null && action.isNotEmpty) {
+          _actionController.add(action);
+        }
+      }
+    });
+  }
+
   static const _channel = MethodChannel('com.careycarroll.fitness_trainer/audio_cues');
+  final _actionController = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get onNotificationAction => _actionController.stream;
 
   @override
   Future<void> speak(

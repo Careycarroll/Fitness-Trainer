@@ -93,7 +93,11 @@ class WodGroupPanel extends ConsumerWidget {
         child: OutlinedButton.icon(
           icon: const Icon(Icons.timer_outlined, size: 18),
           label: Text('Open ${WorkoutLogic.blockLabel(block.blockType)} Timer$savedInfo'),
-          onPressed: () => notifier.openBlock(block.id, cueContext: cueContext),
+          onPressed: () => notifier.openBlock(
+            block.id,
+            sessionId: block.sessionId,
+            cueContext: cueContext,
+          ),
         ),
       );
     }
@@ -217,6 +221,7 @@ class WodGroupPanel extends ConsumerWidget {
                   label: Text(wt.running ? 'Pause' : 'Start'),
                   onPressed: () => notifier.toggleStartPause(
                     block.id,
+                    sessionId: block.sessionId,
                     prepSec: prefs.wodPrepSec,
                     cueContext: cueContext,
                   ),
