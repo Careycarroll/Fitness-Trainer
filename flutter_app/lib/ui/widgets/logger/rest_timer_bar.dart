@@ -42,16 +42,16 @@ class RestTimerBar extends ConsumerWidget {
                     Semantics(
                       liveRegion: true,
                       label:
-                          'Rest timer ${WorkoutLogic.formatClock(timer.remainingSec)} remaining',
+                          '${timer.isWorkTimer ? 'Work' : 'Rest'} timer ${WorkoutLogic.formatClock(timer.remainingSec)} remaining',
                       excludeSemantics: true,
                       child: Text(
-                        'Rest ${WorkoutLogic.formatClock(timer.remainingSec)}',
+                        '${timer.isWorkTimer ? 'Work' : 'Rest'} ${WorkoutLogic.formatClock(timer.remainingSec)}',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                       ),
                     ),
-                    if (timer.adaptiveDeltaSec > 0) ...[
+                    if (!timer.isWorkTimer && timer.adaptiveDeltaSec > 0) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -99,7 +99,7 @@ class RestTimerBar extends ConsumerWidget {
                     ],
                     Semantics(
                       button: true,
-                      label: 'Skip rest timer',
+                      label: timer.isWorkTimer ? 'Skip work timer' : 'Skip rest timer',
                       excludeSemantics: true,
                       child: TextButton(
                         style: TextButton.styleFrom(

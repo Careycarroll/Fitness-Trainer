@@ -172,14 +172,105 @@ void main() {
     await tester.tap(find.text('Next'));
     expect(focused, 1);
 
-    // Start rest timer and verify hero switches to countdown clock
+    // Start rest timer and verify hero switches to countdown clock with Pause/Resume + Skip
     container.read(restTimerProvider.notifier).start(45, nextLabel: 'Back Squat');
     await tester.pump();
     expect(find.text('REST'), findsOneWidget);
     expect(find.text('00:45'), findsOneWidget);
+    expect(find.text('PAUSE'), findsOneWidget);
     expect(find.text('SKIP REST'), findsOneWidget);
 
+    await tester.tap(find.text('PAUSE'));
+    await tester.pump();
+    expect(find.text('RESUME'), findsOneWidget);
+    expect(find.text('REST PAUSED'), findsOneWidget);
+
     container.read(restTimerProvider.notifier).skip();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('DistanceModeView renders large working exercise title and Start/Pause for conditioning circuits', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    const goblet = ExerciseDef(
+      id: 'goblet-squat',
+      name: 'Goblet Squat',
+      pattern: 'squat',
+      equipment: ['dumbbell'],
+      primaryMuscles: ['quads'],
+      trackingType: 'time',
+      isCompound: true,
+    );
+    const blk = WorkoutBlock(
+      id: 'b_hiit',
+      sessionId: 's_hiit',
+      orderIndex: 0,
+      blockType: 'circuit',
+      title: 'Circuit (4 rounds)',
+      roundsTarget: 4,
+      timeCapSec: 1440,
+    );
+    const set1 = LoggedSet(
+      id: 'hs1',
+      sessionId: 's_hiit',
+      blockId: 'b_hiit',
+      exerciseId: 'goblet-squat',
+      orderIndex: 0,
+      setType: 'working',
+      durationSec: 30,
+      restSec: 30,
+      rir: 2,
+      isComplete: 0,
+      isPr: 0,
+      updatedAt: '',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        equipmentProfilesProvider.overrideWith((_) => Stream.value(const [])),
+        activeGymSetupNotesProvider.overrideWith((_) => Stream.value(const {})),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: DistanceModeView(
+              sessionId: 's_hiit',
+              blocks: const [blk],
+              sets: const [set1],
+              exercises: const {'goblet-squat': goblet},
+              focusedIndex: 0,
+              unit: 'lb',
+              defaultRestSec: 30,
+              prepSec: 0,
+              onChangeFocus: (_) {},
+              onToggleComplete: (_) {},
+              onExit: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('30s Goblet Squat'), findsOneWidget);
+    expect(find.text('START'), findsOneWidget);
+
+    await tester.tap(find.text('START'));
+    await tester.pump();
+    expect(find.text('PAUSE'), findsOneWidget);
+
+    await tester.tap(find.text('PAUSE'));
+    await tester.pump();
+    expect(find.text('START'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -267,5 +358,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('155 lb'), findsOneWidget);
     expect(find.textContaining('Per side: 55'), findsOneWidget);
+  });
+
+  testWidgets('DistanceModeView standalone timed set starts WORK timer and skip does not auto-complete', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    const plank = ExerciseDef(
+      id: 'plank',
+      name: 'Plank',
+      pattern: 'core',
+      equipment: ['bodyweight'],
+      primaryMuscles: ['abs'],
+      trackingType: 'time',
+      isCompound: false,
+    );
+    const blk = WorkoutBlock(
+      id: 'b_plank',
+      sessionId: 's_plank',
+      orderIndex: 0,
+      blockType: 'straight',
+      title: 'Plank',
+    );
+    const set1 = LoggedSet(
+      id: 'ps1',
+      sessionId: 's_plank',
+      blockId: 'b_plank',
+      exerciseId: 'plank',
+      orderIndex: 0,
+      setType: 'working',
+      durationSec: 45,
+      restSec: 60,
+      isComplete: 0,
+      isPr: 0,
+      updatedAt: '',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        equipmentProfilesProvider.overrideWith((_) => Stream.value(const [])),
+        activeGymSetupNotesProvider.overrideWith((_) => Stream.value(const {})),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: DistanceModeView(
+              sessionId: 's_plank',
+              blocks: const [blk],
+              sets: const [set1],
+              exercises: const {'plank': plank},
+              focusedIndex: 0,
+              unit: 'lb',
+              defaultRestSec: 60,
+              prepSec: 0,
+              onChangeFocus: (_) {},
+              onToggleComplete: (_) {},
+              onExit: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('START'), findsOneWidget);
+    await tester.tap(find.text('START'));
+    await tester.pump();
+
+    expect(find.text('WORK'), findsOneWidget);
+    expect(find.text('SKIP'), findsOneWidget);
+    expect(container.read(restTimerProvider).isWorkTimer, isTrue);
+    expect(container.read(restTimerProvider).workSetId, 'ps1');
+
+    // Skipping a work timer must NOT emit a work-completion event
+    await tester.tap(find.text('SKIP'));
+    await tester.pump();
+    expect(container.read(restTimerProvider).workCompletionSeq, 0);
+
+    // Natural expiry emits workCompletionSeq + lastCompletedWorkSetId
+    container.read(restTimerProvider.notifier).start(
+          1,
+          nextLabel: 'Plank',
+          sessionId: 's_plank',
+          isWorkTimer: true,
+          workSetId: 'ps1',
+        );
+    container.read(restTimerProvider.notifier).tickOnceForTest();
+    await tester.pump();
+    expect(container.read(restTimerProvider).workCompletionSeq, 1);
+    expect(container.read(restTimerProvider).lastCompletedWorkSetId, 'ps1');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }

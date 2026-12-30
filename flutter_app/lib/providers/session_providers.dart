@@ -89,6 +89,10 @@ class RestTimerState {
   final String? nextLabel;
   final int adaptiveDeltaSec;
   final String? sessionId;
+  final bool isWorkTimer;
+  final String? workSetId;
+  final String? lastCompletedWorkSetId;
+  final int workCompletionSeq;
 
   const RestTimerState({
     this.remainingSec = 0,
@@ -98,6 +102,10 @@ class RestTimerState {
     this.nextLabel,
     this.adaptiveDeltaSec = 0,
     this.sessionId,
+    this.isWorkTimer = false,
+    this.workSetId,
+    this.lastCompletedWorkSetId,
+    this.workCompletionSeq = 0,
   });
 
   bool get isVisible => remainingSec > 0;
@@ -111,6 +119,12 @@ class RestTimerState {
     String? nextLabel,
     int? adaptiveDeltaSec,
     String? sessionId,
+    bool? isWorkTimer,
+    String? workSetId,
+    bool clearWorkSetId = false,
+    String? lastCompletedWorkSetId,
+    bool clearLastCompletedWorkSetId = false,
+    int? workCompletionSeq,
   }) =>
       RestTimerState(
         remainingSec: remainingSec ?? this.remainingSec,
@@ -120,6 +134,12 @@ class RestTimerState {
         nextLabel: nextLabel ?? this.nextLabel,
         adaptiveDeltaSec: adaptiveDeltaSec ?? this.adaptiveDeltaSec,
         sessionId: sessionId ?? this.sessionId,
+        isWorkTimer: isWorkTimer ?? this.isWorkTimer,
+        workSetId: clearWorkSetId ? null : (workSetId ?? this.workSetId),
+        lastCompletedWorkSetId: clearLastCompletedWorkSetId
+            ? null
+            : (lastCompletedWorkSetId ?? this.lastCompletedWorkSetId),
+        workCompletionSeq: workCompletionSeq ?? this.workCompletionSeq,
       );
 }
 
@@ -252,6 +272,8 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     String? nextLabel,
     int adaptiveDeltaSec = 0,
     String? sessionId,
+    bool isWorkTimer = false,
+    String? workSetId,
   }) {
     final safe = seconds.clamp(1, 3600);
     _timer?.cancel();
@@ -270,8 +292,11 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
       nextLabel: nextLabel,
       adaptiveDeltaSec: adaptiveDeltaSec,
       sessionId: sessionId,
+      isWorkTimer: isWorkTimer,
+      workSetId: isWorkTimer ? workSetId : null,
+      workCompletionSeq: state.workCompletionSeq,
     );
-    _postOngoing(safe, nextLabel, true);
+    _postOngoing(safe, nextLabel, true, isWorkTimer: isWorkTimer);
     _persist();
     _startTicker();
   }
@@ -284,13 +309,16 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     unawaited(_audio.speak(spoken, flush: flush, buzz: doBuzz));
   }
 
-  void _postOngoing(int remainingSec, String? label, bool running) {
+  void _postOngoing(int remainingSec, String? label, bool running, {bool? isWorkTimer}) {
     final prefs = _readPrefs();
     if (!prefs.timerNotificationsEnabled) return;
+    final isWork = isWorkTimer ?? state.isWorkTimer;
     unawaited(
       _audio.showOngoingTimerNotification(
-        title: 'Rest · ${WorkoutLogic.formatClock(remainingSec)}',
-        body: label != null && label.isNotEmpty ? 'Next: $label' : 'Next set',
+        title: '${isWork ? 'Work' : 'Rest'} · ${WorkoutLogic.formatClock(remainingSec)}',
+        body: isWork
+            ? (label != null && label.isNotEmpty ? label : 'Active timed set')
+            : (label != null && label.isNotEmpty ? 'Next: $label' : 'Next set'),
         remainingSec: remainingSec,
         isRunning: running,
       ),
@@ -301,7 +329,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     if (remSec <= 0 || remSec == _lastSpokenSec) return;
     _lastSpokenSec = remSec;
     final label = state.nextLabel;
-    if (label != null && label.isNotEmpty) {
+    if (!state.isWorkTimer && label != null && label.isNotEmpty) {
       final nextPhrase = 'Next: $label';
       final triggerSec = nextCueTriggerSec(
         nextPhrase,
@@ -319,22 +347,30 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
 
   void _finishRest() {
     final label = state.nextLabel;
+    final wasWork = state.isWorkTimer;
+    final completedWorkSetId = wasWork ? state.workSetId : null;
+    final nextSeq = wasWork ? state.workCompletionSeq + 1 : state.workCompletionSeq;
     _timer?.cancel();
     _endsAt = null;
     _lastSpokenSec = -1;
-    state = const RestTimerState();
+    state = RestTimerState(
+      lastCompletedWorkSetId: completedWorkSetId,
+      workCompletionSeq: nextSeq,
+    );
     _persist();
     try {
       HapticFeedback.heavyImpact();
     } catch (_) {}
     _onRestComplete?.call();
-    _emitSpeech('Go', flush: true, buzz: true);
+    _emitSpeech(wasWork ? 'Time' : 'Go', flush: true, buzz: true);
     final prefs = _readPrefs();
     if (prefs.timerNotificationsEnabled) {
       unawaited(
         _audio.showAlertNotification(
-          title: 'Rest Complete',
-          body: label != null && label.isNotEmpty ? 'Up next: $label' : 'Time for your next set',
+          title: wasWork ? 'Set Complete' : 'Rest Complete',
+          body: wasWork
+              ? (label != null && label.isNotEmpty ? '$label finished' : 'Timed set finished')
+              : (label != null && label.isNotEmpty ? 'Up next: $label' : 'Time for your next set'),
         ),
       );
       unawaited(_audio.clearTimerNotification());
@@ -420,7 +456,7 @@ class RestTimerNotifier extends StateNotifier<RestTimerState> {
     _lastSpokenSec = -1;
     unawaited(_audio.stopSpeech());
     unawaited(_audio.clearTimerNotification());
-    state = const RestTimerState();
+    state = RestTimerState(workCompletionSeq: state.workCompletionSeq);
     _persist();
   }
 

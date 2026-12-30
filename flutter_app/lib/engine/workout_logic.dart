@@ -37,6 +37,7 @@ class ConditioningState {
   final String nextMovement;
   final String phase;
   final int? phaseRemaining;
+  final int completedWorkSteps;
 
   const ConditioningState({
     required this.mode,
@@ -49,6 +50,7 @@ class ConditioningState {
     required this.nextMovement,
     this.phase = 'work',
     this.phaseRemaining,
+    this.completedWorkSteps = 0,
   });
 }
 
@@ -514,6 +516,7 @@ class WorkoutLogic {
         nextMovement: nextMv,
         phase: completed ? 'done' : 'work',
         phaseRemaining: roundRem,
+        completedWorkSteps: completed ? totalRounds : roundIdx,
       );
     }
 
@@ -556,6 +559,7 @@ class WorkoutLogic {
             : (isWork ? 'Rest (10s)' : mvs[(roundIdx + 1) % mvs.length]),
         phase: completed ? 'done' : (isWork ? 'work' : 'rest'),
         phaseRemaining: rem,
+        completedWorkSteps: completed ? totalRounds : (isWork ? roundIdx : roundIdx + 1),
       );
     }
 
@@ -591,6 +595,7 @@ class WorkoutLogic {
                 : (stepIdx + 1 < totalSteps ? mvs[nextStation] : 'Final Station')),
         phase: completed ? 'done' : (isWork ? 'work' : 'rest'),
         phaseRemaining: rem,
+        completedWorkSteps: completed ? totalSteps : (isWork ? stepIdx : stepIdx + 1),
       );
     }
 
@@ -606,6 +611,128 @@ class WorkoutLogic {
       phase: done ? 'done' : 'work',
       phaseRemaining: cap > 0 ? math.max(0, cap - elapsed) : null,
     );
+  }
+
+  /// Block types whose exercises rotate round-by-round rather than finishing
+  /// all sets of exercise 1 before starting exercise 2.
+  static const Set<String> rotatingBlockTypes = {
+    'superset',
+    'circuit',
+    'tabata',
+    'emom',
+  };
+
+  /// Orders a block's sets into execution order: for rotating blocks
+  /// (`superset`, `circuit`, `tabata`, `emom`), interleaves primary sets
+  /// round-by-round while keeping warmups first and child sets right after
+  /// their parent.
+  static List<T> orderBlockSetsForExecution<T>({
+    required String blockType,
+    required List<T> blockSets,
+    required String Function(T) idOf,
+    required String Function(T) exerciseIdOf,
+    required String Function(T) setTypeOf,
+    required String? Function(T) parentSetIdOf,
+  }) {
+    if (blockSets.length <= 1 || !rotatingBlockTypes.contains(blockType)) {
+      return blockSets;
+    }
+
+    final warmups = <T>[];
+    final childrenByParent = <String, List<T>>{};
+    final byExercise = <String, List<T>>{};
+    final exerciseOrder = <String>[];
+
+    for (final st in blockSets) {
+      final parentId = parentSetIdOf(st);
+      if (parentId != null) {
+        childrenByParent.putIfAbsent(parentId, () => []).add(st);
+      } else if (setTypeOf(st) == 'warmup') {
+        warmups.add(st);
+      } else {
+        final exId = exerciseIdOf(st);
+        if (!byExercise.containsKey(exId)) {
+          exerciseOrder.add(exId);
+          byExercise[exId] = [];
+        }
+        byExercise[exId]!.add(st);
+      }
+    }
+
+    if (exerciseOrder.length <= 1) return blockSets;
+
+    final maxRounds = byExercise.values
+        .fold<int>(0, (acc, list) => list.length > acc ? list.length : acc);
+    final ordered = <T>[...warmups];
+    final emittedIds = <String>{for (final w in warmups) idOf(w)};
+
+    for (var r = 0; r < maxRounds; r++) {
+      for (final exId in exerciseOrder) {
+        final list = byExercise[exId]!;
+        if (r >= list.length) continue;
+        final st = list[r];
+        final stId = idOf(st);
+        ordered.add(st);
+        emittedIds.add(stId);
+        final children = childrenByParent[stId];
+        if (children != null) {
+          for (final ch in children) {
+            ordered.add(ch);
+            emittedIds.add(idOf(ch));
+          }
+        }
+      }
+    }
+
+    for (final st in blockSets) {
+      if (!emittedIds.contains(idOf(st))) {
+        ordered.add(st);
+      }
+    }
+    return ordered;
+  }
+
+  /// Orders all sets across a session's blocks into execution order.
+  static List<T> orderSessionSetsForExecution<B, T>({
+    required List<B> blocks,
+    required List<T> sets,
+    required String Function(B) blockIdOf,
+    required String Function(B) blockTypeOf,
+    required String Function(T) setBlockIdOf,
+    required String Function(T) setIdOf,
+    required String Function(T) exerciseIdOf,
+    required String Function(T) setTypeOf,
+    required String? Function(T) parentSetIdOf,
+  }) {
+    if (sets.length <= 1 || blocks.isEmpty) return sets;
+    final setsByBlock = <String, List<T>>{};
+    for (final st in sets) {
+      setsByBlock.putIfAbsent(setBlockIdOf(st), () => []).add(st);
+    }
+    final result = <T>[];
+    final seenBlockIds = <String>{};
+    for (final blk in blocks) {
+      final bId = blockIdOf(blk);
+      seenBlockIds.add(bId);
+      final blkSets = setsByBlock[bId];
+      if (blkSets == null || blkSets.isEmpty) continue;
+      result.addAll(
+        orderBlockSetsForExecution<T>(
+          blockType: blockTypeOf(blk),
+          blockSets: blkSets,
+          idOf: setIdOf,
+          exerciseIdOf: exerciseIdOf,
+          setTypeOf: setTypeOf,
+          parentSetIdOf: parentSetIdOf,
+        ),
+      );
+    }
+    for (final st in sets) {
+      if (!seenBlockIds.contains(setBlockIdOf(st))) {
+        result.add(st);
+      }
+    }
+    return result;
   }
 
   static String youtubeFormSearchUrl(String exerciseName) {

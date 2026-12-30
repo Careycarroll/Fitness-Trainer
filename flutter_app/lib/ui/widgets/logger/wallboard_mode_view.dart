@@ -907,7 +907,9 @@ class WallboardModeView extends ConsumerWidget {
                   children: [
                     Text(
                       restState.isVisible
-                          ? (restState.isRunning ? 'REST TIMER' : 'REST PAUSED')
+                          ? (restState.isWorkTimer
+                              ? (restState.isRunning ? 'WORK TIMER' : 'WORK PAUSED')
+                              : (restState.isRunning ? 'REST TIMER' : 'REST PAUSED'))
                           : 'REST READY',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: restState.isVisible ? scheme.primary : scheme.onSurfaceVariant,
@@ -915,7 +917,9 @@ class WallboardModeView extends ConsumerWidget {
                             letterSpacing: 1.0,
                           ),
                     ),
-                    if (restState.isVisible && restState.adaptiveDeltaSec > 0) ...[
+                    if (restState.isVisible &&
+                        !restState.isWorkTimer &&
+                        restState.adaptiveDeltaSec > 0) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

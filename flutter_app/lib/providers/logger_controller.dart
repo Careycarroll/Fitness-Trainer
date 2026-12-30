@@ -632,6 +632,56 @@ class LoggerController {
     }
   }
 
+  /// Auto-completes the first [completedSteps] primary working sets of a
+  /// conditioning block (`circuit`, `tabata`, `emom`) in round-robin execution
+  /// order without starting a separate rest timer (the WOD clock owns rest).
+  Future<int> autoCompleteConditioningSteps(
+    String blockId, {
+    required int completedSteps,
+  }) async {
+    if (completedSteps <= 0) return 0;
+    final allBlocks = await _repo.watchBlocks(sessionId).first;
+    final blk = allBlocks.where((b) => b.id == blockId).firstOrNull;
+    if (blk == null) return 0;
+    final allSets = await _repo.watchSets(sessionId).first;
+    final blkSets = allSets.where((s) => s.blockId == blockId).toList();
+    final ordered = WorkoutLogic.orderBlockSetsForExecution<LoggedSet>(
+      blockType: blk.blockType,
+      blockSets: blkSets,
+      idOf: (s) => s.id,
+      exerciseIdOf: (s) => s.exerciseId,
+      setTypeOf: (s) => s.setType,
+      parentSetIdOf: (s) => s.parentSetId,
+    );
+    final primary = ordered
+        .where((s) => s.setType != 'warmup' && s.parentSetId == null)
+        .toList();
+    final limit = completedSteps < primary.length ? completedSteps : primary.length;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final toComplete = <LoggedSetsCompanion>[];
+    for (var i = 0; i < limit; i++) {
+      final st = primary[i];
+      if (st.isComplete == 0) {
+        toComplete.add(
+          st.toCompanion(false).copyWith(
+                isComplete: const Value(1),
+                completedAt: Value(nowIso),
+              ),
+        );
+      }
+    }
+    if (toComplete.isEmpty) return 0;
+    await _repo.upsertSets(toComplete);
+    return toComplete.length;
+  }
+
+  /// Auto-completes a standalone timed set when its work countdown finishes
+  /// and automatically starts its configured rest timer.
+  Future<void> completeTimedSet(LoggedSet set) async {
+    if (set.isComplete == 1) return;
+    await toggleComplete(set);
+  }
+
   Future<Future<void> Function()> applyAutoregulationSuggestion(
     AutoregulationSuggestion suggestion,
   ) async {

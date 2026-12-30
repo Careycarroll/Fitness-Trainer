@@ -6,7 +6,6 @@ import 'package:fitness_trainer/data/db/app_database.dart';
 import 'package:fitness_trainer/data/models/backup_payload.dart';
 import 'package:fitness_trainer/data/repositories/drift_data_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 void main() {

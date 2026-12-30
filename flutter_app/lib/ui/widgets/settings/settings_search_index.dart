@@ -75,8 +75,8 @@ const List<SettingsSearchEntry> kSettingsSearchIndex = [
     id: 'timers_audio',
     category: SettingsCategory.training,
     title: 'Timers & Audio Cues',
-    subtitle: 'Voiceover (TTS), buzzer, notifications, pulse & WOD prep',
-    keywords: ['tts', 'voice', 'voiceover', 'buzzer', 'alert', 'notification', 'lock screen', 'pulse', 'edge flash', 'wod', 'prep', 'countdown', 'audio'],
+    subtitle: 'Voiceover (TTS), buzzer, notifications, pulse, auto-complete & WOD prep',
+    keywords: ['tts', 'voice', 'voiceover', 'buzzer', 'alert', 'notification', 'lock screen', 'pulse', 'edge flash', 'wod', 'prep', 'countdown', 'audio', 'auto complete', 'timed sets', 'interval'],
   ),
   SettingsSearchEntry(
     id: 'logger_hud',

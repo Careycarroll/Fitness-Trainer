@@ -260,6 +260,16 @@ class SettingsTrainingSection extends ConsumerWidget {
                     value: prefs.timerVisualPulseEnabled,
                     onChanged: notifier.setTimerVisualPulseEnabled,
                   ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Auto-Complete Timed Sets'),
+                    subtitle: const Text(
+                      'Check off interval & timed sets automatically when the work timer finishes',
+                    ),
+                    value: prefs.autoCompleteTimedSets,
+                    onChanged: notifier.setAutoCompleteTimedSets,
+                  ),
                   const Divider(height: 16),
                   Text('WOD Prep Countdown', style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 4),

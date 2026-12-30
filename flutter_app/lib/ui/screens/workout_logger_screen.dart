@@ -15,6 +15,7 @@ import '../../providers/fatigue_budget_provider.dart';
 import '../../providers/logger_controller.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/wod_timer_provider.dart';
 import '../../services/gym_hud_service.dart';
 import '../theme/layout_breakpoints.dart';
 import '../widgets/common/action_snackbar.dart';
@@ -56,6 +57,7 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
   LoggerViewMode _mode = LoggerViewMode.focus;
   bool _useWallboard = true;
   int _focusedIndex = 0;
+  final Map<String, int> _lastAutoCompletedSteps = {};
 
   bool _editOrder = false;
   final Set<String> _selectedBlockIds = {};
@@ -86,9 +88,134 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     super.dispose();
   }
 
+  List<LoggedSet> _orderSets(List<WorkoutBlock> blocks, List<LoggedSet> rawSets) {
+    return WorkoutLogic.orderSessionSetsForExecution<WorkoutBlock, LoggedSet>(
+      blocks: blocks,
+      sets: rawSets,
+      blockIdOf: (b) => b.id,
+      blockTypeOf: (b) => b.blockType,
+      setBlockIdOf: (s) => s.blockId,
+      setIdOf: (s) => s.id,
+      exerciseIdOf: (s) => s.exerciseId,
+      setTypeOf: (s) => s.setType,
+      parentSetIdOf: (s) => s.parentSetId,
+    );
+  }
+
+  void _syncWodAutoComplete(WodTimerState wodState) {
+    if (!mounted) return;
+    if (!ref.read(appPreferencesProvider).autoCompleteTimedSets) return;
+    if (wodState.sessionId != widget.sessionId) return;
+    final blkId = wodState.activeBlockId;
+    if (blkId == null) return;
+    if (wodState.elapsedSec == 0 && !wodState.running) {
+      _lastAutoCompletedSteps[blkId] = 0;
+      return;
+    }
+    final blocks =
+        ref.read(sessionBlocksProvider(widget.sessionId)).valueOrNull ?? const <WorkoutBlock>[];
+    final rawSets =
+        ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final blk = blocks.where((b) => b.id == blkId).firstOrNull;
+    if (blk == null) return;
+    final exercises = ref.read(mergedExerciseCatalogProvider);
+    final blkSets = rawSets.where((s) => s.blockId == blk.id).toList();
+    final primarySets =
+        blkSets.where((s) => s.setType != 'warmup' && s.parentSetId == null).toList();
+    if (primarySets.isEmpty) return;
+    final byExMap = <String, List<LoggedSet>>{};
+    for (final s in primarySets) {
+      byExMap.putIfAbsent(s.exerciseId, () => []).add(s);
+    }
+    final byEx = byExMap.values.toList();
+    final maxLen = byEx.fold<int>(0, (acc, l) => l.length > acc ? l.length : acc);
+    final roundLabels = <String>[];
+    for (var r = 0; r < maxLen; r++) {
+      for (final list in byEx) {
+        if (r >= list.length) continue;
+        final st = list[r];
+        final name = resolveExerciseDisplay(st.exerciseId, exercises).name;
+        final repTxt = st.reps != null
+            ? '${st.reps} '
+            : (st.durationSec != null ? '${st.durationSec}s ' : '');
+        roundLabels.add('$repTxt$name');
+      }
+    }
+    final movements = byEx.map((list) {
+      final st = list.first;
+      final name = resolveExerciseDisplay(st.exerciseId, exercises).name;
+      final repTxt = st.reps != null
+          ? '${st.reps} '
+          : (st.durationSec != null ? '${st.durationSec}s ' : '');
+      return '$repTxt$name';
+    }).toList();
+    final firstTimed = blkSets
+        .where((s) => s.setType != 'warmup' && s.durationSec != null && s.durationSec! > 0)
+        .firstOrNull;
+    final wst = WorkoutLogic.computeConditioningState(
+      mode: blk.blockType,
+      elapsedSec: wodState.elapsedSec,
+      roundsTarget: blk.roundsTarget,
+      timeCapSec: blk.timeCapSec,
+      movements: movements,
+      roundLabels: roundLabels,
+      intervalWorkSec: firstTimed?.durationSec,
+      intervalRestSec: firstTimed?.restSec ?? blk.restBetweenRoundsSec ?? 0,
+    );
+    final prevSteps = _lastAutoCompletedSteps[blkId] ?? 0;
+    if (wst.completedWorkSteps <= prevSteps) return;
+    _lastAutoCompletedSteps[blkId] = wst.completedWorkSteps;
+
+    final ctrl = ref.read(loggerControllerProvider(widget.sessionId));
+    unawaited(
+      ctrl.autoCompleteConditioningSteps(
+        blkId,
+        completedSteps: wst.completedWorkSteps,
+      ),
+    );
+
+    final orderedSets = _orderSets(blocks, rawSets);
+    final blkPrimaryOrdered = orderedSets
+        .where((s) => s.blockId == blkId && s.setType != 'warmup' && s.parentSetId == null)
+        .toList();
+    if (wst.completedWorkSteps < blkPrimaryOrdered.length) {
+      final nextSetId = blkPrimaryOrdered[wst.completedWorkSteps].id;
+      final nextGlobalIdx = orderedSets.indexWhere((s) => s.id == nextSetId);
+      if (nextGlobalIdx >= 0 && nextGlobalIdx != _focusedIndex && mounted) {
+        setState(() => _focusedIndex = nextGlobalIdx);
+      }
+    }
+  }
+
+  void _handleWorkCountdownCompleted(String setId) {
+    if (!mounted) return;
+    if (!ref.read(appPreferencesProvider).autoCompleteTimedSets) return;
+    final blocks =
+        ref.read(sessionBlocksProvider(widget.sessionId)).valueOrNull ?? const <WorkoutBlock>[];
+    final rawSets =
+        ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final orderedSets = _orderSets(blocks, rawSets);
+    final targetIdx = orderedSets.indexWhere((s) => s.id == setId);
+    if (targetIdx < 0) return;
+    final target = orderedSets[targetIdx];
+    final ctrl = ref.read(loggerControllerProvider(widget.sessionId));
+    unawaited(ctrl.completeTimedSet(target));
+    final nextIdx = orderedSets.indexWhere(
+      (s) => s.id != target.id && s.isComplete == 0,
+      targetIdx + 1,
+    );
+    if (nextIdx >= 0 && nextIdx != _focusedIndex && mounted) {
+      setState(() => _focusedIndex = nextIdx);
+    }
+  }
+
   Future<void> _handleVolumeKeyComplete() async {
     if (!mounted) return;
-    final sets = ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final blocks =
+        ref.read(sessionBlocksProvider(widget.sessionId)).valueOrNull ?? const <WorkoutBlock>[];
+    final rawSets =
+        ref.read(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final sets = _orderSets(blocks, rawSets);
     if (sets.isEmpty) return;
     final currentIdx = _focusedIndex.clamp(0, sets.length - 1);
     var targetIdx = currentIdx;
@@ -171,6 +298,20 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       appPreferencesProvider.select((p) => p.volumeKeyCompleteEnabled),
       (_, next) => unawaited(_gymHud.setVolumeKeyCapture(next)),
     );
+    ref.listen<WodTimerState>(
+      wodTimerProvider,
+      (_, next) => _syncWodAutoComplete(next),
+    );
+    ref.listen<({int seq, String? setId})>(
+      restTimerProvider.select(
+        (s) => (seq: s.workCompletionSeq, setId: s.lastCompletedWorkSetId),
+      ),
+      (prev, next) {
+        if (next.seq > (prev?.seq ?? 0) && next.setId != null) {
+          _handleWorkCountdownCompleted(next.setId!);
+        }
+      },
+    );
 
     final loggerPrefs = ref.watch(
       appPreferencesProvider.select(
@@ -193,8 +334,9 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
 
     final blocks =
         ref.watch(sessionBlocksProvider(widget.sessionId)).valueOrNull ?? const <WorkoutBlock>[];
-    final sets =
+    final rawSets =
         ref.watch(sessionSetsProvider(widget.sessionId)).valueOrNull ?? const <LoggedSet>[];
+    final sets = _orderSets(blocks, rawSets);
     final exercises = ref.watch(mergedExerciseCatalogProvider);
     final exercisePrefs = ref.watch(exercisePrefsProvider);
     final plateInventory = ref.watch(activePlateInventoryProvider);

@@ -80,6 +80,7 @@ class AppPreferencesState {
   final int appLockGraceSec;
   final bool intraSessionAutoregulationEnabled;
   final bool weeklyDigestNotificationsEnabled;
+  final bool autoCompleteTimedSets;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -119,6 +120,7 @@ class AppPreferencesState {
     this.appLockGraceSec = 60,
     this.intraSessionAutoregulationEnabled = false,
     this.weeklyDigestNotificationsEnabled = true,
+    this.autoCompleteTimedSets = true,
   });
 
   AppPreferencesState copyWith({
@@ -159,6 +161,7 @@ class AppPreferencesState {
     int? appLockGraceSec,
     bool? intraSessionAutoregulationEnabled,
     bool? weeklyDigestNotificationsEnabled,
+    bool? autoCompleteTimedSets,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -210,6 +213,8 @@ class AppPreferencesState {
         weeklyDigestNotificationsEnabled:
             weeklyDigestNotificationsEnabled ??
                 this.weeklyDigestNotificationsEnabled,
+        autoCompleteTimedSets:
+            autoCompleteTimedSets ?? this.autoCompleteTimedSets,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -258,6 +263,7 @@ class AppPreferencesState {
         'rirAdaptiveRestEnabled': rirAdaptiveRestEnabled,
         'timerVisualPulseEnabled': timerVisualPulseEnabled,
         'intraSessionAutoregulationEnabled': intraSessionAutoregulationEnabled,
+        'autoCompleteTimedSets': autoCompleteTimedSets,
       };
 }
 
@@ -355,6 +361,9 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           intraSessionAutoregulationEnabled:
               (j['intraSessionAutoregulationEnabled'] as bool?) ??
                   next.intraSessionAutoregulationEnabled,
+          autoCompleteTimedSets:
+              (j['autoCompleteTimedSets'] as bool?) ??
+                  next.autoCompleteTimedSets,
         );
       } catch (_) {}
     }
@@ -586,6 +595,11 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setWeeklyDigestNotificationsEnabled(bool enabled) async {
     state = state.copyWith(weeklyDigestNotificationsEnabled: enabled);
     await _savePrefs();
+  }
+
+  Future<void> setAutoCompleteTimedSets(bool enabled) async {
+    state = state.copyWith(autoCompleteTimedSets: enabled);
+    await _saveTrainingDefaults();
   }
 }
 

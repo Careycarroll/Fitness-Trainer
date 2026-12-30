@@ -1,4 +1,5 @@
 import 'package:fitness_trainer/data/assets/exercise_def.dart';
+import 'package:fitness_trainer/data/db/app_database.dart';
 import 'package:fitness_trainer/engine/progression_engine.dart';
 import 'package:fitness_trainer/engine/workout_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -394,6 +395,127 @@ void main() {
           enabled: true,
         ),
         (restSec: 600, deltaSec: 30),
+      );
+    });
+  });
+
+  group('Conditioning completedWorkSteps & circuit queue rotation', () {
+    test('tracks completedWorkSteps for circuit, tabata, emom, and leaves amrap at 0', () {
+      // Circuit: 30s work / 30s rest, 2 stations x 2 rounds (4 total steps)
+      final cWork0 = WorkoutLogic.computeConditioningState(
+        mode: 'circuit',
+        elapsedSec: 10,
+        roundsTarget: 2,
+        movements: const ['30s Goblet Squat', '30s Push-Up'],
+        roundLabels: const [],
+        intervalWorkSec: 30,
+        intervalRestSec: 30,
+      );
+      expect(cWork0.completedWorkSteps, 0);
+
+      final cRest0 = WorkoutLogic.computeConditioningState(
+        mode: 'circuit',
+        elapsedSec: 35,
+        roundsTarget: 2,
+        movements: const ['30s Goblet Squat', '30s Push-Up'],
+        roundLabels: const [],
+        intervalWorkSec: 30,
+        intervalRestSec: 30,
+      );
+      expect(cRest0.phase, 'rest');
+      expect(cRest0.completedWorkSteps, 1);
+
+      final cDone = WorkoutLogic.computeConditioningState(
+        mode: 'circuit',
+        elapsedSec: 240,
+        roundsTarget: 2,
+        movements: const ['30s Goblet Squat', '30s Push-Up'],
+        roundLabels: const [],
+        intervalWorkSec: 30,
+        intervalRestSec: 30,
+      );
+      expect(cDone.completed, isTrue);
+      expect(cDone.completedWorkSteps, 4);
+
+      // Tabata: 20s work / 10s rest
+      final tRest = WorkoutLogic.computeConditioningState(
+        mode: 'tabata',
+        elapsedSec: 22,
+        roundsTarget: 8,
+        movements: const ['Jump Squat'],
+        roundLabels: const [],
+      );
+      expect(tRest.completedWorkSteps, 1);
+
+      // EMOM: increments on each minute rollover
+      final eMin2 = WorkoutLogic.computeConditioningState(
+        mode: 'emom',
+        elapsedSec: 65,
+        roundsTarget: 4,
+        movements: const ['A', 'B'],
+        roundLabels: const ['10 A', '15 B'],
+      );
+      expect(eMin2.completedWorkSteps, 1);
+
+      // AMRAP stays 0 (manual)
+      final amrap = WorkoutLogic.computeConditioningState(
+        mode: 'amrap',
+        elapsedSec: 180,
+        timeCapSec: 600,
+        movements: const ['Burpees'],
+        roundLabels: const [],
+      );
+      expect(amrap.completedWorkSteps, 0);
+    });
+
+    test('orderBlockSetsForExecution rotates circuit sets round-by-round and keeps straight order', () {
+      LoggedSet mkSet(String id, String blockId, String exId, int idx, {String type = 'working'}) =>
+          LoggedSet(
+            id: id,
+            sessionId: 's1',
+            blockId: blockId,
+            exerciseId: exId,
+            orderIndex: idx,
+            setType: type,
+            durationSec: 30,
+            isComplete: 0,
+            isPr: 0,
+            updatedAt: '',
+          );
+
+      final circuitSets = [
+        mkSet('a1', 'b1', 'goblet-squat', 0),
+        mkSet('a2', 'b1', 'goblet-squat', 1),
+        mkSet('b1', 'b1', 'push-up', 2),
+        mkSet('b2', 'b1', 'push-up', 3),
+        mkSet('c1', 'b1', 'rdl', 4),
+        mkSet('c2', 'b1', 'rdl', 5),
+      ];
+
+      final rotated = WorkoutLogic.orderBlockSetsForExecution<LoggedSet>(
+        blockType: 'circuit',
+        blockSets: circuitSets,
+        idOf: (s) => s.id,
+        exerciseIdOf: (s) => s.exerciseId,
+        setTypeOf: (s) => s.setType,
+        parentSetIdOf: (s) => s.parentSetId,
+      );
+      expect(
+        rotated.map((s) => s.id).toList(),
+        ['a1', 'b1', 'c1', 'a2', 'b2', 'c2'],
+      );
+
+      final straight = WorkoutLogic.orderBlockSetsForExecution<LoggedSet>(
+        blockType: 'straight',
+        blockSets: circuitSets,
+        idOf: (s) => s.id,
+        exerciseIdOf: (s) => s.exerciseId,
+        setTypeOf: (s) => s.setType,
+        parentSetIdOf: (s) => s.parentSetId,
+      );
+      expect(
+        straight.map((s) => s.id).toList(),
+        ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'],
       );
     });
   });
