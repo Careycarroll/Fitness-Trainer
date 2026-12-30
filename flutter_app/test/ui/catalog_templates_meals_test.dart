@@ -49,7 +49,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Back Squat'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('Unrack bar'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

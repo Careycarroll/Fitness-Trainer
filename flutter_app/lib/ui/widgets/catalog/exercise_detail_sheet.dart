@@ -9,6 +9,7 @@ import '../../../providers/engine_providers.dart';
 import '../../../providers/feature_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../anatomy/anatomical_muscle_map.dart';
+import '../anatomy/exercise_3d_preview.dart';
 
 Future<void> showExerciseDetailSheet(
   BuildContext context,
@@ -53,6 +54,7 @@ class ExerciseDetailBody extends ConsumerStatefulWidget {
 
 class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
   ProgressionDirection _direction = ProgressionDirection.similar;
+  bool _show3dPreview = true;
 
   @override
   Widget build(BuildContext context) {
@@ -101,15 +103,54 @@ class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
           ],
         ),
         const SizedBox(height: 12),
-        Text('Target Muscles', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Center(
-          child: AnatomicalMuscleMap(
-            primaryMuscles: exercise.primaryMuscles,
-            secondaryMuscles: exercise.secondaryMuscles,
-            height: 220,
-          ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Text(
+              _show3dPreview ? '3D Form Preview' : 'Target Muscles',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              segments: const [
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.view_in_ar_outlined, size: 16),
+                  label: Text('3D Form'),
+                ),
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.accessibility_new, size: 16),
+                  label: Text('Muscle Map'),
+                ),
+              ],
+              selected: {_show3dPreview},
+              onSelectionChanged: (s) =>
+                  setState(() => _show3dPreview = s.first),
+            ),
+          ],
         ),
+        const SizedBox(height: 8),
+        if (_show3dPreview)
+          Exercise3dPreview(
+            exercise: exercise,
+            height: 230,
+          )
+        else
+          Center(
+            child: AnatomicalMuscleMap(
+              primaryMuscles: exercise.primaryMuscles,
+              secondaryMuscles: exercise.secondaryMuscles,
+              height: 220,
+            ),
+          ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 6,

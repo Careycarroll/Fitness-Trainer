@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/settings_provider.dart';
+import '../../screens/animation_prototype_screen.dart';
 import '../../theme/app_theme.dart';
 import 'settings_category.dart';
 
@@ -172,6 +173,21 @@ class SettingsAppearanceSection extends ConsumerWidget {
                     ),
                     value: prefs.colorblindStatusIconsEnabled,
                     onChanged: notifier.setColorblindStatusIconsEnabled,
+                  ),
+                  const Divider(height: 20),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.animation_outlined),
+                    title: const Text('Exercise Animation Lab'),
+                    subtitle: const Text(
+                      'Inspect 3D ~1,200-tri Smooth meshes, shading, and side-by-side lifts',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AnimationPrototypeScreen(),
+                      ),
+                    ),
                   ),
                 ],
               ),

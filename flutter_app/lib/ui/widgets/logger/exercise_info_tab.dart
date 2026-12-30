@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/assets/exercise_def.dart';
 import '../../../engine/workout_logic.dart';
 import '../../../providers/engine_providers.dart';
+import '../anatomy/exercise_3d_preview.dart';
 
 class ExerciseInfoTab extends ConsumerWidget {
   const ExerciseInfoTab({super.key, required this.exercise});
@@ -33,6 +34,8 @@ class ExerciseInfoTab extends ConsumerWidget {
               Chip(label: Text(eq.replaceAll('_', ' '))),
           ],
         ),
+        const SizedBox(height: 12),
+        Exercise3dPreview(exercise: exercise, height: 210),
         const SizedBox(height: 12),
         Text('Target Muscles', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
