@@ -21,6 +21,9 @@ flutter_app/.flutter-plugins-dependencies
 flutter_app/macos/Flutter/ephemeral/
 flutter_app/android/.gradle/
 flutter_app/android/local.properties
+flutter_app/android/key.properties
+*.jks
+*.keystore
 
 # Preset program templates (#81, M7.6).
 #

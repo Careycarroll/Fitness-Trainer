@@ -69,3 +69,23 @@ cd "/Users/careycarroll/Github Projects/Fitness-Trainer" && \
 - Every non-trivial feature, refactor, or bug fix should reference its GitHub issue (`Closes #<N>`) so landing on `main` closes it automatically.
 - Commit messages should explain **why** (decisions, root causes, and limitations), not just list touched filenames.
 - Prefer surgical edits over full-file rewrites to keep diffs reviewable.
+
+---
+
+## 4. Versioning & Release Control
+
+- **Semantic Versioning (`flutter_app/pubspec.yaml`):** Use `MAJOR.MINOR.PATCH+BUILD` starting at `1.0.0+1`:
+  - **Patch (`1.0.x`)**: bug fixes, UI/layout fixes, and exercise catalog additions.
+  - **Minor (`1.x.0`)**: new user-facing features (e.g., live barcode scanning, Garmin bio-brief).
+  - **Major (`x.0.0`)**: breaking sync/schema format changes or major architectural overhauls.
+  - **`+BUILD`**: always increment monotonically (`+1`, `+2`, `+3`, …) so Android allows clean in-place APK upgrades.
+- **Branching Policy:**
+  - Keep `main` always green (`flutter analyze && flutter test`) and releasable.
+  - Small fixes and catalog updates may land directly on `main`.
+  - Multi-day features should use a short-lived branch (`feat/<slug>`), merge to `main` once verified, and close their GitHub issue.
+- **Local Release Publishing (No GitHub Actions CI):**
+  - Never commit `.apk`, `.zip`, `.dmg`, or keystore files into git history; publish binaries exclusively via **GitHub Releases**.
+  - Cut releases locally with `./tools/release.sh` (use `./tools/release.sh --dry-run` to build and inspect artifacts without tagging/publishing).
+- **Android Release Signing:**
+  - `flutter_app/android/app/build.gradle.kts` reads signing credentials from `flutter_app/android/key.properties` when present and falls back to `debug` signing otherwise.
+  - `key.properties` and `*.jks`/`*.keystore` files are gitignored and must stay local outside the repository.
