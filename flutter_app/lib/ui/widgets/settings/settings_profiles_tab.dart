@@ -587,42 +587,49 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   clipBehavior: Clip.antiAlias,
-                  child: ExpansionTile(
-                    key: PageStorageKey('equip_cat_${cat.title}_${q.isNotEmpty || _selectedOnly}'),
-                    initiallyExpanded:
-                        q.isNotEmpty || _selectedOnly || cat.title == 'Free Weights & Bars',
-                    leading: Icon(cat.icon, size: 20),
-                    title: Text(
-                      cat.title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text('$selectedInCat / ${cat.items.length} selected'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () {
-                            final updated = Set<String>.from(activeEquip);
-                            if (allSelectedInCat) {
-                              updated.removeAll(cat.items);
-                            } else {
-                              updated.addAll(cat.items);
-                            }
-                            _saveProfileEquip(active, updated);
-                          },
-                          child: Text(allSelectedInCat ? 'Clear' : 'All'),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final showTrailingAction = constraints.maxWidth >= 220;
+                      return ExpansionTile(
+                        key: PageStorageKey('equip_cat_${cat.title}_${q.isNotEmpty || _selectedOnly}'),
+                        initiallyExpanded:
+                            q.isNotEmpty || _selectedOnly || cat.title == 'Free Weights & Bars',
+                        leading: Icon(cat.icon, size: 20),
+                        title: Text(
+                          cat.title,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
-                        const Icon(Icons.expand_more),
-                      ],
-                    ),
-                    children: [
+                        subtitle: Text('$selectedInCat / ${cat.items.length} selected'),
+                        trailing: showTrailingAction
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    ),
+                                    onPressed: () {
+                                      final updated = Set<String>.from(activeEquip);
+                                      if (allSelectedInCat) {
+                                        updated.removeAll(cat.items);
+                                      } else {
+                                        updated.addAll(cat.items);
+                                      }
+                                      _saveProfileEquip(active, updated);
+                                    },
+                                    child: Text(allSelectedInCat ? 'Clear' : 'All'),
+                                  ),
+                                  const Icon(Icons.expand_more),
+                                ],
+                              )
+                            : const Icon(Icons.expand_more),
+                        children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         child: Align(
@@ -650,6 +657,8 @@ class _SettingsProfilesTabState extends ConsumerState<SettingsProfilesTab> {
                         ),
                       ),
                     ],
+                      );
+                    },
                   ),
                 );
               }(),

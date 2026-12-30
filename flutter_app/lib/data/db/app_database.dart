@@ -60,7 +60,9 @@ class AppDatabase extends _$AppDatabase {
 
             await customStatement('PRAGMA foreign_keys = OFF');
             try {
+              // ignore: experimental_member_use
               await m.alterTable(TableMigration(workoutBlocks));
+              // ignore: experimental_member_use
               await m.alterTable(TableMigration(
                 loggedSets,
                 newColumns: [loggedSets.updatedAt, loggedSets.deviceId],

@@ -41,3 +41,4 @@ Hanging Pike,hanging-pike,leg_raise,strength,core,abs,hip_flexors,pullup_bar,FAL
 Standing Cable Lift,standing-cable-lift,rotation,strength,core,obliques,abs,cable,FALSE,2,3,8,15,60,TRUE,weight_reps,,,,,,lower_back|shoulder,,abs,FALSE,
 Kettlebell Windmill,kettlebell-windmill,rotation,strength,core,obliques,abs|side_delts,kettlebell,TRUE,2,4,6,12,60,TRUE,reps_only,stretch,,,,,shoulder,,abs,FALSE,
 Plate Twist,plate-twist,rotation,strength,core,obliques,abs,plate,FALSE,1,1,12,25,45,FALSE,reps_only,,,,,,lower_back,,abs,TRUE,
+Torso Rotation Machine,torso-rotation-machine,rotation,strength,core,obliques,abs,ab_crunch_machine,FALSE,1,1,10,20,60,TRUE,weight_reps,,,,,,lower_back,,,TRUE,

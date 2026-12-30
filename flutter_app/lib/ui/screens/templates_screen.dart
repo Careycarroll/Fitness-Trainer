@@ -13,6 +13,7 @@ import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 
 const _uuid = Uuid();
@@ -91,14 +92,11 @@ class TemplatesScreen extends ConsumerWidget {
                         final repo = ref.read(dataRepositoryProvider);
                         final messenger = ScaffoldMessenger.of(context);
                         await repo.deleteTemplate(t.id);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text('Deleted "${t.name}"'),
-                            action: SnackBarAction(
-                              label: 'Undo',
-                              onPressed: () => repo.upsertTemplate(t.toCompanion(false)),
-                            ),
-                          ),
+                        showActionSnackBar(
+                          messenger,
+                          message: 'Deleted "${t.name}"',
+                          actionLabel: 'Undo',
+                          onAction: () => repo.upsertTemplate(t.toCompanion(false)),
                         );
                       },
                     ),

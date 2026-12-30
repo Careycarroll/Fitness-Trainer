@@ -16,6 +16,7 @@ enum AppLayoutClass {
 abstract final class LayoutBreakpoints {
   static const double wideWidth = 840;
   static const double shortHeight = 500;
+  static const double shortLandscapeMinWidth = 560;
 
   static AppLayoutClass of(BuildContext context) =>
       fromSize(MediaQuery.sizeOf(context));
@@ -25,6 +26,7 @@ abstract final class LayoutBreakpoints {
     final ratio = size.height > 0 ? size.width / size.height : 1.0;
 
     if (isLandscape &&
+        size.width >= shortLandscapeMinWidth &&
         (size.height < shortHeight || (ratio >= 1.8 && size.height < 540))) {
       return AppLayoutClass.shortLandscape;
     }

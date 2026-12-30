@@ -19,6 +19,7 @@ import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/trends_provider.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 import '../widgets/a11y/status_glyphs.dart';
 import '../widgets/anatomy/anatomical_muscle_map.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
@@ -377,14 +378,11 @@ class TrendsScreen extends ConsumerWidget {
                       final messenger = ScaffoldMessenger.of(context);
                       final removed = await layoutNotifier.removeCard(card.id);
                       if (removed != null) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: const Text('Card removed'),
-                            action: SnackBarAction(
-                              label: 'Undo',
-                              onPressed: () => layoutNotifier.addCard(removed),
-                            ),
-                          ),
+                        showActionSnackBar(
+                          messenger,
+                          message: 'Card removed',
+                          actionLabel: 'Undo',
+                          onAction: () => layoutNotifier.addCard(removed),
                         );
                       }
                     },

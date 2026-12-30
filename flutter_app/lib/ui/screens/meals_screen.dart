@@ -18,6 +18,7 @@ import '../../providers/saved_foods_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 import '../widgets/quick_log/quick_log_sheet.dart';
 
 const _uuid = Uuid();
@@ -559,14 +560,11 @@ class _MealsScreenState extends ConsumerState<MealsScreen> {
                         final repo = ref.read(dataRepositoryProvider);
                         final messenger = ScaffoldMessenger.of(context);
                         await repo.deleteMeal(m.id);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text('Deleted "${m.name}"'),
-                            action: SnackBarAction(
-                              label: 'Undo',
-                              onPressed: () => repo.upsertMeal(m.toCompanion(false)),
-                            ),
-                          ),
+                        showActionSnackBar(
+                          messenger,
+                          message: 'Deleted "${m.name}"',
+                          actionLabel: 'Undo',
+                          onAction: () => repo.upsertMeal(m.toCompanion(false)),
                         );
                       },
                     ),

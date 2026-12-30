@@ -251,164 +251,172 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isSearching = _searchQuery.trim().isNotEmpty;
     final layout = LayoutBreakpoints.of(context);
     final isShortLandscape = layout == AppLayoutClass.shortLandscape;
-    final isWide = layout != AppLayoutClass.portrait;
+    final layoutIsWide = layout != AppLayoutClass.portrait;
     final scheme = Theme.of(context).colorScheme;
 
-    if (isWide) {
-      return Scaffold(
-        appBar: AppBar(
-          toolbarHeight: LayoutBreakpoints.appBarHeight(context),
-          title: const Text('Settings'),
-        ),
-        body: SafeArea(
-          top: false,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: isShortLandscape ? 220 : 280,
-                child: ListView(
-                  padding: EdgeInsets.all(isShortLandscape ? 8 : 12),
-                  children: [
-                    _buildSearchField(),
-                    SizedBox(height: isShortLandscape ? 8 : 12),
-                    const MyProfileHeaderCard(compact: true),
-                    SizedBox(height: isShortLandscape ? 8 : 12),
-                    if (isSearching)
-                      _buildSearchResultsList(searchResults, isWide: true)
-                    else
-                      for (final cat in SettingsCategory.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Material(
-                            color: _selectedCategory == cat
-                                ? scheme.primaryContainer.withValues(alpha: 0.55)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            child: ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              dense: true,
-                              selected: _selectedCategory == cat,
-                              leading: Icon(
-                                cat.icon,
-                                size: 20,
-                                color: _selectedCategory == cat
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              title: Text(
-                                cat.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      fontWeight: _selectedCategory == cat
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                              ),
-                              subtitle: isShortLandscape
-                                  ? null
-                                  : Text(
-                                      subtitles[cat] ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                              onTap: () {
-                                setState(() {
-                                  _selectedCategory = cat;
-                                  _highlightedSectionId = null;
-                                });
-                                if (_detailScrollCtrl.hasClients) {
-                                  _detailScrollCtrl.jumpTo(0);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 820),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final minMasterDetailWidth = isShortLandscape ? 540.0 : 620.0;
+        final isWide =
+            layoutIsWide && constraints.maxWidth >= minMasterDetailWidth;
+
+        if (isWide) {
+          return Scaffold(
+            appBar: AppBar(
+              toolbarHeight: LayoutBreakpoints.appBarHeight(context),
+              title: const Text('Settings'),
+            ),
+            body: SafeArea(
+              top: false,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: isShortLandscape ? 220 : 280,
                     child: ListView(
-                      controller: _detailScrollCtrl,
-                      padding: EdgeInsets.all(isShortLandscape ? 12 : 20),
+                      padding: EdgeInsets.all(isShortLandscape ? 8 : 12),
                       children: [
-                        SettingsDetailHeader(category: _selectedCategory),
-                        _buildCategoryBody(
-                          _selectedCategory,
-                          highlightedSectionId: _highlightedSectionId,
-                          sectionKeys: _sectionKeys,
-                        ),
-                        const SizedBox(height: 24),
+                        _buildSearchField(),
+                        SizedBox(height: isShortLandscape ? 8 : 12),
+                        const MyProfileHeaderCard(compact: true),
+                        SizedBox(height: isShortLandscape ? 8 : 12),
+                        if (isSearching)
+                          _buildSearchResultsList(searchResults, isWide: true)
+                        else
+                          for (final cat in SettingsCategory.values)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Material(
+                                color: _selectedCategory == cat
+                                    ? scheme.primaryContainer.withValues(alpha: 0.55)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                                child: ListTile(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  dense: true,
+                                  selected: _selectedCategory == cat,
+                                  leading: Icon(
+                                    cat.icon,
+                                    size: 20,
+                                    color: _selectedCategory == cat
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                  title: Text(
+                                    cat.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                          fontWeight: _selectedCategory == cat
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                  ),
+                                  subtitle: isShortLandscape
+                                      ? null
+                                      : Text(
+                                          subtitles[cat] ?? '',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedCategory = cat;
+                                      _highlightedSectionId = null;
+                                    });
+                                    if (_detailScrollCtrl.hasClients) {
+                                      _detailScrollCtrl.jumpTo(0);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
                       ],
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Compact Phone Hub
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _buildSearchField(),
-          const SizedBox(height: 12),
-          if (isSearching)
-            _buildSearchResultsList(searchResults, isWide: false)
-          else ...[
-            const MyProfileHeaderCard(),
-            const SizedBox(height: 14),
-            Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (var i = 0; i < SettingsCategory.values.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    () {
-                      final cat = SettingsCategory.values[i];
-                      return ListTile(
-                        leading: Icon(cat.icon, color: scheme.primary),
-                        title: Text(
-                          cat.title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 820),
+                        child: ListView(
+                          controller: _detailScrollCtrl,
+                          padding: EdgeInsets.all(isShortLandscape ? 12 : 20),
+                          children: [
+                            SettingsDetailHeader(category: _selectedCategory),
+                            _buildCategoryBody(
+                              _selectedCategory,
+                              highlightedSectionId: _highlightedSectionId,
+                              sectionKeys: _sectionKeys,
+                            ),
+                            const SizedBox(height: 24),
+                          ],
                         ),
-                        subtitle: Text(
-                          subtitles[cat] ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openCategoryOnPhone(cat),
-                      );
-                    }(),
-                  ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-          const SizedBox(height: 24),
-        ],
-      ),
+          );
+        }
+
+        // Compact Phone Hub
+        return Scaffold(
+          appBar: AppBar(title: const Text('Settings')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _buildSearchField(),
+              const SizedBox(height: 12),
+              if (isSearching)
+                _buildSearchResultsList(searchResults, isWide: false)
+              else ...[
+                const MyProfileHeaderCard(),
+                const SizedBox(height: 14),
+                Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < SettingsCategory.values.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        () {
+                          final cat = SettingsCategory.values[i];
+                          return ListTile(
+                            leading: Icon(cat.icon, color: scheme.primary),
+                            title: Text(
+                              cat.title,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              subtitles[cat] ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => _openCategoryOnPhone(cat),
+                          );
+                        }(),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -69,8 +69,8 @@ void main() {
     defs = _loadRealDefs(exercises);
   });
 
-  test('all 557 exercises have non-empty instruction steps', () {
-    expect(exercises.length, 557);
+  test('all 561 exercises have non-empty instruction steps', () {
+    expect(exercises.length, 561);
     final missing = <String>[];
     for (final ex in exercises) {
       final entry = instructions[ex.id] as Map<String, dynamic>?;

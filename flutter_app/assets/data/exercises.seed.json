@@ -3544,6 +3544,54 @@
       "sourceFile": "01_quads.csv"
     },
     {
+      "id": "pendulum-squat",
+      "name": "Pendulum Squat",
+      "pattern": "squat",
+      "loadType": "machine",
+      "equipment": [
+        "hack_squat"
+      ],
+      "primaryMuscles": [
+        "quads"
+      ],
+      "secondaryMuscles": [
+        "glutes"
+      ],
+      "stabilises": [],
+      "fatigueCost": 4,
+      "skill": 1,
+      "defaultRIR": 2,
+      "restSeconds": 120,
+      "warmupRequired": true,
+      "unilateral": false,
+      "selectable": true,
+      "isCompound": true,
+      "trackingType": "weight_reps",
+      "scoring": "load",
+      "timeDomain": null,
+      "roundsCapable": false,
+      "repsForTime": false,
+      "kipAllowed": null,
+      "monostructural": false,
+      "skillGate": null,
+      "exerciseFamily": "machine_squat",
+      "jointLoad": [
+        "knee",
+        "hip"
+      ],
+      "position": null,
+      "romBias": "stretch",
+      "angle": null,
+      "gripWidth": null,
+      "gripOrientation": null,
+      "headBias": null,
+      "stability": 1,
+      "repLow": 6,
+      "repHigh": 12,
+      "videoUrl": null,
+      "sourceFile": "01_quads.csv"
+    },
+    {
       "id": "conventional-deadlift",
       "name": "Conventional Deadlift",
       "pattern": "hinge",
@@ -13515,6 +13563,54 @@
       "sourceFile": "07_back.csv"
     },
     {
+      "id": "machine-pullover",
+      "name": "Machine Pullover",
+      "pattern": "pull_v",
+      "loadType": "machine",
+      "equipment": [
+        "lat_pulldown"
+      ],
+      "primaryMuscles": [
+        "lats"
+      ],
+      "secondaryMuscles": [
+        "chest",
+        "triceps"
+      ],
+      "stabilises": [],
+      "fatigueCost": 2,
+      "skill": 1,
+      "defaultRIR": 2,
+      "restSeconds": 75,
+      "warmupRequired": false,
+      "unilateral": false,
+      "selectable": true,
+      "isCompound": false,
+      "trackingType": "weight_reps",
+      "scoring": "load",
+      "timeDomain": null,
+      "roundsCapable": false,
+      "repsForTime": false,
+      "kipAllowed": null,
+      "monostructural": false,
+      "skillGate": null,
+      "exerciseFamily": "pullover",
+      "jointLoad": [
+        "shoulder"
+      ],
+      "position": null,
+      "romBias": "stretch",
+      "angle": null,
+      "gripWidth": null,
+      "gripOrientation": null,
+      "headBias": null,
+      "stability": 1,
+      "repLow": 8,
+      "repHigh": 15,
+      "videoUrl": null,
+      "sourceFile": "07_back.csv"
+    },
+    {
       "id": "overhead-press",
       "name": "Overhead Press",
       "pattern": "push_v",
@@ -21251,6 +21347,55 @@
       "sourceFile": "10_triceps.csv"
     },
     {
+      "id": "seated-dip-machine",
+      "name": "Seated Dip Machine",
+      "pattern": "push_h",
+      "loadType": "machine",
+      "equipment": [
+        "triceps_extension_machine"
+      ],
+      "primaryMuscles": [
+        "triceps"
+      ],
+      "secondaryMuscles": [
+        "chest",
+        "front_delts"
+      ],
+      "stabilises": [],
+      "fatigueCost": 2,
+      "skill": 1,
+      "defaultRIR": 2,
+      "restSeconds": 75,
+      "warmupRequired": false,
+      "unilateral": false,
+      "selectable": true,
+      "isCompound": true,
+      "trackingType": "weight_reps",
+      "scoring": "load",
+      "timeDomain": null,
+      "roundsCapable": false,
+      "repsForTime": false,
+      "kipAllowed": null,
+      "monostructural": false,
+      "skillGate": null,
+      "exerciseFamily": "dip",
+      "jointLoad": [
+        "elbow",
+        "shoulder"
+      ],
+      "position": null,
+      "romBias": null,
+      "angle": null,
+      "gripWidth": null,
+      "gripOrientation": null,
+      "headBias": null,
+      "stability": 1,
+      "repLow": 8,
+      "repHigh": 15,
+      "videoUrl": null,
+      "sourceFile": "10_triceps.csv"
+    },
+    {
       "id": "plank",
       "name": "Plank",
       "pattern": "core",
@@ -23301,6 +23446,53 @@
       "stability": 3,
       "repLow": 12,
       "repHigh": 25,
+      "videoUrl": null,
+      "sourceFile": "11_core.csv"
+    },
+    {
+      "id": "torso-rotation-machine",
+      "name": "Torso Rotation Machine",
+      "pattern": "core",
+      "loadType": "machine",
+      "equipment": [
+        "ab_crunch_machine"
+      ],
+      "primaryMuscles": [
+        "obliques"
+      ],
+      "secondaryMuscles": [
+        "abs"
+      ],
+      "stabilises": [],
+      "fatigueCost": 1,
+      "skill": 1,
+      "defaultRIR": 2,
+      "restSeconds": 60,
+      "warmupRequired": false,
+      "unilateral": true,
+      "selectable": true,
+      "isCompound": false,
+      "trackingType": "weight_reps",
+      "scoring": "load",
+      "timeDomain": null,
+      "roundsCapable": false,
+      "repsForTime": false,
+      "kipAllowed": null,
+      "monostructural": false,
+      "skillGate": null,
+      "exerciseFamily": "rotation",
+      "jointLoad": [
+        "lower_back"
+      ],
+      "position": null,
+      "romBias": null,
+      "angle": null,
+      "gripWidth": null,
+      "gripOrientation": null,
+      "headBias": null,
+      "stability": 1,
+      "repLow": 10,
+      "repHigh": 20,
       "videoUrl": null,
       "sourceFile": "11_core.csv"
     },

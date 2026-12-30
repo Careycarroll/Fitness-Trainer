@@ -135,6 +135,12 @@ void main() {
       LayoutBreakpoints.fromSize(const Size(390, 844)),
       AppLayoutClass.portrait,
     );
+    // Narrow short window (e.g. split-screen or resized desktop) stays portrait
+    // so 2-pane landscape views never crush their detail pane.
+    expect(
+      LayoutBreakpoints.fromSize(const Size(400, 350)),
+      AppLayoutClass.portrait,
+    );
   });
 
   group('S25 Ultra phone landscape (832x384 + left camera cutout)', () {

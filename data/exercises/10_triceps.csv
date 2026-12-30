@@ -37,3 +37,4 @@ Close-Grip EZ-Bar Press,close-grip-ez-bar-press,close_grip_press,strength,push_h
 Reverse-Grip Triceps Pushdown,reverse-grip-triceps-pushdown,pushdown,strength,isolation,triceps,,cable,FALSE,1,2,10,20,45,FALSE,weight_reps,shortened,,,supinated,short,elbow|wrist,,abs,TRUE,
 Reverse-Grip Skullcrusher,reverse-grip-skullcrusher,skullcrusher,strength,isolation,triceps,,ez_bar|bench,FALSE,2,3,8,15,60,FALSE,weight_reps,stretch,flat,,supinated,long,elbow,,abs,FALSE,
 Behind-Head Triceps Extension,behind-head-triceps-extension,skullcrusher,strength,isolation,triceps,,barbell|bench,FALSE,2,3,8,15,60,FALSE,weight_reps,stretch,flat,close,pronated,long,elbow,,abs,FALSE,
+Seated Dip Machine,seated-dip-machine,dip,strength,push_h,triceps,chest|front_delts,triceps_extension_machine,TRUE,2,1,8,15,75,FALSE,weight_reps,,,,,,elbow|shoulder,,,TRUE,

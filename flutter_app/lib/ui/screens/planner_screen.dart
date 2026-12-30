@@ -15,6 +15,7 @@ import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 
 const _uuid = Uuid();
 
@@ -258,14 +259,11 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
       availableDays: pd.availableDays.length >= _daysPerWeek ? pd.availableDays : null,
     );
     if (!mounted) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Scheduled ${allSessions.length} workouts.'),
-        action: SnackBarAction(
-          label: 'View Calendar',
-          onPressed: () => context.go('/'),
-        ),
-      ),
+    showActionSnackBar(
+      messenger,
+      message: 'Scheduled ${allSessions.length} workouts.',
+      actionLabel: 'View Calendar',
+      onAction: () => context.go('/'),
     );
   }
 

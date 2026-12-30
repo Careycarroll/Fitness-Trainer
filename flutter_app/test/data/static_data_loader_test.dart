@@ -23,8 +23,8 @@ void main() {
     final exercises = await loader.loadExercises();
     final instructions = await loader.loadInstructions();
 
-    expect(exercises.length, 557);
-    expect(instructions.length, 557);
+    expect(exercises.length, 561);
+    expect(instructions.length, 561);
     expect(instructions['overhead-squat']?.steps, isNotEmpty);
   });
 }

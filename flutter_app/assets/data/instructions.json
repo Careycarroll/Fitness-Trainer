@@ -2834,6 +2834,16 @@
       ],
       "source": "free-exercise-db"
     },
+    "machine-pullover": {
+      "steps": [
+        "Adjust the seat height so your shoulder joints align directly with the machine's pivot axis, and fasten the seat belt if provided.",
+        "Use the foot lever (if equipped) to bring the arm pad forward, rest your elbows or forearms firmly against the pads, and lightly grip the handles.",
+        "Release the foot lever and allow your arms to travel upward and back under control until you feel a deep stretch through the lats without over-arching your lower back.",
+        "Drive your elbows down and forward in a smooth arc toward your hips, keeping your chest tall and shoulders depressed.",
+        "Pause and squeeze your lats hard at the bottom before controlling the return back to the stretched overhead position."
+      ],
+      "source": "authored"
+    },
     "machine-reverse-fly": {
       "steps": [
         "Adjust the handles so that they are fully to the rear. Make an appropriate weight selection and adjust the seat height so the handles are at shoulder level. Grasp the handles with your hands facing inwards. This will be your starting position.",
@@ -3166,6 +3176,16 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "pendulum-squat": {
+      "steps": [
+        "Step onto the platform with your back pressed flat against the backrest and shoulders firmly under the pads.",
+        "Set your feet shoulder-width apart on the lower-to-middle portion of the footplate with toes slightly turned out, then unrack the safety catch.",
+        "Brace your core and lower slowly into a deep squat along the machine's arc, letting your knees track forward over your toes while keeping your heels flat.",
+        "Pause briefly at the bottom without bouncing or letting your lower back round off the pad.",
+        "Drive smoothly through your midfoot back to the top, stopping just short of locking out your knees."
+      ],
+      "source": "authored"
     },
     "petersen-step-up": {
       "steps": [
@@ -3856,6 +3876,16 @@
         "Repeat for the recommended amount of repetitions."
       ],
       "source": "free-exercise-db"
+    },
+    "seated-dip-machine": {
+      "steps": [
+        "Adjust the seat height so the handles sit around chest level when seated, and fasten the lap belt or position your thighs under the support pad.",
+        "Grip the handles with a neutral or slightly angled grip, brace your core, and keep your shoulders pressed down away from your ears.",
+        "Press the handles smoothly downward until your arms are nearly straight, keeping your elbows tucked close to your sides to emphasize the triceps.",
+        "Pause briefly at the bottom contraction without shrugging your shoulders forward.",
+        "Control the handles back up until your elbows reach roughly 90 degrees or a comfortable stretch, keeping constant tension throughout the set."
+      ],
+      "source": "authored"
     },
     "seated-dumbbell-press": {
       "steps": [
@@ -4996,6 +5026,16 @@
         "Pull your toes up toward your shins as far as you can.",
         "Hold the top briefly, then lower under control.",
         "This trains the front of the shin, the antagonist to the calf. Walk your feet further out to make it harder."
+      ],
+      "source": "authored"
+    },
+    "torso-rotation-machine": {
+      "steps": [
+        "Select a moderate weight, set the rotating cam to your desired starting side, and kneel or sit squarely on the pad with your knees anchored securely.",
+        "Grip the handles and brace your chest or forearms firmly against the upper pad so your upper body stays fixed in place.",
+        "Keeping your shoulders square and spine tall, rotate your lower body smoothly through the waist by contracting your obliques.",
+        "Pause briefly at the end of your comfortable range of motion without twisting aggressively through the lower back.",
+        "Control the return back to the starting position without letting the weight stack slam; complete all reps on one side before switching the cam to the opposite side."
       ],
       "source": "authored"
     },

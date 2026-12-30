@@ -23,6 +23,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/weekly_digest_provider.dart';
 import '../../services/audio_cue_service.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 import '../widgets/calendar/month_calendar_card.dart';
 import '../widgets/calendar/session_summary_card.dart';
 import '../widgets/dashboard/goals_and_reports_sheet.dart';
@@ -343,18 +344,12 @@ class LogHomeScreen extends ConsumerWidget {
                                         .applyReEntryRamp();
                                     ref.read(dismissedWelcomeBackDateProvider.notifier).state =
                                         todayIso;
-                                    messenger.clearSnackBars();
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        duration: const Duration(seconds: 5),
-                                        content: Text(
+                                    showActionSnackBar(
+                                      messenger,
+                                      message:
                                           'Applied re-entry ramp (${res.updatedSets} scaled, ${res.trimmedSets} trimmed).',
-                                        ),
-                                        action: SnackBarAction(
-                                          label: 'Undo',
-                                          onPressed: res.undo,
-                                        ),
-                                      ),
+                                      actionLabel: 'Undo',
+                                      onAction: res.undo,
                                     );
                                   } else {
                                     messenger.showSnackBar(
@@ -663,24 +658,18 @@ class LogHomeScreen extends ConsumerWidget {
     final repo = ref.read(dataRepositoryProvider);
     await repo.rescheduleSession(session.id, targetIso);
     ref.read(selectedDateProvider.notifier).state = targetDate;
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text(
+    showActionSnackBar(
+      messenger,
+      message:
           'Moved "${session.title}" to ${DateFormat('EEE, MMM d').format(targetDate)}',
-        ),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            repo.rescheduleSession(session.id, previousDate);
-            final prevDt = DateTime.tryParse(previousDate);
-            if (prevDt != null) {
-              ref.read(selectedDateProvider.notifier).state = prevDt;
-            }
-          },
-        ),
-      ),
+      actionLabel: 'Undo',
+      onAction: () {
+        repo.rescheduleSession(session.id, previousDate);
+        final prevDt = DateTime.tryParse(previousDate);
+        if (prevDt != null) {
+          ref.read(selectedDateProvider.notifier).state = prevDt;
+        }
+      },
     );
   }
 
@@ -824,16 +813,11 @@ class LogHomeScreen extends ConsumerWidget {
     if (confirmed != true) return;
     final repo = ref.read(dataRepositoryProvider);
     await repo.softDeleteSession(session.id);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text('Moved "${session.title}" to Recently Deleted.'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => repo.restoreSession(session.id),
-        ),
-      ),
+    showActionSnackBar(
+      messenger,
+      message: 'Moved "${session.title}" to Recently Deleted.',
+      actionLabel: 'Undo',
+      onAction: () => repo.restoreSession(session.id),
     );
   }
 
@@ -1008,14 +992,11 @@ class LogHomeScreen extends ConsumerWidget {
     );
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Saved template "$chosenName" (${exIds.length} exercises).'),
-          action: SnackBarAction(
-            label: 'Templates',
-            onPressed: () => context.go('/templates'),
-          ),
-        ),
+      showActionSnackBar(
+        ScaffoldMessenger.of(context),
+        message: 'Saved template "$chosenName" (${exIds.length} exercises).',
+        actionLabel: 'Templates',
+        onAction: () => context.go('/templates'),
       );
     }
   }

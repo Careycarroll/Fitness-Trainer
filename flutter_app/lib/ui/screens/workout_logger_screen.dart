@@ -17,6 +17,7 @@ import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/gym_hud_service.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/common/action_snackbar.dart';
 import '../widgets/logger/add_exercise_sheet.dart';
 import '../widgets/logger/busy_gym_sheet.dart';
 import '../widgets/logger/card_mode_view.dart';
@@ -130,13 +131,11 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         setState(() => _focusedIndex = _focusedIndex - 1);
       }
     }
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: const Text('Set removed'),
-        action: SnackBarAction(label: 'Undo', onPressed: undo),
-      ),
+    showActionSnackBar(
+      messenger,
+      message: 'Set removed',
+      actionLabel: 'Undo',
+      onAction: undo,
     );
   }
 
@@ -435,19 +434,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         final undo = await ctrl
                             .applyAutoregulationSuggestion(pendingAuto);
-                        messenger.clearSnackBars();
-                        messenger.showSnackBar(
-                          SnackBar(
-                            duration: const Duration(seconds: 5),
-                            content: Text(
+                        showActionSnackBar(
+                          messenger,
+                          message:
                               'Updated ${pendingAuto.affectedSetCount} '
                               '${pendingAuto.exerciseName} set(s).',
-                            ),
-                            action: SnackBarAction(
-                              label: 'Undo',
-                              onPressed: undo,
-                            ),
-                          ),
+                          actionLabel: 'Undo',
+                          onAction: undo,
                         );
                       },
                       child: const Text('Apply'),
@@ -700,13 +693,11 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         onDeleteBlock: (blk, blkSets) async {
                           final messenger = ScaffoldMessenger.of(context);
                           final undo = await ctrl.deleteBlockWithUndo(blk, blkSets);
-                          messenger.clearSnackBars();
-                          messenger.showSnackBar(
-                            SnackBar(
-                              duration: const Duration(seconds: 5),
-                              content: Text('Deleted "${blk.title ?? 'Block'}"'),
-                              action: SnackBarAction(label: 'Undo', onPressed: undo),
-                            ),
+                          showActionSnackBar(
+                            messenger,
+                            message: 'Deleted "${blk.title ?? 'Block'}"',
+                            actionLabel: 'Undo',
+                            onAction: undo,
                           );
                         },
                         onAddExercise: () =>
@@ -909,16 +900,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
         await ref.read(readinessProvider.notifier).saveCheckIn(result.checkIn);
         if (result.applyScaling) {
           final scaled = await ctrl.applyReadinessScaling(result.plan);
-          messenger.clearSnackBars();
-          messenger.showSnackBar(
-            SnackBar(
-              duration: const Duration(seconds: 5),
-              content: Text(
+          showActionSnackBar(
+            messenger,
+            message:
                 'Applied ${result.plan.label}: ${scaled.updatedSets} scaled'
                 '${scaled.trimmedSets > 0 ? ', ${scaled.trimmedSets} trimmed' : ''}',
-              ),
-              action: SnackBarAction(label: 'Undo', onPressed: scaled.undo),
-            ),
+            actionLabel: 'Undo',
+            onAction: scaled.undo,
           );
         }
       },
@@ -972,18 +960,12 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
     if (swapTo != null && focusedSet != null && focusedEx != null) {
       final prevEx = focusedEx;
       await ctrl.swapExercise(focusedSet.blockId, focusedEx.id, swapTo);
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: Text(
+      showActionSnackBar(
+        messenger,
+        message:
             'Flagged ${result.joints.join(', ').replaceAll('_', ' ')} & swapped to ${swapTo.name}',
-          ),
-          action: SnackBarAction(
-            label: 'Undo Swap',
-            onPressed: () => ctrl.swapExercise(focusedSet.blockId, swapTo.id, prevEx),
-          ),
-        ),
+        actionLabel: 'Undo Swap',
+        onAction: () => ctrl.swapExercise(focusedSet.blockId, swapTo.id, prevEx),
       );
     } else {
       final durLabel = result.days == null ? 'until cleared' : 'for ${result.days}d';
@@ -1024,15 +1006,13 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
       onApply: (actions) async {
         final res = await ctrl.applyBusyGymReroute(actions);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              duration: const Duration(seconds: 5),
-              content: Text(
+          showActionSnackBar(
+            ScaffoldMessenger.of(context),
+            message:
                 'Re-routed ${res.swappedExercises + res.deferredBlocks} '
                 '(${res.swappedExercises} swapped, ${res.deferredBlocks} deferred)',
-              ),
-              action: SnackBarAction(label: 'Undo', onPressed: res.undo),
-            ),
+            actionLabel: 'Undo',
+            onAction: res.undo,
           );
         }
       },
@@ -1063,19 +1043,20 @@ class _WorkoutLoggerScreenState extends ConsumerState<WorkoutLoggerScreen> {
                         snapshot.projectedZone == FatigueZone.overBudget,
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    duration: const Duration(seconds: 5),
-                    content: Text(
-                      result.trimmedSets > 0
-                          ? 'Trimmed ${result.trimmedSets} set${result.trimmedSets == 1 ? '' : 's'} from over-limit lifts.'
-                          : 'No trimmable working sets remain.',
-                    ),
-                    action: result.trimmedSets > 0
-                        ? SnackBarAction(label: 'Undo', onPressed: result.undo)
-                        : null,
-                  ),
-                );
+                final messenger = ScaffoldMessenger.of(context);
+                if (result.trimmedSets > 0) {
+                  showActionSnackBar(
+                    messenger,
+                    message:
+                        'Trimmed ${result.trimmedSets} set${result.trimmedSets == 1 ? '' : 's'} from over-limit lifts.',
+                    actionLabel: 'Undo',
+                    onAction: result.undo,
+                  );
+                } else {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('No trimmable working sets remain.')),
+                  );
+                }
               }
             }
           : null,

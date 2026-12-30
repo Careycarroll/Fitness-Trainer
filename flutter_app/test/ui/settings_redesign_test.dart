@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:fitness_trainer/data/assets/exercise_def.dart';
 import 'package:fitness_trainer/data/db/app_database.dart';
@@ -260,6 +261,44 @@ void main() {
 
     expect(find.text('BYOK AI Coach (Optional)'), findsOneWidget);
     expect(find.textContaining('Local-First Privacy:'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Narrow short window falls back to compact hub without ExpansionTile overflow', (tester) async {
+    tester.view.physicalSize = const Size(400, 350);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.runAsync(
+      () => db.into(db.equipmentProfiles).insert(
+            EquipmentProfilesCompanion.insert(
+              id: 'commercial-gym',
+              name: 'Commercial Gym',
+              availableJson: const Value('["barbell","dumbbell"]'),
+              isActive: const Value(true),
+            ),
+          ),
+    );
+
+    await tester.pumpWidget(_wrapSettings(db));
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Profile'), findsOneWidget);
+    await tester.tap(find.text('Gyms & Equipment'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Free Weights & Bars'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Free Weights & Bars'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
