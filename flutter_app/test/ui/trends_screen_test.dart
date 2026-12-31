@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:fitness_trainer/data/db/app_database.dart';
 import 'package:fitness_trainer/providers/app_providers.dart';
 import 'package:fitness_trainer/ui/screens/trends_screen.dart';
+import 'package:fitness_trainer/ui/widgets/trends/distribution_charts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,5 +56,38 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('TrendDonutChart wraps legend without overflow for 12+ muscles', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(16),
+            child: TrendDonutChart(
+              data: {
+                'chest': 3,
+                'lats': 17,
+                'mid_back': 14,
+                'quads': 6,
+                'hamstrings': 4,
+                'glutes': 9,
+                'calves': 1,
+                'front_delts': 7,
+                'rear_delts': 6,
+                'biceps': 18,
+                'triceps': 4,
+                'abs': 3,
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('mid back: 14'), findsOneWidget);
+    expect(find.text('front delts: 7'), findsOneWidget);
   });
 }

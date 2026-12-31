@@ -431,58 +431,92 @@ class TrendDonutChart extends StatelessWidget {
     if (entries.isEmpty) return const SizedBox(height: 120, child: Center(child: Text('No distribution data.')));
     final total = entries.fold<double>(0, (s, e) => s + e.value).clamp(1.0, double.infinity);
     const colors = [Color(0xFF4C9AFF), Color(0xFF3FB950), Color(0xFFF0B429), Color(0xFFFF8C42), Color(0xFFB388FF)];
+
+    final pie = PieChart(
+      PieChartData(
+        pieTouchData: PieTouchData(enabled: true),
+        centerSpaceRadius: 34,
+        sections: [
+          for (var i = 0; i < entries.length; i++)
+            () {
+              final pct = (entries[i].value / total) * 100.0;
+              return PieChartSectionData(
+                value: entries[i].value,
+                color: colors[i % colors.length],
+                title: showLabels ? '${pct.round()}%' : '',
+                titleStyle: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+                radius: 26,
+              );
+            }(),
+        ],
+      ),
+    );
+
+    Widget legendItem(int i) {
+      final label = entries[i].key.replaceAll('_', ' ');
+      final count = entries[i].value.round();
+      final pct = ((entries[i].value / total) * 100).round();
+      return Tooltip(
+        message: '$label: $count ($pct%)',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: colors[i % colors.length],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$label: $count',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (entries.length > 5) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: height, child: pie),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [for (var i = 0; i < entries.length; i++) legendItem(i)],
+          ),
+        ],
+      );
+    }
+
     return SizedBox(
       height: height,
       child: Row(
         children: [
-          Expanded(
-            child: PieChart(
-              PieChartData(
-                pieTouchData: PieTouchData(enabled: true),
-                centerSpaceRadius: 34,
-                sections: [
-                  for (var i = 0; i < entries.length; i++)
-                    () {
-                      final pct = (entries[i].value / total) * 100.0;
-                      return PieChartSectionData(
-                        value: entries[i].value,
-                        color: colors[i % colors.length],
-                        title: showLabels ? '${pct.round()}%' : '',
-                        titleStyle: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                        radius: 26,
-                      );
-                    }(),
-                ],
-              ),
-            ),
-          ),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < entries.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Tooltip(
-                    message:
-                        '${entries[i].key}: ${entries[i].value.round()} (${((entries[i].value / total) * 100).round()}%)',
-                    child: Row(
-                      children: [
-                        Container(width: 10, height: 10, color: colors[i % colors.length]),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${entries[i].key}: ${entries[i].value.round()}',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
+          Expanded(child: pie),
+          const SizedBox(width: 8),
+          SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < entries.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: legendItem(i),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
