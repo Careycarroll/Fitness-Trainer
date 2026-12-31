@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../data/assets/exercise_def.dart';
 import '../../data/db/app_database.dart';
 import '../../engine/engine_defs.dart';
 import '../../engine/engine_models.dart';
@@ -15,7 +16,9 @@ import '../../providers/feature_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../theme/layout_breakpoints.dart';
+import '../widgets/catalog/exercise_detail_sheet.dart';
 import '../widgets/common/action_snackbar.dart';
+import '../widgets/logger/swap_exercise_sheet.dart';
 
 const _uuid = Uuid();
 
@@ -219,6 +222,128 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
       _preview = prog;
       _selectedWeekIdx = 0;
     });
+  }
+
+  Future<void> _swapPreviewExercise(
+    int sessionIdx,
+    int blockIdx,
+    int itemIdx,
+    GeneratedSetSpec item,
+    ExerciseDef target,
+  ) async {
+    final prog = _preview;
+    if (prog == null) return;
+    final prefs = ref.read(appPreferencesProvider);
+    final activeProfile = ref.read(activeProfileProvider);
+    final availableEquip = _decodeAvailableEquipment(activeProfile) ??
+        (widget.defs.equipmentProfiles.isNotEmpty
+            ? widget.defs.equipmentProfiles.first.available.toSet()
+            : const <String>{});
+
+    final replacement = await showSwapExerciseSheet(
+      context,
+      target: target,
+      catalog: widget.defs.exercises.where((e) => e.selectable),
+      availableEquipment: {...availableEquip, 'bodyweight'},
+      avoidJoints: prefs.effectiveAvoidJoints,
+      unit: prefs.weightUnit,
+    );
+    if (replacement == null || !mounted) return;
+
+    final exMap = {for (final e in widget.defs.exercises) e.id: e};
+    final updatedWeeks = <GeneratedWeek>[];
+    for (final w in prog.weeks) {
+      final updatedSessions = <GeneratedSession>[];
+      for (var sIdx = 0; sIdx < w.sessions.length; sIdx++) {
+        final s = w.sessions[sIdx];
+        if (sIdx != sessionIdx) {
+          updatedSessions.add(s);
+          continue;
+        }
+        final updatedBlocks = <GeneratedBlock>[];
+        for (var bIdx = 0; bIdx < s.blocks.length; bIdx++) {
+          final b = s.blocks[bIdx];
+          if (bIdx != blockIdx) {
+            updatedBlocks.add(b);
+            continue;
+          }
+          final updatedItems = <GeneratedSetSpec>[];
+          for (var iIdx = 0; iIdx < b.items.length; iIdx++) {
+            final it = b.items[iIdx];
+            if (iIdx == itemIdx && it.exerciseId == item.exerciseId) {
+              final isTime = replacement.trackingType == 'time';
+              updatedItems.add(
+                GeneratedSetSpec(
+                  exerciseId: replacement.id,
+                  exerciseName: replacement.name,
+                  trackingType: replacement.trackingType,
+                  setCount: it.setCount,
+                  reps: isTime ? null : (it.reps ?? 10),
+                  durationSec: isTime ? (it.durationSec ?? 45) : null,
+                  restSec: it.restSec,
+                  rir: it.rir,
+                  intensityPct: it.intensityPct,
+                  isAmrap: it.isAmrap,
+                  setRamps: it.setRamps,
+                ),
+              );
+            } else {
+              updatedItems.add(it);
+            }
+          }
+          updatedBlocks.add(
+            GeneratedBlock(
+              blockType: b.blockType,
+              title: b.title,
+              timeCapSec: b.timeCapSec,
+              roundsTarget: b.roundsTarget,
+              items: updatedItems,
+            ),
+          );
+        }
+        updatedSessions.add(
+          GeneratedSession(
+            dayLabel: s.dayLabel,
+            blocks: updatedBlocks,
+            estimatedMinutes: s.estimatedMinutes,
+          ),
+        );
+      }
+      final recomputedVol = w.volume.isNotEmpty
+          ? PlannerEngine.computeWeeklyVolume(
+              updatedSessions,
+              exMap,
+              widget.defs.landmarks,
+            )
+          : w.volume;
+      final recomputedConcerns = w.volume.isNotEmpty
+          ? PlannerEngine.volumeConcerns(recomputedVol)
+          : w.volumeConcerns;
+      updatedWeeks.add(
+        GeneratedWeek(
+          week: w.week,
+          isDeload: w.isDeload,
+          sessions: updatedSessions,
+          volume: recomputedVol,
+          volumeConcerns: recomputedConcerns,
+          phaseLabel: w.phaseLabel,
+          targetVolumeRatio: w.targetVolumeRatio,
+        ),
+      );
+    }
+
+    setState(() {
+      _preview = GeneratedProgram(
+        styleId: prog.styleId,
+        styleName: prog.styleName,
+        splitId: prog.splitId,
+        splitName: prog.splitName,
+        weeks: updatedWeeks,
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Swapped ${item.exerciseName} → ${replacement.name}')),
+    );
   }
 
   Future<void> _schedule() async {
@@ -475,26 +600,66 @@ class _ProgramBuilderTabState extends ConsumerState<_ProgramBuilderTab> {
             ),
           ),
         const SizedBox(height: 8),
-        for (final sess in week.sessions)
-          Card(
-            child: ExpansionTile(
-              title: Text(sess.dayLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${sess.blocks.length} blocks'),
-              children: [
-                for (final blk in sess.blocks)
-                  for (final item in blk.items)
-                    ListTile(
-                      dense: true,
-                      title: Text(item.exerciseName),
-                      subtitle: Text(
-                        item.reps != null
-                            ? '${item.setCount} × ${item.reps} @ RIR ${item.rir}'
-                            : '${item.setCount} × ${item.durationSec ?? 30}s',
-                      ),
-                    ),
-              ],
-            ),
-          ),
+        ...() {
+          final exMap = {for (final e in widget.defs.exercises) e.id: e};
+          return [
+            for (var sIdx = 0; sIdx < week.sessions.length; sIdx++)
+              Card(
+                child: ExpansionTile(
+                  title: Text(
+                    week.sessions[sIdx].dayLabel,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text('${week.sessions[sIdx].blocks.length} blocks'),
+                  children: [
+                    for (var bIdx = 0; bIdx < week.sessions[sIdx].blocks.length; bIdx++)
+                      for (var iIdx = 0; iIdx < week.sessions[sIdx].blocks[bIdx].items.length; iIdx++)
+                        () {
+                          final item = week.sessions[sIdx].blocks[bIdx].items[iIdx];
+                          final ex = exMap[item.exerciseId];
+                          return ListTile(
+                            dense: true,
+                            title: Text(item.exerciseName),
+                            subtitle: Text(
+                              item.reps != null
+                                  ? '${item.setCount} × ${item.reps} @ RIR ${item.rir}'
+                                  : '${item.setCount} × ${item.durationSec ?? 30}s',
+                            ),
+                            onTap: ex != null
+                                ? () => showExerciseDetailSheet(context, ex)
+                                : null,
+                            trailing: ex == null
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Exercise Info',
+                                        icon: const Icon(Icons.info_outline, size: 20),
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => showExerciseDetailSheet(context, ex),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Swap Exercise',
+                                        icon: const Icon(Icons.swap_horiz, size: 20),
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => _swapPreviewExercise(
+                                          sIdx,
+                                          bIdx,
+                                          iIdx,
+                                          item,
+                                          ex,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          );
+                        }(),
+                  ],
+                ),
+              ),
+          ];
+        }(),
         const SizedBox(height: 12),
         FilledButton.icon(
           icon: const Icon(Icons.event_available),
@@ -597,6 +762,88 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
       avoidJoints: prefs.effectiveAvoidJoints,
     );
     setState(() => _generated = res);
+  }
+
+  Future<void> _swapWodExercise(
+    int blockIdx,
+    int itemIdx,
+    GeneratedSetSpec item,
+    ExerciseDef target,
+  ) async {
+    final current = _generated;
+    if (current == null) return;
+    final prefs = ref.read(appPreferencesProvider);
+    final activeProfile = ref.read(activeProfileProvider);
+    final availableEquip = _decodeAvailableEquipment(activeProfile) ??
+        (widget.defs.equipmentProfiles.isNotEmpty
+            ? widget.defs.equipmentProfiles.first.available.toSet()
+            : const <String>{});
+
+    final replacement = await showSwapExerciseSheet(
+      context,
+      target: target,
+      catalog: widget.defs.exercises.where((e) => e.selectable),
+      availableEquipment: {...availableEquip, 'bodyweight'},
+      avoidJoints: prefs.effectiveAvoidJoints,
+      unit: prefs.weightUnit,
+    );
+    if (replacement == null || !mounted) return;
+
+    final sess = current.$1;
+    final updatedBlocks = <GeneratedBlock>[];
+    for (var bIdx = 0; bIdx < sess.blocks.length; bIdx++) {
+      final b = sess.blocks[bIdx];
+      if (bIdx != blockIdx) {
+        updatedBlocks.add(b);
+        continue;
+      }
+      final updatedItems = <GeneratedSetSpec>[];
+      for (var iIdx = 0; iIdx < b.items.length; iIdx++) {
+        final it = b.items[iIdx];
+        if (iIdx == itemIdx) {
+          updatedItems.add(
+            GeneratedSetSpec(
+              exerciseId: replacement.id,
+              exerciseName: replacement.name,
+              trackingType: it.trackingType,
+              setCount: it.setCount,
+              reps: it.reps,
+              durationSec: it.durationSec,
+              restSec: it.restSec,
+              rir: it.rir,
+              intensityPct: it.intensityPct,
+              isAmrap: it.isAmrap,
+              setRamps: it.setRamps,
+            ),
+          );
+        } else {
+          updatedItems.add(it);
+        }
+      }
+      updatedBlocks.add(
+        GeneratedBlock(
+          blockType: b.blockType,
+          title: b.title,
+          timeCapSec: b.timeCapSec,
+          roundsTarget: b.roundsTarget,
+          items: updatedItems,
+        ),
+      );
+    }
+
+    setState(() {
+      _generated = (
+        GeneratedSession(
+          dayLabel: sess.dayLabel,
+          blocks: updatedBlocks,
+          estimatedMinutes: sess.estimatedMinutes,
+        ),
+        current.$2,
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Swapped ${item.exerciseName} → ${replacement.name}')),
+    );
   }
 
   Future<void> _startNow() async {
@@ -751,7 +998,9 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                     ),
                     for (var iIdx = 0; iIdx < _generated!.$1.blocks[bIdx].items.length; iIdx++) ...[
                       () {
+                        final exMap = {for (final e in widget.defs.exercises) e.id: e};
                         final item = _generated!.$1.blocks[bIdx].items[iIdx];
+                        final ex = exMap[item.exerciseId];
                         final detail = item.reps != null
                             ? '${item.setCount}×${item.reps}'
                             : item.restSec > 0
@@ -772,10 +1021,37 @@ class _DailyWodTabState extends ConsumerState<_DailyWodTab> {
                             ),
                           ),
                           title: Text(item.exerciseName),
-                          trailing: Text(
+                          subtitle: Text(
                             detail,
                             style: Theme.of(context).textTheme.labelMedium,
                           ),
+                          onTap: ex != null
+                              ? () => showExerciseDetailSheet(context, ex)
+                              : null,
+                          trailing: ex == null
+                              ? null
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Exercise Info',
+                                      icon: const Icon(Icons.info_outline, size: 18),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => showExerciseDetailSheet(context, ex),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Swap Exercise',
+                                      icon: const Icon(Icons.swap_horiz, size: 18),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _swapWodExercise(
+                                        bIdx,
+                                        iIdx,
+                                        item,
+                                        ex,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                         );
                       }(),
                     ],
