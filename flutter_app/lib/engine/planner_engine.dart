@@ -79,9 +79,12 @@ class PlannerEngine {
         : chooseSplit(defs.splits, request.daysPerWeek, style);
 
     final effectiveEquip = {...availableEquip, 'bodyweight'};
+    final primaryAnchorPool = style.primaryLifts.values.expand((v) => v).toSet();
     final domainCatalog = defs.exercises.where((ex) {
       if (!ex.selectable) return false;
-      if (ex.skill > request.skillLevel) return false;
+      if (ex.skill > request.skillLevel && !primaryAnchorPool.contains(ex.id)) {
+        return false;
+      }
       if (ex.jointLoad.any(request.avoidJoints.contains)) return false;
       if (!ex.equipment.every(effectiveEquip.contains)) return false;
       return switch (style.domain) {
@@ -136,8 +139,10 @@ class PlannerEngine {
       final usedInWeek = <String>{};
       final usedPrimaryAnchorsInWeek = <String>{};
       final primaryAnchorByPattern = <String, String>{};
+      final anchorSlotByPattern = <String, int>{};
       if (style.domain == 'load' && style.primaryLifts.isNotEmpty) {
         final domainIds = {for (final e in domainCatalog) e.id};
+        // First pass: register patterns that lead a day (pIdx == 0)
         for (final day in split.days) {
           if (day.patterns.isEmpty) continue;
           final primaryPattern = day.patterns.first;
@@ -149,6 +154,29 @@ class PlannerEngine {
               .firstWhere((id) => domainIds.contains(id), orElse: () => null);
           if (chosenAnchor != null) {
             primaryAnchorByPattern[primaryPattern] = chosenAnchor;
+            anchorSlotByPattern[primaryPattern] = 0;
+          }
+        }
+        // Second pass: for splits where a competition pattern only appears at pIdx > 0
+        // (e.g., push_h on full-body-3 / full-body-2, or hinge/push_h on full-body-1)
+        for (final entry in style.primaryLifts.entries) {
+          final pattern = entry.key;
+          if (primaryAnchorByPattern.containsKey(pattern)) continue;
+          if (entry.value.isEmpty) continue;
+          int? earliestSlot;
+          for (final day in split.days) {
+            final idx = day.patterns.indexOf(pattern);
+            if (idx >= 0 && (earliestSlot == null || idx < earliestSlot)) {
+              earliestSlot = idx;
+            }
+          }
+          if (earliestSlot == null) continue;
+          final chosenAnchor = entry.value
+              .cast<String?>()
+              .firstWhere((id) => domainIds.contains(id), orElse: () => null);
+          if (chosenAnchor != null) {
+            primaryAnchorByPattern[pattern] = chosenAnchor;
+            anchorSlotByPattern[pattern] = earliestSlot;
           }
         }
       }
@@ -182,12 +210,14 @@ class PlannerEngine {
               isDeload,
               request.liftVariance,
               rng,
+              skillLevel: request.skillLevel,
               enableMesocycleRamp: request.enableMesocycleRamp,
               rampProgress: rampProgress,
               known1RmKg: request.known1RmKg,
               weightUnit: request.weightUnit,
               plateIncrement: request.plateIncrement,
               primaryAnchorByPattern: primaryAnchorByPattern,
+              anchorSlotByPattern: anchorSlotByPattern,
               usedPrimaryAnchorsInWeek: usedPrimaryAnchorsInWeek,
             ),
         };
@@ -244,12 +274,14 @@ class PlannerEngine {
     bool isDeload,
     int liftVariance,
     SeededRng rng, {
+    int skillLevel = 2,
     bool enableMesocycleRamp = true,
     double rampProgress = 0.0,
     Map<String, double> known1RmKg = const {},
     String weightUnit = 'lb',
     double plateIncrement = 5.0,
     Map<String, String> primaryAnchorByPattern = const {},
+    Map<String, int> anchorSlotByPattern = const {},
     Set<String>? usedPrimaryAnchorsInWeek,
   }) {
     var fatigueUsed = 0;
@@ -260,7 +292,7 @@ class PlannerEngine {
     final baseSets = style.setsPerMainLift != null
         ? (style.setsPerMainLift!.min + style.setsPerMainLift!.max) ~/ 2
         : 3;
-    final intensity = style.intensityBand != null
+    final baseIntensity = style.intensityBand != null
         ? (((style.intensityBand!.min + style.intensityBand!.max) / 2.0) * 100).round()
         : 75;
 
@@ -269,6 +301,9 @@ class PlannerEngine {
       final pattern = day.patterns[pIdx];
       final emphasis = style.patternEmphasis[pattern] ?? 0.5;
       if (emphasis <= 0.0) continue;
+
+      final targetSlot = anchorSlotByPattern[pattern];
+      final isAnchorTargetSlot = targetSlot != null && pIdx == targetSlot;
 
       final reservedAnchors = usedPrimaryAnchorsInWeek != null
           ? primaryAnchorByPattern.values
@@ -281,7 +316,7 @@ class PlannerEngine {
         final sessionRepeatPenalty = usedInSession.contains(ex.id) ? 10 : 0;
         final repeatPenalty = usedInWeek.contains(ex.id) ? 3 : 0;
         final reservedAnchorPenalty =
-            (pIdx > 0 && reservedAnchors.contains(ex.id)) ? 20 : 0;
+            (!isAnchorTargetSlot && reservedAnchors.contains(ex.id)) ? 20 : 0;
         final mrvPrimaryHit = ex.primaryMuscles.any((m) {
           final lm = landmarks[m];
           return lm != null && (weeklyMuscleSets[m] ?? 0.0) >= lm.mrv;
@@ -298,12 +333,17 @@ class PlannerEngine {
             mrvPenalty;
       }
 
-      final fresh = catalog
-          .where((ex) => ex.pattern == pattern && !usedInSession.contains(ex.id))
+      // Non-pinned slots still strictly obey requested skillLevel.
+      final skillEligible = catalog
+          .where((ex) => ex.pattern == pattern && ex.skill <= skillLevel)
           .toList();
-      final candidates = (fresh.isNotEmpty
-              ? fresh
-              : catalog.where((ex) => ex.pattern == pattern).toList())
+      final patternPool = skillEligible.isNotEmpty
+          ? skillEligible
+          : catalog.where((ex) => ex.pattern == pattern).toList();
+      final fresh = patternPool
+          .where((ex) => !usedInSession.contains(ex.id))
+          .toList();
+      final candidates = (fresh.isNotEmpty ? fresh : patternPool)
         ..sort((a, b) => scoreCandidate(b).compareTo(scoreCandidate(a)));
 
       final int poolSize;
@@ -315,12 +355,13 @@ class PlannerEngine {
         poolSize = ((liftVariance / 100.0) * 8.0).round().clamp(2, 10);
       }
 
-      final anchorId = pIdx == 0 ? primaryAnchorByPattern[pattern] : null;
+      final anchorId = isAnchorTargetSlot ? primaryAnchorByPattern[pattern] : null;
       final shouldPinAnchor = anchorId != null &&
+          !usedInSession.contains(anchorId) &&
           (usedPrimaryAnchorsInWeek == null ||
               !usedPrimaryAnchorsInWeek.contains(anchorId));
       final pinned = shouldPinAnchor
-          ? candidates
+          ? catalog
               .cast<ExerciseDef?>()
               .firstWhere((ex) => ex?.id == anchorId, orElse: () => null)
           : null;
@@ -330,7 +371,7 @@ class PlannerEngine {
         usedPrimaryAnchorsInWeek.add(pinned.id);
       }
 
-      final isMain = pIdx < 2 && chosen.isCompound;
+      final isMain = pinned != null || (pIdx < 2 && chosen.isCompound);
       final rawSets = isMain
           ? baseSets
           : math.max(2, (baseSets * (1.0 - style.accessoryRatio * 0.4)).round());
@@ -371,10 +412,30 @@ class PlannerEngine {
         }
       }
 
-      final reps = isMain ? repMin + ((repMax - repMin) ~/ 3) : (repMin + repMax) ~/ 2;
-      final rir = isDeload
-          ? math.min(4, chosen.defaultRIR + 2)
-          : math.max(1, chosen.defaultRIR - (weekIdx ~/ 2));
+      final int reps;
+      final int rir;
+      final int intensity;
+      if (pinned != null && skillLevel <= 1) {
+        // Beginner competition lifts: prioritize form with lighter %1RM, higher RIR, top of rep range.
+        reps = repMax;
+        rir = isDeload
+            ? 4
+            : math.min(3, math.max(2, chosen.defaultRIR + 1 - (weekIdx ~/ 2)));
+        intensity = (baseIntensity - 10).clamp(65, 80);
+      } else if (pinned != null && skillLevel == 2) {
+        // Intermediate competition lifts: balanced form + progressive load.
+        reps = repMin + ((repMax - repMin) * 2 ~/ 3);
+        rir = isDeload
+            ? math.min(4, chosen.defaultRIR + 2)
+            : math.max(1, chosen.defaultRIR - (weekIdx ~/ 2));
+        intensity = (baseIntensity - 4).clamp(70, 88);
+      } else {
+        reps = isMain ? repMin + ((repMax - repMin) ~/ 3) : (repMin + repMax) ~/ 2;
+        rir = isDeload
+            ? math.min(4, chosen.defaultRIR + 2)
+            : math.max(1, chosen.defaultRIR - (weekIdx ~/ 2));
+        intensity = baseIntensity;
+      }
       final rest = isMain
           ? (style.restSeconds?.main ?? chosen.restSeconds)
           : (style.restSeconds?.accessory ?? chosen.restSeconds);

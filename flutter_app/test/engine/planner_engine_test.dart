@@ -203,6 +203,8 @@ void main() {
       var totalProgramsChecked = 0;
 
       for (final style in defs.styles) {
+        final primaryAnchorIds =
+            style.primaryLifts.values.expand((v) => v).toSet();
         for (final days in const [2, 3, 4, 5, 6]) {
           for (final entry in gymScenarios.entries) {
             final gymName = entry.key;
@@ -245,8 +247,10 @@ void main() {
                 for (final item in items) {
                   final ex = exMap[item.exerciseId];
                   expect(ex, isNotNull, reason: 'Unknown exerciseId ${item.exerciseId}');
-                  expect(ex!.skill, lessThanOrEqualTo(2),
-                      reason: '${ex.id} exceeds requested skillLevel 2');
+                  if (!primaryAnchorIds.contains(ex!.id)) {
+                    expect(ex.skill, lessThanOrEqualTo(2),
+                        reason: '${ex.id} exceeds requested skillLevel 2');
+                  }
                   expect(
                     ex.equipment.every(effectiveEquip.contains),
                     isTrue,
@@ -378,41 +382,102 @@ void main() {
   });
 
   group('Powerlifting primary lift anchors (#297)', () {
-    test('powerlifting-4 pins squat, bench, and deadlift across variances and seeds', () {
-      for (final variance in const [15, 50, 90]) {
-        for (final seed in const [1, 42, 1337]) {
-          final prog = PlannerEngine.generate(
+    test('powerlifting-4 pins squat, bench, and deadlift across skill levels, variances, and seeds', () {
+      for (final skill in const [1, 2, 3]) {
+        for (final variance in const [15, 50, 90]) {
+          for (final seed in const [1, 42, 1337]) {
+            final prog = PlannerEngine.generate(
+              PlanRequest(
+                styleId: 'powerlifting',
+                splitId: 'powerlifting-4',
+                equipmentProfileId: 'commercial-gym',
+                daysPerWeek: 4,
+                blockWeeks: 2,
+                skillLevel: skill,
+                liftVariance: variance,
+                seed: seed,
+              ),
+              defs,
+            );
+            for (final week in prog.weeks) {
+              expect(week.sessions[0].blocks.first.items.first.exerciseId,
+                  'back-squat',
+                  reason: 'skill=$skill v=$variance seed=$seed w=${week.week} Day 1 Squat');
+              expect(week.sessions[1].blocks.first.items.first.exerciseId,
+                  'barbell-bench-press',
+                  reason: 'skill=$skill v=$variance seed=$seed w=${week.week} Day 2 Bench');
+              expect(week.sessions[2].blocks.first.items.first.exerciseId,
+                  'conventional-deadlift',
+                  reason: 'skill=$skill v=$variance seed=$seed w=${week.week} Day 3 Deadlift');
+
+              // Day 1 accessories must not steal conventional-deadlift before Day 3
+              final day1Accessories = week.sessions[0].blocks
+                  .skip(1)
+                  .expand((b) => b.items)
+                  .map((i) => i.exerciseId);
+              expect(day1Accessories, isNot(contains('conventional-deadlift')),
+                  reason: 'skill=$skill v=$variance seed=$seed w=${week.week} Day 1 accessories');
+            }
+          }
+        }
+      }
+    });
+
+    test('powerlifting scales competition lift load and form margin by skill level', () {
+      GeneratedSetSpec mainSquat(int skill) => PlannerEngine.generate(
             PlanRequest(
               styleId: 'powerlifting',
               splitId: 'powerlifting-4',
               equipmentProfileId: 'commercial-gym',
               daysPerWeek: 4,
-              blockWeeks: 2,
-              skillLevel: 3,
-              liftVariance: variance,
-              seed: seed,
+              blockWeeks: 4,
+              skillLevel: skill,
+              seed: 42,
             ),
             defs,
-          );
-          for (final week in prog.weeks) {
-            expect(week.sessions[0].blocks.first.items.first.exerciseId,
-                'back-squat',
-                reason: 'v=$variance seed=$seed w=${week.week} Day 1 Squat');
-            expect(week.sessions[1].blocks.first.items.first.exerciseId,
-                'barbell-bench-press',
-                reason: 'v=$variance seed=$seed w=${week.week} Day 2 Bench');
-            expect(week.sessions[2].blocks.first.items.first.exerciseId,
-                'conventional-deadlift',
-                reason: 'v=$variance seed=$seed w=${week.week} Day 3 Deadlift');
+          ).weeks.first.sessions.first.blocks.first.items.first;
 
-            // Day 1 accessories must not steal conventional-deadlift before Day 3
-            final day1Accessories = week.sessions[0].blocks
-                .skip(1)
-                .expand((b) => b.items)
-                .map((i) => i.exerciseId);
-            expect(day1Accessories, isNot(contains('conventional-deadlift')),
-                reason: 'v=$variance seed=$seed w=${week.week} Day 1 accessories');
-          }
+      final beg = mainSquat(1);
+      final intm = mainSquat(2);
+      final adv = mainSquat(3);
+
+      expect(beg.exerciseId, 'back-squat');
+      expect(intm.exerciseId, 'back-squat');
+      expect(adv.exerciseId, 'back-squat');
+
+      expect(beg.intensityPct, isNotNull);
+      expect(intm.intensityPct, isNotNull);
+      expect(adv.intensityPct, isNotNull);
+      expect(beg.intensityPct!, lessThan(intm.intensityPct!));
+      expect(intm.intensityPct!, lessThan(adv.intensityPct!));
+      expect(beg.reps!, greaterThanOrEqualTo(intm.reps!));
+      expect(intm.reps!, greaterThanOrEqualTo(adv.reps!));
+      expect(beg.rir, greaterThanOrEqualTo(adv.rir));
+      expect(beg.rir, greaterThanOrEqualTo(2));
+    });
+
+    test('powerlifting on full-body-3 pins squat, bench, and deadlift at all skill levels', () {
+      for (final skill in const [1, 2, 3]) {
+        final prog = PlannerEngine.generate(
+          PlanRequest(
+            styleId: 'powerlifting',
+            splitId: 'full-body-3',
+            equipmentProfileId: 'commercial-gym',
+            daysPerWeek: 3,
+            blockWeeks: 2,
+            skillLevel: skill,
+            seed: 42,
+          ),
+          defs,
+        );
+        for (final week in prog.weeks) {
+          final weekIds = week.sessions
+              .expand((s) => s.blocks)
+              .expand((b) => b.items)
+              .map((i) => i.exerciseId)
+              .toSet();
+          expect(weekIds, containsAll(const ['back-squat', 'barbell-bench-press', 'conventional-deadlift']),
+              reason: 'skill=$skill w=${week.week} missing big-3 lift on full-body-3');
         }
       }
     });
