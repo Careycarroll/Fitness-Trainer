@@ -128,4 +128,38 @@ void main() {
     expect(hist['75-85%'], 1);
     expect(hist['85-95%'], 1);
   });
+
+  test('kBuiltInTrendPresets has no duplicate (type, metric, style) cards or bodyweight bar chart (#298)', () {
+    for (final preset in kBuiltInTrendPresets) {
+      final seen = <(TrendCardType, String, String)>{};
+      for (final card in preset.cards) {
+        final key = (card.type, card.metric, card.resolvedStyle);
+        expect(
+          seen.add(key),
+          isTrue,
+          reason: 'Duplicate $key in preset "${preset.id}"',
+        );
+        if (card.type == TrendCardType.measurement && card.metric == 'weight') {
+          expect(
+            card.resolvedStyle,
+            isNot('bar'),
+            reason: 'Bodyweight in preset "${preset.id}" must not use bar chart',
+          );
+        }
+      }
+    }
+  });
+
+  test('TrendCardConfig round-trips showLabels null/true/false (#298)', () {
+    for (final val in const [null, true, false]) {
+      final card = TrendCardConfig(
+        id: 'lbl_$val',
+        type: TrendCardType.exercise,
+        metric: 'e1rm',
+        showLabels: val,
+      );
+      final decoded = TrendCardConfig.fromJson(card.toJson());
+      expect(decoded.showLabels, val);
+    }
+  });
 }

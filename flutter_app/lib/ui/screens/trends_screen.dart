@@ -400,6 +400,7 @@ class TrendsScreen extends ConsumerWidget {
                 known1Rm,
                 unit,
                 showStatusIcons: prefs.colorblindStatusIconsEnabled,
+                showLabels: card.showLabels ?? layout.showChartLabels,
               ),
             ],
           ),
@@ -412,6 +413,11 @@ class TrendsScreen extends ConsumerWidget {
         toolbarHeight: LayoutBreakpoints.appBarHeight(context),
         title: const Text('Trends'),
         actions: [
+          IconButton(
+            tooltip: 'Show/Hide Chart Labels',
+            icon: Icon(layout.showChartLabels ? Icons.label : Icons.label_outline),
+            onPressed: layoutNotifier.toggleShowChartLabels,
+          ),
           IconButton(
             tooltip: 'Presets',
             icon: const Icon(Icons.dashboard_customize_outlined),
@@ -522,12 +528,21 @@ class TrendsScreen extends ConsumerWidget {
 
   String _cardTitle(TrendCardConfig card, Map<String, dynamic> exercises) {
     final style = card.resolvedStyle.replaceAll('_', ' ');
+    if (card.type == TrendCardType.exercise) {
+      if (card.resolvedStyle == 'sparklines') {
+        return 'Top Lifts · e1RM (sparklines)';
+      }
+      if (card.resolvedStyle == 'dumbbell') {
+        return 'Top Lifts · e1RM Progress';
+      }
+      return '${exercises[card.exerciseId]?.name ?? card.exerciseId} · ${card.metric} ($style)';
+    }
     return switch (card.type) {
-      TrendCardType.exercise => '${exercises[card.exerciseId]?.name ?? card.exerciseId} · ${card.metric} ($style)',
       TrendCardType.muscle => 'Muscles · $style',
       TrendCardType.measurement => 'Bodyweight · $style',
       TrendCardType.nutrition => 'Nutrition · ${card.metric.replaceAll('_', ' ')} ($style)',
       TrendCardType.training => 'Training · ${card.metric.replaceAll('_', ' ')} ($style)',
+      TrendCardType.exercise => '',
     };
   }
 
@@ -541,6 +556,7 @@ class TrendsScreen extends ConsumerWidget {
     Map<String, double> known1Rm,
     String unit, {
     bool showStatusIcons = false,
+    bool showLabels = false,
   }) {
     final style = card.resolvedStyle;
 
@@ -549,9 +565,12 @@ class TrendsScreen extends ConsumerWidget {
         'bars' => MuscleHorizontalBarsChart(rings: rings),
         'radar' => MuscleRadarChart(rings: rings),
         'bullet' => MuscleBulletChart(rings: rings),
-        'rose' => NightingaleRoseChart(rings: rings),
-        'pareto' => ParetoChart(rings: rings),
-        'donut' => TrendDonutChart(data: {for (final r in rings) r.muscle: r.weeklySets}),
+        'rose' => NightingaleRoseChart(rings: rings, showLabels: showLabels),
+        'pareto' => ParetoChart(rings: rings, showLabels: showLabels),
+        'donut' => TrendDonutChart(
+            data: {for (final r in rings) r.muscle: r.weeklySets},
+            showLabels: showLabels,
+          ),
         _ => MuscleRingsGridChart(rings: rings, showStatusIcons: showStatusIcons),
       };
     }
@@ -561,9 +580,25 @@ class TrendsScreen extends ConsumerWidget {
           .map((m) => TrendPoint(m.date, WorkoutLogic.kgToDisplay(m.weightKg, unit)))
           .toList();
       return switch (style) {
-        'area' => TrendLineChart(points: pts, fillArea: true, color: const Color(0xFF3FB950)),
-        'bar' => TrendBarChart(points: pts, color: const Color(0xFF3FB950)),
-        _ => TrendLineChart(points: pts, color: const Color(0xFF3FB950)),
+        'area' => TrendLineChart(
+            points: pts,
+            fillArea: true,
+            color: const Color(0xFF3FB950),
+            unit: unit,
+            showLabels: showLabels,
+          ),
+        'bar' => TrendBarChart(
+            points: pts,
+            color: const Color(0xFF3FB950),
+            unit: unit,
+            showLabels: showLabels,
+          ),
+        _ => TrendLineChart(
+            points: pts,
+            color: const Color(0xFF3FB950),
+            unit: unit,
+            showLabels: showLabels,
+          ),
       };
     }
 
@@ -597,11 +632,32 @@ class TrendsScreen extends ConsumerWidget {
         weighIns: weighIns,
         metric: card.metric,
       );
+      final nutUnit = switch (card.metric) {
+        'protein' => 'g',
+        'macro_adherence' => '%',
+        _ => 'kcal',
+      };
       const color = Color(0xFFF0B429);
       return switch (style) {
-        'area' => TrendLineChart(points: pts, fillArea: true, color: color),
-        'bar' => TrendBarChart(points: pts, color: color),
-        _ => TrendLineChart(points: pts, color: color),
+        'area' => TrendLineChart(
+            points: pts,
+            fillArea: true,
+            color: color,
+            unit: nutUnit,
+            showLabels: showLabels,
+          ),
+        'bar' => TrendBarChart(
+            points: pts,
+            color: color,
+            unit: nutUnit,
+            showLabels: showLabels,
+          ),
+        _ => TrendLineChart(
+            points: pts,
+            color: color,
+            unit: nutUnit,
+            showLabels: showLabels,
+          ),
       };
     }
 
@@ -612,28 +668,37 @@ class TrendsScreen extends ConsumerWidget {
       if (style == 'histogram') {
         return TrendIntensityHistogram(
           buckets: TrendsAnalytics.computeIntensityHistogram(sets, known1Rm),
+          showLabels: showLabels,
         );
       }
       if (style == 'stacked') {
-        return TrendStackedBarChart(buckets: TrendsAnalytics.computeWeeklyRirStacked(sets));
+        return TrendStackedBarChart(
+          buckets: TrendsAnalytics.computeWeeklyRirStacked(sets),
+          showLabels: showLabels,
+        );
       }
       if (style == 'waffle') {
-        return TrendWaffleChart(data: TrendsAnalytics.computeRepRangeDistribution(sets));
+        return TrendWaffleChart(
+          data: TrendsAnalytics.computeRepRangeDistribution(sets),
+          showLabels: showLabels,
+        );
       }
       if (style == 'donut') {
         final data = card.metric == 'rir_zones'
             ? TrendsAnalytics.computeRirZoneDistribution(sets)
             : TrendsAnalytics.computeRepRangeDistribution(sets);
-        return TrendDonutChart(data: data);
+        return TrendDonutChart(data: data, showLabels: showLabels);
       }
-      final pts = card.metric == 'tonnage'
+      final isTonnage = card.metric == 'tonnage';
+      final pts = isTonnage
           ? TrendsAnalytics.computeWeeklyTonnage(sets, unit, catalog: exercises.cast<String, ExerciseDef>())
           : TrendsAnalytics.computeWeeklyWorkouts(sets);
+      final trainUnit = isTonnage ? unit : 'wk';
       return switch (style) {
-        'line' => TrendLineChart(points: pts),
-        'area' => TrendLineChart(points: pts, fillArea: true),
-        'lollipop' => TrendLollipopChart(points: pts),
-        _ => TrendBarChart(points: pts),
+        'line' => TrendLineChart(points: pts, unit: trainUnit, showLabels: showLabels),
+        'area' => TrendLineChart(points: pts, fillArea: true, unit: trainUnit, showLabels: showLabels),
+        'lollipop' => TrendLollipopChart(points: pts, unit: trainUnit, showLabels: showLabels),
+        _ => TrendBarChart(points: pts, unit: trainUnit, showLabels: showLabels),
       };
     }
 
@@ -646,11 +711,16 @@ class TrendsScreen extends ConsumerWidget {
       catalog: exercises.cast<String, ExerciseDef>(),
     );
     final typedEx = exercises.cast<String, dynamic>();
+    final exUnit = switch (card.metric) {
+      'reps' => 'reps',
+      'rir' => 'RIR',
+      _ => unit,
+    };
     return switch (style) {
-      'area' => TrendLineChart(points: pts, fillArea: true),
-      'bar' => TrendBarChart(points: pts),
-      'lollipop' => TrendLollipopChart(points: pts),
-      'waterfall' => TrendWaterfallChart(points: pts),
+      'area' => TrendLineChart(points: pts, fillArea: true, unit: exUnit, showLabels: showLabels),
+      'bar' => TrendBarChart(points: pts, unit: exUnit, showLabels: showLabels),
+      'lollipop' => TrendLollipopChart(points: pts, unit: exUnit, showLabels: showLabels),
+      'waterfall' => TrendWaterfallChart(points: pts, unit: exUnit, showLabels: showLabels),
       'combo' => TrendComboChart(
           primary: pts,
           overlay: TrendsAnalytics.computeExerciseSeries(
@@ -660,24 +730,33 @@ class TrendsScreen extends ConsumerWidget {
             unit,
             catalog: exercises.cast<String, ExerciseDef>(),
           ),
+          unit: exUnit,
+          showLabels: showLabels,
         ),
-      'scatter' => TrendScatterChart(points: pts),
+      'scatter' => TrendScatterChart(points: pts, unit: exUnit, showLabels: showLabels),
       'box' => TrendBoxRangeChart(
           points: TrendsAnalytics.computeBoxRangeBySession(sets, card.exerciseId, unit),
+          unit: exUnit,
+          showLabels: showLabels,
         ),
       'bubble' => TrendBubbleChart(
           points: TrendsAnalytics.computeBubblePoints(sets, card.exerciseId, unit),
+          unit: exUnit,
+          showLabels: showLabels,
         ),
       'corr_matrix' => CorrelationMatrixChart(
           matrix: TrendsAnalytics.computeCorrelationMatrix(sets, card.exerciseId, unit),
         ),
       'sparklines' => SparklineTableChart(
           entries: TrendsAnalytics.computeTopLiftSparklines(sets, Map.from(typedEx), unit),
+          unit: unit,
         ),
       'dumbbell' => DumbbellSlopeChart(
           entries: TrendsAnalytics.computeDumbbellSlopes(sets, Map.from(typedEx), unit),
+          unit: unit,
+          showLabels: showLabels,
         ),
-      _ => TrendLineChart(points: pts),
+      _ => TrendLineChart(points: pts, unit: exUnit, showLabels: showLabels),
     };
   }
 

@@ -38,6 +38,21 @@ void main() {
 
     expect(find.textContaining('bullet'), findsWidgets);
 
+    // Toggle global chart labels button (#298)
+    expect(find.byTooltip('Show/Hide Chart Labels'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show/Hide Chart Labels'));
+    await tester.pumpAndSettle();
+
+    // Switch to Strength & Powerlifting preset and verify dumbbell card is not mislabeled
+    await tester.tap(find.byTooltip('Presets'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Strength & Powerlifting'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Top Lifts · e1RM Progress'), findsOneWidget);
+    expect(find.textContaining('Back Squat · e1rm (dumbbell)'), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

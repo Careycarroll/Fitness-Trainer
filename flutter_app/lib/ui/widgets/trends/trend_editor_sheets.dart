@@ -42,6 +42,7 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
   late String _chartStyle;
   late String _metric;
   late String _exerciseId;
+  bool? _showLabels;
 
   @override
   void initState() {
@@ -50,6 +51,7 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
     _chartStyle = widget.existing?.chartStyle ?? 'auto';
     _metric = widget.existing?.metric ?? _defaultMetric(_type);
     _exerciseId = widget.existing?.exerciseId ?? 'back-squat';
+    _showLabels = widget.existing?.showLabels;
   }
 
   String _defaultMetric(TrendCardType t) => switch (t) {
@@ -147,6 +149,29 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
                 },
               ),
             ],
+            const SizedBox(height: 10),
+            Text('Axis Labels', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('Default'),
+                  selected: _showLabels == null,
+                  onSelected: (_) => setState(() => _showLabels = null),
+                ),
+                ChoiceChip(
+                  label: const Text('Show'),
+                  selected: _showLabels == true,
+                  onSelected: (_) => setState(() => _showLabels = true),
+                ),
+                ChoiceChip(
+                  label: const Text('Hide'),
+                  selected: _showLabels == false,
+                  onSelected: (_) => setState(() => _showLabels = false),
+                ),
+              ],
+            ),
             const SizedBox(height: 14),
             FilledButton(
               onPressed: () {
@@ -156,6 +181,8 @@ class _TrendCardEditorContentState extends State<_TrendCardEditorContent> {
                   exerciseId: _exerciseId,
                   metric: _metric,
                   chartStyle: _chartStyle,
+                  overlayMetric: widget.existing?.overlayMetric,
+                  showLabels: _showLabels,
                 );
                 Navigator.of(context).pop(card);
               },

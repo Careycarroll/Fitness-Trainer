@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../engine/fatigue_budget_engine.dart';
 import '../../../engine/trends_analytics.dart';
 import '../a11y/status_glyphs.dart';
+import 'chart_chrome.dart';
 
 class MuscleRingsGridChart extends StatelessWidget {
   const MuscleRingsGridChart({
@@ -248,9 +249,16 @@ class MuscleBulletChart extends StatelessWidget {
 }
 
 class NightingaleRoseChart extends StatelessWidget {
-  const NightingaleRoseChart({super.key, required this.rings, this.height = 190});
+  const NightingaleRoseChart({
+    super.key,
+    required this.rings,
+    this.height = 190,
+    this.showLabels = false,
+  });
+
   final List<MuscleRingData> rings;
   final double height;
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -258,10 +266,41 @@ class NightingaleRoseChart extends StatelessWidget {
           ..sort((a, b) => b.weeklySets.compareTo(a.weeklySets)))
         .take(8)
         .toList();
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: CustomPaint(painter: _RosePainter(top, Theme.of(context).colorScheme.primary)),
+    if (top.isEmpty) {
+      return const SizedBox(height: 120, child: Center(child: Text('No muscle data yet.')));
+    }
+    final primary = Theme.of(context).colorScheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        HoverChartHost(
+          height: height,
+          resolveTooltip: (pos, size) {
+            final center = Offset(size.width / 2, size.height / 2);
+            final dx = pos.dx - center.dx;
+            final dy = pos.dy - center.dy;
+            var angle = math.atan2(dy, dx) + math.pi / 2;
+            if (angle < 0) angle += 2 * math.pi;
+            final sweep = (2 * math.pi) / top.length;
+            final idx = (angle / sweep).floor().clamp(0, top.length - 1);
+            final r = top[idx];
+            return '${r.muscle.replaceAll('_', ' ')} · ${r.weeklySets.toStringAsFixed(1)} sets/wk';
+          },
+          child: CustomPaint(painter: _RosePainter(top, primary)),
+        ),
+        const SizedBox(height: 6),
+        ChartLegend(
+          items: [
+            for (var i = 0; i < top.length; i++)
+              ChartLegendItem(
+                color: primary.withValues(alpha: 0.3 + (i / top.length) * 0.6),
+                label: top[i].muscle.replaceAll('_', ' '),
+                value: showLabels ? top[i].weeklySets.toStringAsFixed(1) : null,
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -296,9 +335,16 @@ class _RosePainter extends CustomPainter {
 }
 
 class ParetoChart extends StatelessWidget {
-  const ParetoChart({super.key, required this.rings, this.height = 170});
+  const ParetoChart({
+    super.key,
+    required this.rings,
+    this.height = 170,
+    this.showLabels = false,
+  });
+
   final List<MuscleRingData> rings;
   final double height;
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -307,14 +353,47 @@ class ParetoChart extends StatelessWidget {
         .take(8)
         .toList();
     final total = sorted.fold<double>(0, (s, r) => s + r.weeklySets).clamp(1.0, double.infinity);
-    final color = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.primary;
+    final labels = [
+      for (final r in sorted)
+        () {
+          final clean = r.muscle.replaceAll('_', ' ');
+          return clean.length > 6 ? clean.substring(0, 6) : clean;
+        }(),
+    ];
     return SizedBox(
       height: height,
       child: BarChart(
         BarChartData(
           gridData: const FlGridData(show: true),
-          titlesData: const FlTitlesData(show: false),
+          titlesData: buildAxisTitles(
+            context: context,
+            showLabels: showLabels,
+            bottomLabels: labels,
+            unit: '%',
+            alwaysShowBottom: showLabels,
+          ),
           borderData: FlBorderData(show: false),
+          barTouchData: BarTouchData(
+            handleBuiltInTouches: true,
+            touchTooltipData: BarTouchTooltipData(
+              getTooltipColor: (_) => scheme.inverseSurface,
+              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                final idx = group.x.clamp(0, sorted.length - 1);
+                final r = sorted[idx];
+                final pct = (r.weeklySets / total) * 100.0;
+                return BarTooltipItem(
+                  '${r.muscle.replaceAll('_', ' ')} · ${pct.toStringAsFixed(0)}% (${r.weeklySets.toStringAsFixed(1)} sets/wk)',
+                  TextStyle(
+                    color: scheme.onInverseSurface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                );
+              },
+            ),
+          ),
           barGroups: [
             for (var i = 0; i < sorted.length; i++)
               BarChartGroupData(
@@ -335,14 +414,22 @@ class ParetoChart extends StatelessWidget {
 }
 
 class TrendDonutChart extends StatelessWidget {
-  const TrendDonutChart({super.key, required this.data, this.height = 170});
+  const TrendDonutChart({
+    super.key,
+    required this.data,
+    this.height = 170,
+    this.showLabels = false,
+  });
+
   final Map<String, double> data;
   final double height;
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
     final entries = data.entries.where((e) => e.value > 0).toList();
     if (entries.isEmpty) return const SizedBox(height: 120, child: Center(child: Text('No distribution data.')));
+    final total = entries.fold<double>(0, (s, e) => s + e.value).clamp(1.0, double.infinity);
     const colors = [Color(0xFF4C9AFF), Color(0xFF3FB950), Color(0xFFF0B429), Color(0xFFFF8C42), Color(0xFFB388FF)];
     return SizedBox(
       height: height,
@@ -351,15 +438,24 @@ class TrendDonutChart extends StatelessWidget {
           Expanded(
             child: PieChart(
               PieChartData(
+                pieTouchData: PieTouchData(enabled: true),
                 centerSpaceRadius: 34,
                 sections: [
                   for (var i = 0; i < entries.length; i++)
-                    PieChartSectionData(
-                      value: entries[i].value,
-                      color: colors[i % colors.length],
-                      title: '',
-                      radius: 26,
-                    ),
+                    () {
+                      final pct = (entries[i].value / total) * 100.0;
+                      return PieChartSectionData(
+                        value: entries[i].value,
+                        color: colors[i % colors.length],
+                        title: showLabels ? '${pct.round()}%' : '',
+                        titleStyle: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                        radius: 26,
+                      );
+                    }(),
                 ],
               ),
             ),
@@ -371,13 +467,19 @@ class TrendDonutChart extends StatelessWidget {
               for (var i = 0; i < entries.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: [
-                      Container(width: 10, height: 10, color: colors[i % colors.length]),
-                      const SizedBox(width: 6),
-                      Text('${entries[i].key}: ${entries[i].value.round()}',
-                          style: Theme.of(context).textTheme.labelSmall),
-                    ],
+                  child: Tooltip(
+                    message:
+                        '${entries[i].key}: ${entries[i].value.round()} (${((entries[i].value / total) * 100).round()}%)',
+                    child: Row(
+                      children: [
+                        Container(width: 10, height: 10, color: colors[i % colors.length]),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${entries[i].key}: ${entries[i].value.round()}',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
@@ -389,44 +491,77 @@ class TrendDonutChart extends StatelessWidget {
 }
 
 class TrendWaffleChart extends StatelessWidget {
-  const TrendWaffleChart({super.key, required this.data, this.height = 140});
+  const TrendWaffleChart({
+    super.key,
+    required this.data,
+    this.height = 140,
+    this.showLabels = false,
+  });
+
   final Map<String, double> data;
   final double height;
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
     final total = data.values.fold<double>(0, (s, v) => s + v);
     if (total <= 0) return const SizedBox(height: 100, child: Center(child: Text('No data.')));
     const colors = [Color(0xFF4C9AFF), Color(0xFF3FB950), Color(0xFFF0B429)];
-    final cells = <Color>[];
-    var idx = 0;
-    for (final v in data.values) {
-      final count = ((v / total) * 100).round();
-      for (var c = 0; c < count && cells.length < 100; c++) {
-        cells.add(colors[idx % colors.length]);
+    final entries = data.entries.toList();
+    final cellColors = <Color>[];
+    final cellTips = <String>[];
+    for (var idx = 0; idx < entries.length; idx++) {
+      final e = entries[idx];
+      final pct = (e.value / total) * 100.0;
+      final count = pct.round();
+      final tip = '${e.key}: ${pct.round()}% (${e.value.round()} sets)';
+      for (var c = 0; c < count && cellColors.length < 100; c++) {
+        cellColors.add(colors[idx % colors.length]);
+        cellTips.add(tip);
       }
-      idx++;
     }
-    while (cells.length < 100) {
-      cells.add(Theme.of(context).colorScheme.surfaceContainerHighest);
+    while (cellColors.length < 100) {
+      cellColors.add(Theme.of(context).colorScheme.surfaceContainerHighest);
+      cellTips.add('');
     }
-    return SizedBox(
-      height: height,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 100,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 10,
-              crossAxisSpacing: 2,
-              mainAxisSpacing: 2,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: height,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: GridView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 100,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 10,
+                  crossAxisSpacing: 2,
+                  mainAxisSpacing: 2,
+                ),
+                itemBuilder: (_, i) {
+                  final box = Container(color: cellColors[i]);
+                  return cellTips[i].isEmpty
+                      ? box
+                      : Tooltip(message: cellTips[i], child: box);
+                },
+              ),
             ),
-            itemBuilder: (_, i) => Container(color: cells[i]),
           ),
         ),
-      ),
+        const SizedBox(height: 8),
+        ChartLegend(
+          items: [
+            for (var i = 0; i < entries.length; i++)
+              ChartLegendItem(
+                color: colors[i % colors.length],
+                label: entries[i].key,
+                value: '${((entries[i].value / total) * 100).round()}%',
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -439,23 +574,54 @@ class ConsistencyHeatmapChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final today = DateTime.now();
     final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      spacing: 3,
-      runSpacing: 3,
-      children: List.generate(84, (i) {
-        final d = today.subtract(Duration(days: 83 - i));
-        final iso =
-            '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-        final c = counts[iso] ?? 0;
-        final color = c == 0
-            ? scheme.surfaceContainerHighest
-            : const Color(0xFF3FB950).withValues(alpha: (0.4 + c * 0.3).clamp(0.4, 1.0));
-        return Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
-        );
-      }),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: 3,
+          runSpacing: 3,
+          children: List.generate(84, (i) {
+            final d = today.subtract(Duration(days: 83 - i));
+            final iso =
+                '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+            final c = counts[iso] ?? 0;
+            final color = c == 0
+                ? scheme.surfaceContainerHighest
+                : const Color(0xFF3FB950).withValues(alpha: (0.4 + c * 0.3).clamp(0.4, 1.0));
+            return Tooltip(
+              message: '$iso · $c workout${c == 1 ? '' : 's'}',
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Less', style: Theme.of(context).textTheme.labelSmall),
+            const SizedBox(width: 4),
+            for (final alpha in const [0.0, 0.4, 0.7, 1.0])
+              Container(
+                margin: const EdgeInsets.only(right: 3),
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: alpha == 0.0
+                      ? scheme.surfaceContainerHighest
+                      : const Color(0xFF3FB950).withValues(alpha: alpha),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            const SizedBox(width: 1),
+            Text('More', style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -467,24 +633,46 @@ class CorrelationMatrixChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const labels = ['Wt', 'Reps', 'Vol', 'RIR'];
+    const fullLabels = ['Weight', 'Reps', 'Volume', 'RIR'];
     return Column(
       children: [
+        Row(
+          children: [
+            const SizedBox(width: 38),
+            for (var j = 0; j < 4; j++)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    labels[j],
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 2),
         for (var i = 0; i < 4; i++)
           Row(
             children: [
               SizedBox(width: 38, child: Text(labels[i], style: Theme.of(context).textTheme.labelSmall)),
               for (var j = 0; j < 4; j++)
                 Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.all(2),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    color: matrix[i][j] >= 0
-                        ? const Color(0xFF3FB950).withValues(alpha: matrix[i][j].abs().clamp(0.1, 0.9))
-                        : const Color(0xFFEF4444).withValues(alpha: matrix[i][j].abs().clamp(0.1, 0.9)),
-                    child: Center(
-                      child: Text(
-                        matrix[i][j].toStringAsFixed(2),
-                        style: Theme.of(context).textTheme.labelSmall,
+                  child: Tooltip(
+                    message:
+                        '${fullLabels[i]} vs ${fullLabels[j]}: r = ${matrix[i][j].toStringAsFixed(2)}',
+                    child: Container(
+                      margin: const EdgeInsets.all(2),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      color: matrix[i][j] >= 0
+                          ? const Color(0xFF3FB950).withValues(alpha: matrix[i][j].abs().clamp(0.1, 0.9))
+                          : const Color(0xFFEF4444).withValues(alpha: matrix[i][j].abs().clamp(0.1, 0.9)),
+                      child: Center(
+                        child: Text(
+                          matrix[i][j].toStringAsFixed(2),
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
                     ),
                   ),
@@ -497,8 +685,14 @@ class CorrelationMatrixChart extends StatelessWidget {
 }
 
 class SparklineTableChart extends StatelessWidget {
-  const SparklineTableChart({super.key, required this.entries});
+  const SparklineTableChart({
+    super.key,
+    required this.entries,
+    this.unit = '',
+  });
+
   final List<SparklineEntry> entries;
+  final String unit;
 
   @override
   Widget build(BuildContext context) {
@@ -506,15 +700,37 @@ class SparklineTableChart extends StatelessWidget {
     return Column(
       children: [
         for (final e in entries)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(e.name, overflow: TextOverflow.ellipsis),
-            trailing: Text(
-              '${e.delta >= 0 ? '+' : ''}${e.delta.toStringAsFixed(1)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: e.delta >= 0 ? const Color(0xFF3FB950) : const Color(0xFFEF4444),
+          Tooltip(
+            message: e.values.length >= 2
+                ? '${e.name}: ${formatCompactMetricValue(e.values.first)} → ${formatCompactMetricValue(e.values.last, unit: unit)}'
+                : e.name,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(e.name, overflow: TextOverflow.ellipsis),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (e.values.length >= 2)
+                    SizedBox(
+                      width: 48,
+                      height: 18,
+                      child: CustomPaint(
+                        painter: _MiniSparklinePainter(
+                          e.values,
+                          e.delta >= 0 ? const Color(0xFF3FB950) : const Color(0xFFEF4444),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${e.delta >= 0 ? '+' : ''}${e.delta.toStringAsFixed(1)}${unit.isNotEmpty ? ' $unit' : ''}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: e.delta >= 0 ? const Color(0xFF3FB950) : const Color(0xFFEF4444),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -523,9 +739,52 @@ class SparklineTableChart extends StatelessWidget {
   }
 }
 
+class _MiniSparklinePainter extends CustomPainter {
+  _MiniSparklinePainter(this.values, this.color);
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final minV = values.reduce(math.min);
+    final maxV = values.reduce(math.max);
+    final range = (maxV - minV).clamp(1e-3, double.infinity);
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = (i / (values.length - 1)) * size.width;
+      final y = size.height - 2 - ((values[i] - minV) / range) * (size.height - 4);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniSparklinePainter old) =>
+      old.values != values || old.color != color;
+}
+
 class DumbbellSlopeChart extends StatelessWidget {
-  const DumbbellSlopeChart({super.key, required this.entries});
+  const DumbbellSlopeChart({
+    super.key,
+    required this.entries,
+    this.unit = '',
+    this.showLabels = false,
+  });
+
   final List<DumbbellSlopeEntry> entries;
+  final String unit;
+  final bool showLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -534,31 +793,47 @@ class DumbbellSlopeChart extends StatelessWidget {
     return Column(
       children: [
         for (final e in entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 96,
-                  child: Text(e.name, style: Theme.of(context).textTheme.labelSmall, overflow: TextOverflow.ellipsis),
+          () {
+            final delta = e.endValue - e.startValue;
+            final sign = delta >= 0 ? '+' : '';
+            final tip =
+                '${e.name}: ${formatCompactMetricValue(e.startValue)} → ${formatCompactMetricValue(e.endValue, unit: unit)} ($sign${formatCompactMetricValue(delta)})';
+            return Tooltip(
+              message: tip,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      child: Text(e.name, style: Theme.of(context).textTheme.labelSmall, overflow: TextOverflow.ellipsis),
+                    ),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (_, c) {
+                          final x1 = (e.startValue / maxV) * c.maxWidth;
+                          final x2 = (e.endValue / maxV) * c.maxWidth;
+                          return SizedBox(
+                            height: 16,
+                            child: CustomPaint(
+                              painter: _DumbbellPainter(x1, x2, e.endValue >= e.startValue),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    if (showLabels) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '${formatCompactMetricValue(e.startValue)}→${formatCompactMetricValue(e.endValue)}',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ],
+                  ],
                 ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (_, c) {
-                      final x1 = (e.startValue / maxV) * c.maxWidth;
-                      final x2 = (e.endValue / maxV) * c.maxWidth;
-                      return SizedBox(
-                        height: 16,
-                        child: CustomPaint(
-                          painter: _DumbbellPainter(x1, x2, e.endValue >= e.startValue),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          }(),
       ],
     );
   }

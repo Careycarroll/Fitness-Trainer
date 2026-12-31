@@ -92,6 +92,7 @@ class TrendCardConfig {
   final String metric;
   final String chartStyle;
   final String? overlayMetric;
+  final bool? showLabels;
 
   const TrendCardConfig({
     required this.id,
@@ -101,6 +102,7 @@ class TrendCardConfig {
     this.metric = 'e1rm',
     this.chartStyle = 'auto',
     this.overlayMetric,
+    this.showLabels,
   });
 
   String get resolvedStyle {
@@ -127,6 +129,8 @@ class TrendCardConfig {
     String? metric,
     String? chartStyle,
     String? overlayMetric,
+    bool? showLabels,
+    bool clearShowLabels = false,
   }) =>
       TrendCardConfig(
         id: id ?? this.id,
@@ -136,6 +140,7 @@ class TrendCardConfig {
         metric: metric ?? this.metric,
         chartStyle: chartStyle ?? this.chartStyle,
         overlayMetric: overlayMetric ?? this.overlayMetric,
+        showLabels: clearShowLabels ? null : (showLabels ?? this.showLabels),
       );
 
   Map<String, dynamic> toJson() => {
@@ -146,6 +151,7 @@ class TrendCardConfig {
         'metric': metric,
         'chartStyle': chartStyle,
         'overlayMetric': overlayMetric,
+        if (showLabels != null) 'showLabels': showLabels,
       };
 
   factory TrendCardConfig.fromJson(Map<String, dynamic> j) => TrendCardConfig(
@@ -156,6 +162,7 @@ class TrendCardConfig {
         metric: (j['metric'] as String?) ?? 'e1rm',
         chartStyle: (j['chartStyle'] as String?) ?? 'auto',
         overlayMetric: j['overlayMetric'] as String?,
+        showLabels: j['showLabels'] as bool?,
       );
 }
 
@@ -202,7 +209,7 @@ const List<CustomTrendPreset> kBuiltInTrendPresets = [
     cards: [
       TrendCardConfig(id: 'str_1', type: TrendCardType.exercise, metric: 'e1rm', chartStyle: 'combo', overlayMetric: 'volume'),
       TrendCardConfig(id: 'str_2', type: TrendCardType.training, metric: 'intensity_hist', chartStyle: 'histogram'),
-      TrendCardConfig(id: 'str_3', type: TrendCardType.exercise, metric: 'e1rm', chartStyle: 'sparklines'),
+      TrendCardConfig(id: 'str_3', type: TrendCardType.training, metric: 'rep_ranges', chartStyle: 'donut'),
       TrendCardConfig(id: 'str_4', type: TrendCardType.exercise, metric: 'e1rm', chartStyle: 'dumbbell'),
     ],
   ),
@@ -211,10 +218,9 @@ const List<CustomTrendPreset> kBuiltInTrendPresets = [
     name: 'Hypertrophy & Volume',
     cards: [
       TrendCardConfig(id: 'hyp_1', type: TrendCardType.muscle, metric: 'sets', chartStyle: 'bullet'),
-      TrendCardConfig(id: 'hyp_2', type: TrendCardType.muscle, metric: 'sets', chartStyle: 'rose'),
-      TrendCardConfig(id: 'hyp_3', type: TrendCardType.muscle, metric: 'sets', chartStyle: 'pareto'),
-      TrendCardConfig(id: 'hyp_4', type: TrendCardType.training, metric: 'rep_ranges', chartStyle: 'waffle'),
-      TrendCardConfig(id: 'hyp_5', type: TrendCardType.training, metric: 'rir_zones', chartStyle: 'stacked'),
+      TrendCardConfig(id: 'hyp_2', type: TrendCardType.training, metric: 'tonnage', chartStyle: 'area'),
+      TrendCardConfig(id: 'hyp_3', type: TrendCardType.training, metric: 'rep_ranges', chartStyle: 'waffle'),
+      TrendCardConfig(id: 'hyp_4', type: TrendCardType.training, metric: 'rir_zones', chartStyle: 'stacked'),
     ],
   ),
   CustomTrendPreset(
@@ -222,9 +228,9 @@ const List<CustomTrendPreset> kBuiltInTrendPresets = [
     name: 'Consistency & Conditioning',
     cards: [
       TrendCardConfig(id: 'con_1', type: TrendCardType.training, metric: 'workouts', chartStyle: 'heatmap'),
-      TrendCardConfig(id: 'con_2', type: TrendCardType.training, metric: 'workouts', chartStyle: 'bar'),
-      TrendCardConfig(id: 'con_3', type: TrendCardType.training, metric: 'tonnage', chartStyle: 'area'),
-      TrendCardConfig(id: 'con_4', type: TrendCardType.measurement, metric: 'weight', chartStyle: 'bar'),
+      TrendCardConfig(id: 'con_2', type: TrendCardType.training, metric: 'tonnage', chartStyle: 'area'),
+      TrendCardConfig(id: 'con_3', type: TrendCardType.training, metric: 'rir_zones', chartStyle: 'donut'),
+      TrendCardConfig(id: 'con_4', type: TrendCardType.measurement, metric: 'weight', chartStyle: 'line'),
     ],
   ),
 ];

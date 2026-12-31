@@ -11,12 +11,14 @@ class TrendsLayoutState {
   final List<TrendCardConfig> cards;
   final List<CustomTrendPreset> customPresets;
   final String? activePresetId;
+  final bool showChartLabels;
 
   const TrendsLayoutState({
     this.timeframe = TrendTimeframe.m3,
     this.cards = const [],
     this.customPresets = const [],
     this.activePresetId,
+    this.showChartLabels = false,
   });
 
   List<CustomTrendPreset> get allPresets => [
@@ -41,6 +43,7 @@ class TrendsLayoutState {
     List<CustomTrendPreset>? customPresets,
     String? activePresetId,
     bool clearActivePreset = false,
+    bool? showChartLabels,
   }) =>
       TrendsLayoutState(
         timeframe: timeframe ?? this.timeframe,
@@ -48,6 +51,7 @@ class TrendsLayoutState {
         customPresets: customPresets ?? this.customPresets,
         activePresetId:
             clearActivePreset ? null : (activePresetId ?? this.activePresetId),
+        showChartLabels: showChartLabels ?? this.showChartLabels,
       );
 }
 
@@ -69,8 +73,15 @@ class TrendsLayoutNotifier extends StateNotifier<TrendsLayoutState> {
     final cardsRaw = await _repo.getSetting('trendCards');
     final presetsRaw = await _repo.getSetting('customTrendPresets');
     final activeIdRaw = await _repo.getSetting('activeTrendPresetId');
+    final showLabelsRaw = await _repo.getSetting('trendShowLabels');
 
     var next = state;
+    if (showLabelsRaw != null) {
+      final clean = showLabelsRaw.replaceAll('"', '').trim().toLowerCase();
+      if (clean == 'true' || clean == 'false') {
+        next = next.copyWith(showChartLabels: clean == 'true');
+      }
+    }
     if (tfRaw != null) {
       next = next.copyWith(timeframe: TrendTimeframe.fromName(tfRaw.replaceAll('"', '')));
     }
@@ -105,6 +116,14 @@ class TrendsLayoutNotifier extends StateNotifier<TrendsLayoutState> {
     state = state.copyWith(timeframe: tf);
     await _repo.setSetting('trendTimeframe', jsonEncode(tf.name));
   }
+
+  Future<void> setShowChartLabels(bool show) async {
+    state = state.copyWith(showChartLabels: show);
+    await _repo.setSetting('trendShowLabels', jsonEncode(show));
+  }
+
+  Future<void> toggleShowChartLabels() =>
+      setShowChartLabels(!state.showChartLabels);
 
   Future<void> addCard(TrendCardConfig card) async {
     state = state.copyWith(cards: [...state.cards, card], clearActivePreset: true);
