@@ -55,6 +55,22 @@
         "full-body-2",
         "body-part-5"
       ],
+      "primaryLifts": {
+        "squat": [
+          "back-squat",
+          "front-squat",
+          "safety-bar-squat"
+        ],
+        "push_h": [
+          "barbell-bench-press",
+          "dumbbell-bench-press"
+        ],
+        "hinge": [
+          "conventional-deadlift",
+          "sumo-deadlift",
+          "trap-bar-deadlift"
+        ]
+      },
       "familyRepeatCost": 3,
       "weekRepeatCost": 1
     },

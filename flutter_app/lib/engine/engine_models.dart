@@ -65,6 +65,7 @@ class StyleDef {
   final WorkRestSpec? workRest;
   final Map<String, double> patternEmphasis;
   final List<String> preferredSplits;
+  final Map<String, List<String>> primaryLifts;
   final int fatigueBudget;
 
   const StyleDef({
@@ -80,6 +81,7 @@ class StyleDef {
     this.workRest,
     this.patternEmphasis = const {},
     this.preferredSplits = const [],
+    this.primaryLifts = const {},
     this.fatigueBudget = 18,
   });
 
@@ -109,6 +111,12 @@ class StyleDef {
         preferredSplits: (j['preferredSplits'] as List<dynamic>? ?? [])
             .map((e) => e.toString())
             .toList(),
+        primaryLifts: (j['primaryLifts'] as Map<String, dynamic>? ?? {}).map(
+          (k, v) => MapEntry(
+            k,
+            (v as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+          ),
+        ),
         fatigueBudget: (j['fatigueBudget'] as num?)?.toInt() ?? 18,
       );
 }

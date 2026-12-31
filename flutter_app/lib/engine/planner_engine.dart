@@ -134,6 +134,24 @@ class PlannerEngine {
               ? 'MEV Base'
               : (rampProgress < 0.75 ? 'Build (MAV)' : 'Peak (Near MRV)'));
       final usedInWeek = <String>{};
+      final usedPrimaryAnchorsInWeek = <String>{};
+      final primaryAnchorByPattern = <String, String>{};
+      if (style.domain == 'load' && style.primaryLifts.isNotEmpty) {
+        final domainIds = {for (final e in domainCatalog) e.id};
+        for (final day in split.days) {
+          if (day.patterns.isEmpty) continue;
+          final primaryPattern = day.patterns.first;
+          if (primaryAnchorByPattern.containsKey(primaryPattern)) continue;
+          final anchorList = style.primaryLifts[primaryPattern];
+          if (anchorList == null || anchorList.isEmpty) continue;
+          final chosenAnchor = anchorList
+              .cast<String?>()
+              .firstWhere((id) => domainIds.contains(id), orElse: () => null);
+          if (chosenAnchor != null) {
+            primaryAnchorByPattern[primaryPattern] = chosenAnchor;
+          }
+        }
+      }
       final weeklyMuscleSets = <String, double>{};
       final sessions = <GeneratedSession>[];
 
@@ -169,6 +187,8 @@ class PlannerEngine {
               known1RmKg: request.known1RmKg,
               weightUnit: request.weightUnit,
               plateIncrement: request.plateIncrement,
+              primaryAnchorByPattern: primaryAnchorByPattern,
+              usedPrimaryAnchorsInWeek: usedPrimaryAnchorsInWeek,
             ),
         };
         if (style.domain == 'load' && request.targetSessionMinutes != null) {
@@ -229,6 +249,8 @@ class PlannerEngine {
     Map<String, double> known1RmKg = const {},
     String weightUnit = 'lb',
     double plateIncrement = 5.0,
+    Map<String, String> primaryAnchorByPattern = const {},
+    Set<String>? usedPrimaryAnchorsInWeek,
   }) {
     var fatigueUsed = 0;
     final blocks = <GeneratedBlock>[];
@@ -248,10 +270,18 @@ class PlannerEngine {
       final emphasis = style.patternEmphasis[pattern] ?? 0.5;
       if (emphasis <= 0.0) continue;
 
+      final reservedAnchors = usedPrimaryAnchorsInWeek != null
+          ? primaryAnchorByPattern.values
+              .where((id) => !usedPrimaryAnchorsInWeek.contains(id))
+              .toSet()
+          : const <String>{};
+
       int scoreCandidate(ExerciseDef ex) {
         final compoundBonus = (ex.isCompound && pIdx < 2) ? 2 : 0;
         final sessionRepeatPenalty = usedInSession.contains(ex.id) ? 10 : 0;
         final repeatPenalty = usedInWeek.contains(ex.id) ? 3 : 0;
+        final reservedAnchorPenalty =
+            (pIdx > 0 && reservedAnchors.contains(ex.id)) ? 20 : 0;
         final mrvPrimaryHit = ex.primaryMuscles.any((m) {
           final lm = landmarks[m];
           return lm != null && (weeklyMuscleSets[m] ?? 0.0) >= lm.mrv;
@@ -261,7 +291,11 @@ class PlannerEngine {
           return lm != null && (weeklyMuscleSets[m] ?? 0.0) >= lm.mrv;
         });
         final mrvPenalty = (mrvPrimaryHit ? 5 : 0) + (mrvSecondaryHit ? 2 : 0);
-        return compoundBonus - sessionRepeatPenalty - repeatPenalty - mrvPenalty;
+        return compoundBonus -
+            sessionRepeatPenalty -
+            repeatPenalty -
+            reservedAnchorPenalty -
+            mrvPenalty;
       }
 
       final fresh = catalog
@@ -281,8 +315,20 @@ class PlannerEngine {
         poolSize = ((liftVariance / 100.0) * 8.0).round().clamp(2, 10);
       }
 
-      final chosen = rng.pick(candidates.take(poolSize).toList());
+      final anchorId = pIdx == 0 ? primaryAnchorByPattern[pattern] : null;
+      final shouldPinAnchor = anchorId != null &&
+          (usedPrimaryAnchorsInWeek == null ||
+              !usedPrimaryAnchorsInWeek.contains(anchorId));
+      final pinned = shouldPinAnchor
+          ? candidates
+              .cast<ExerciseDef?>()
+              .firstWhere((ex) => ex?.id == anchorId, orElse: () => null)
+          : null;
+      final chosen = pinned ?? rng.pick(candidates.take(poolSize).toList());
       if (chosen == null) continue;
+      if (pinned != null && usedPrimaryAnchorsInWeek != null) {
+        usedPrimaryAnchorsInWeek.add(pinned.id);
+      }
 
       final isMain = pIdx < 2 && chosen.isCompound;
       final rawSets = isMain

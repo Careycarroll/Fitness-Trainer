@@ -376,4 +376,93 @@ void main() {
       }
     });
   });
+
+  group('Powerlifting primary lift anchors (#297)', () {
+    test('powerlifting-4 pins squat, bench, and deadlift across variances and seeds', () {
+      for (final variance in const [15, 50, 90]) {
+        for (final seed in const [1, 42, 1337]) {
+          final prog = PlannerEngine.generate(
+            PlanRequest(
+              styleId: 'powerlifting',
+              splitId: 'powerlifting-4',
+              equipmentProfileId: 'commercial-gym',
+              daysPerWeek: 4,
+              blockWeeks: 2,
+              skillLevel: 3,
+              liftVariance: variance,
+              seed: seed,
+            ),
+            defs,
+          );
+          for (final week in prog.weeks) {
+            expect(week.sessions[0].blocks.first.items.first.exerciseId,
+                'back-squat',
+                reason: 'v=$variance seed=$seed w=${week.week} Day 1 Squat');
+            expect(week.sessions[1].blocks.first.items.first.exerciseId,
+                'barbell-bench-press',
+                reason: 'v=$variance seed=$seed w=${week.week} Day 2 Bench');
+            expect(week.sessions[2].blocks.first.items.first.exerciseId,
+                'conventional-deadlift',
+                reason: 'v=$variance seed=$seed w=${week.week} Day 3 Deadlift');
+
+            // Day 1 accessories must not steal conventional-deadlift before Day 3
+            final day1Accessories = week.sessions[0].blocks
+                .skip(1)
+                .expand((b) => b.items)
+                .map((i) => i.exerciseId);
+            expect(day1Accessories, isNot(contains('conventional-deadlift')),
+                reason: 'v=$variance seed=$seed w=${week.week} Day 1 accessories');
+          }
+        }
+      }
+    });
+
+    test('dumbbells-only powerlifting falls back cleanly without empty blocks', () {
+      final prog = PlannerEngine.generate(
+        const PlanRequest(
+          styleId: 'powerlifting',
+          splitId: 'powerlifting-4',
+          equipmentProfileId: 'custom',
+          availableEquipment: {'bodyweight', 'dumbbell', 'bench'},
+          daysPerWeek: 4,
+          blockWeeks: 1,
+          seed: 99,
+        ),
+        defs,
+      );
+      final week = prog.weeks.first;
+      expect(week.sessions[1].blocks.first.items.first.exerciseId,
+          'dumbbell-bench-press');
+      for (final s in week.sessions) {
+        expect(s.blocks.expand((b) => b.items), isNotEmpty);
+      }
+    });
+
+    test('powerlifting anchor selection is deterministic for identical request and seed', () {
+      const req = PlanRequest(
+        styleId: 'powerlifting',
+        splitId: 'powerlifting-4',
+        equipmentProfileId: 'commercial-gym',
+        daysPerWeek: 4,
+        blockWeeks: 2,
+        liftVariance: 75,
+        seed: 2026,
+      );
+      final p1 = PlannerEngine.generate(req, defs);
+      final p2 = PlannerEngine.generate(req, defs);
+      final ids1 = p1.weeks
+          .expand((w) => w.sessions)
+          .expand((s) => s.blocks)
+          .expand((b) => b.items)
+          .map((i) => i.exerciseId)
+          .toList();
+      final ids2 = p2.weeks
+          .expand((w) => w.sessions)
+          .expand((s) => s.blocks)
+          .expand((b) => b.items)
+          .map((i) => i.exerciseId)
+          .toList();
+      expect(ids1, equals(ids2));
+    });
+  });
 }
