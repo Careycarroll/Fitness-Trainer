@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Local release builder & publisher for Fitness-Trainer (Android APK + macOS .app zip).
+# Local release builder & publisher for Fitness-Trainer (Android universal + per-ABI APKs + macOS .app zip).
 # Usage:
-#   ./tools/release.sh              # Analyze, test, build Android + macOS, tag, and publish GitHub Release
+#   ./tools/release.sh              # Analyze, test, build Android (universal + per-ABI) + macOS, tag, and publish GitHub Release
 #   ./tools/release.sh --dry-run    # Analyze, test, and build artifacts locally without tagging/publishing
 #   ./tools/release.sh --skip-tests # Skip flutter analyze/test (use only if just verified)
 
@@ -40,7 +40,9 @@ fi
 SEMVER="${RAW_VERSION%%+*}"
 TAG="v${SEMVER}"
 OUT_DIR="$APP_DIR/build/release"
-APK_OUT="$OUT_DIR/fitness-trainer-android-${TAG}.apk"
+APK_DIR="$APP_DIR/build/app/outputs/flutter-apk"
+APK_UNIVERSAL_OUT="$OUT_DIR/fitness-trainer-android-universal-${TAG}.apk"
+ANDROID_ABIS=("arm64-v8a" "armeabi-v7a" "x86_64")
 MAC_OUT="$OUT_DIR/fitness-trainer-macos-${TAG}.zip"
 
 echo "==> Preparing release $TAG (pubspec: $RAW_VERSION)"
@@ -61,7 +63,7 @@ if [[ "$DRY_RUN" == false ]]; then
 fi
 
 if [[ ! -f "$APP_DIR/android/key.properties" ]]; then
-  echo "WARNING: flutter_app/android/key.properties not found — Android APK will use debug signing."
+  echo "WARNING: flutter_app/android/key.properties not found — Android APKs will use debug signing."
 fi
 
 cd "$APP_DIR"
@@ -71,21 +73,38 @@ if [[ "$SKIP_TESTS" == false ]]; then
   flutter test
 fi
 
-echo "==> Building Android release APK..."
+mkdir -p "$OUT_DIR"
+
+echo "==> Building Android universal release APK..."
 flutter build apk --release
+cp "$APK_DIR/app-release.apk" "$APK_UNIVERSAL_OUT"
+
+echo "==> Building Android per-ABI release APKs (${ANDROID_ABIS[*]})..."
+flutter build apk --release --split-per-abi
+
+ARTIFACTS=("$APK_UNIVERSAL_OUT")
+for abi in "${ANDROID_ABIS[@]}"; do
+  src="$APK_DIR/app-${abi}-release.apk"
+  dst="$OUT_DIR/fitness-trainer-android-${abi}-${TAG}.apk"
+  if [[ ! -f "$src" ]]; then
+    echo "Error: expected split APK not found: $src" >&2
+    exit 1
+  fi
+  cp "$src" "$dst"
+  ARTIFACTS+=("$dst")
+done
 
 echo "==> Building macOS release app..."
 flutter build macos --release
 
-mkdir -p "$OUT_DIR"
-cp "$APP_DIR/build/app/outputs/flutter-apk/app-release.apk" "$APK_OUT"
 rm -f "$MAC_OUT"
 ditto -c -k --sequesterRsrc --keepParent \
   "$APP_DIR/build/macos/Build/Products/Release/fitness_trainer.app" \
   "$MAC_OUT"
+ARTIFACTS+=("$MAC_OUT")
 
 echo "==> Packaged artifacts:"
-ls -lh "$APK_OUT" "$MAC_OUT"
+ls -lh "${ARTIFACTS[@]}"
 
 if [[ "$DRY_RUN" == true ]]; then
   echo "==> Dry run complete. No git tag or GitHub Release created."
@@ -98,7 +117,7 @@ git tag -a "$TAG" -m "Release $TAG"
 git push origin main "$TAG"
 
 echo "==> Publishing GitHub Release $TAG..."
-gh release create "$TAG" "$APK_OUT" "$MAC_OUT" \
+gh release create "$TAG" "${ARTIFACTS[@]}" \
   --title "$TAG" \
   --generate-notes
 

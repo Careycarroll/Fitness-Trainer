@@ -36,3 +36,8 @@ flutter_app/android/key.properties
 data/programs/*
 !data/programs/README.md
 !data/programs/example-*.json
+
+# Raw 3D source archives & large unpacked textures (exported .glb lives in flutter_app/assets/models/)
+tools/male-base-muscular-anatomy.zip
+tools/3d_source/characterzone/
+tools/3d_source/z_anatomy/

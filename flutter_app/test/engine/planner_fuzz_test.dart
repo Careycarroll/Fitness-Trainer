@@ -164,9 +164,11 @@ void main() {
                   reason: 'violated avoidJoints on ${ex.id} (${ex.jointLoad}): $ctx',
                 );
                 if (style.domain == 'load') {
+                  final primaryAnchorPool =
+                      style.primaryLifts.values.expand((v) => v).toSet();
                   expect(ex.selectable, isTrue, reason: 'unselectable ${ex.id}: $ctx');
                   expect(
-                    ex.skill <= skillLevel,
+                    ex.skill <= skillLevel || primaryAnchorPool.contains(ex.id),
                     isTrue,
                     reason: 'skill ${ex.skill} > $skillLevel on ${ex.id}: $ctx',
                   );

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fitness-Trainer — 2D Muscle Mask Painter</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #14171d; color: #e6ebf2; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    background: #1c2029; border-bottom: 1px solid #2b3140; flex-shrink: 0; flex-wrap: wrap;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: 0.2px; }
+  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #aab4c4; }
+  .ctrl input[type="range"] { width: 92px; accent-color: #4f8cff; }
+  button {
+    background: #283042; color: #e6ebf2; border: 1px solid #3a445c; border-radius: 6px;
+    padding: 6px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  button:hover { background: #333d54; }
+  button.primary { background: #22a06b; border-color: #29b87d; color: #fff; font-weight: 600; }
+  button.primary:hover { background: #29b87d; }
+  #status { font-size: 12px; color: #7ee787; margin-left: auto; }
+  main { display: flex; flex: 1; overflow: hidden; }
+  aside {
+    width: 224px; background: #191d25; border-right: 1px solid #2b3140;
+    padding: 10px; overflow-y: auto; flex-shrink: 0;
+  }
+  .group-label {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: #7d889c;
+    margin: 10px 4px 5px; font-weight: 600;
+  }
+  .group-label:first-child { margin-top: 2px; }
+  .swatch {
+    display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; font-size: 13px; margin-bottom: 2px; border: 1px solid transparent;
+  }
+  .swatch:hover { background: #232936; }
+  .swatch.active { background: #2a3448; border-color: #5b9bff; font-weight: 600; }
+  .dot { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.25); }
+  #stage-wrap {
+    flex: 1; position: relative; overflow: hidden; background: #0d1015;
+    display: flex; align-items: center; justify-content: center; cursor: crosshair;
+  }
+  #stage-wrap.panning { cursor: grab; }
+  #stage-wrap.panning:active { cursor: grabbing; }
+  #canvas-stack {
+    position: relative; width: 1024px; height: 1024px; transform-origin: 0 0;
+    box-shadow: 0 12px 48px rgba(0,0,0,0.65); background: #111;
+  }
+  #canvas-stack canvas {
+    position: absolute; top: 0; left: 0; width: 1024px; height: 1024px;
+    image-rendering: pixelated;
+  }
+  #hud {
+    position: absolute; bottom: 12px; left: 12px; background: rgba(20,23,29,0.88);
+    border: 1px solid #2e3647; border-radius: 8px; padding: 7px 11px; font-size: 12px;
+    color: #c5cedb; pointer-events: none; display: flex; gap: 14px;
+  }
+  #hover-muscle { color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>2D Muscle Mask Painter</h1>
+  <label class="ctrl">Brush <input id="brush-size" type="range" min="3" max="60" value="16" /><span id="brush-val">16px</span></label>
+  <label class="ctrl">Mask Opacity <input id="opacity" type="range" min="15" max="90" value="55" /><span id="op-val">55%</span></label>
+  <button id="btn-undo" title="Cmd+Z">Undo</button>
+  <button id="btn-zoom-in">Zoom +</button>
+  <button id="btn-zoom-out">Zoom −</button>
+  <button id="btn-fit">Fit</button>
+  <button id="btn-save" class="primary">Save Mask</button>
+  <span id="status">Loading…</span>
+</header>
+<main>
+  <aside id="palette"></aside>
+  <div id="stage-wrap">
+    <div id="canvas-stack">
+      <canvas id="bg-canvas" width="1024" height="1024"></canvas>
+      <canvas id="mask-canvas" width="1024" height="1024"></canvas>
+    </div>
+    <div id="hud">
+      <span>Under cursor: <span id="hover-muscle">—</span></span>
+      <span>[ / ] brush size · Space+drag pan · Scroll zoom · Cmd+Z undo</span>
+    </div>
+  </div>
+</main>
+
+<script>
+const GROUPS = [
+  { label: "Neutral / Eraser", items: [
+    ["body_neutral", "Neutral (Erase)", "#b8bdc7"]
+  ]},
+  { label: "Upper Front", items: [
+    ["chest", "Chest", "#eb3d3d"],
+    ["abs", "Abs", "#f28529"],
+    ["obliques", "Obliques", "#f2c22e"],
+    ["neck", "Neck", "#d18fb8"],
+  ]},
+  { label: "Shoulders & Arms", items: [
+    ["front_delts", "Front Delts", "#e04d8c"],
+    ["side_delts", "Side Delts", "#bf38c7"],
+    ["rear_delts", "Rear Delts", "#853dd9"],
+    ["biceps", "Biceps", "#33a6eb"],
+    ["triceps", "Triceps", "#296bd9"],
+    ["forearms", "Forearms", "#33ccd1"],
+  ]},
+  { label: "Back", items: [
+    ["traps", "Traps", "#eb6161"],
+    ["upper_back", "Upper Back", "#ad52d1"],
+    ["mid_back", "Mid Back", "#737aeb"],
+    ["lats", "Lats", "#2eb894"],
+    ["erectors", "Erectors", "#e09e3d"],
+  ]},
+  { label: "Lower Body", items: [
+    ["glutes", "Glutes", "#e6476b"],
+    ["quads", "Quads", "#3dc75c"],
+    ["hamstrings", "Hamstrings", "#298f52"],
+    ["adductors", "Adductors", "#9ed63d"],
+    ["abductors", "Abductors", "#eb75a3"],
+    ["hip_flexors", "Hip Flexors", "#f2a852"],
+    ["calves", "Calves", "#4d9ef2"],
+  ]},
+];
+
+const ALL_MUSCLES = GROUPS.flatMap(g => g.items);
+const RGB_TO_NAME = new Map();
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+for (const [id, label, hex] of ALL_MUSCLES) {
+  const [r, g, b] = hexToRgb(hex);
+  RGB_TO_NAME.set(`${r},${g},${b}`, label);
+}
+
+let activeId = "quads";
+let activeHex = "#3dc75c";
+let brushSize = 16;
+let scale = 0.75, panX = 40, panY = 20;
+let isPainting = false, isPanning = false, spaceDown = false;
+let lastPt = null, panStart = null;
+const undoStack = [];
+
+const bgCanvas = document.getElementById("bg-canvas");
+const bgCtx = bgCanvas.getContext("2d");
+const maskCanvas = document.getElementById("mask-canvas");
+const maskCtx = maskCanvas.getContext("2d", { willReadFrequently: true });
+maskCtx.imageSmoothingEnabled = false;
+const stack = document.getElementById("canvas-stack");
+const wrap = document.getElementById("stage-wrap");
+const statusEl = document.getElementById("status");
+const hoverEl = document.getElementById("hover-muscle");
+
+// Build palette sidebar
+const paletteEl = document.getElementById("palette");
+for (const g of GROUPS) {
+  const gl = document.createElement("div");
+  gl.className = "group-label";
+  gl.textContent = g.label;
+  paletteEl.appendChild(gl);
+  for (const [id, label, hex] of g.items) {
+    const row = document.createElement("div");
+    row.className = "swatch" + (id === activeId ? " active" : "");
+    row.dataset.id = id;
+    row.innerHTML = `<span class="dot" style="background:${hex}"></span><span>${label}</span>`;
+    row.onclick = () => {
+      activeId = id; activeHex = hex;
+      document.querySelectorAll(".swatch").forEach(s => s.classList.toggle("active", s.dataset.id === id));
+    };
+    paletteEl.appendChild(row);
+  }
+}
+
+function updateTransform() {
+  stack.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+}
+function fitToView() {
+  const r = wrap.getBoundingClientRect();
+  scale = Math.min((r.width - 40) / 1024, (r.height - 40) / 1024);
+  panX = (r.width - 1024 * scale) / 2;
+  panY = (r.height - 1024 * scale) / 2;
+  updateTransform();
+}
+
+function pushUndo() {
+  if (undoStack.length >= 25) undoStack.shift();
+  undoStack.push(maskCtx.getImageData(0, 0, 1024, 1024));
+}
+function undo() {
+  if (!undoStack.length) return;
+  maskCtx.putImageData(undoStack.pop(), 0, 0);
+  statusEl.textContent = "Undid last stroke";
+}
+
+function toCanvasPt(e) {
+  const r = stack.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / scale,
+    y: (e.clientY - r.top) / scale,
+  };
+}
+
+// Hard-edge (non-antialiased) circle brush so pixel colors stay exact palette RGBs
+function drawHardCircle(cx, cy, radius, hex) {
+  maskCtx.fillStyle = hex;
+  const r2 = radius * radius;
+  const x0 = Math.max(0, Math.floor(cx - radius));
+  const x1 = Math.min(1023, Math.ceil(cx + radius));
+  const y0 = Math.max(0, Math.floor(cy - radius));
+  const y1 = Math.min(1023, Math.ceil(cy + radius));
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy;
+    const span = Math.floor(Math.sqrt(Math.max(0, r2 - dy * dy)));
+    const sx = Math.max(0, Math.floor(cx - span));
+    const ex = Math.min(1023, Math.ceil(cx + span));
+    maskCtx.fillRect(sx, y, ex - sx + 1, 1);
+  }
+}
+
+function drawStroke(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(1, brushSize * 0.25)));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    drawHardCircle(a.x + dx * t, a.y + dy * t, brushSize / 2, activeHex);
+  }
+}
+
+function nearestMuscleName(r, g, b) {
+  const exact = RGB_TO_NAME.get(`${r},${g},${b}`);
+  if (exact) return exact;
+  let best = "Neutral", bestD = 1e9;
+  for (const [, label, hex] of ALL_MUSCLES) {
+    const [cr, cg, cb] = hexToRgb(hex);
+    const d = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
+    if (d < bestD) { bestD = d; best = label; }
+  }
+  return best;
+}
+
+wrap.addEventListener("pointerdown", e => {
+  if (spaceDown || e.button === 1 || e.button === 2) {
+    isPanning = true;
+    panStart = { x: e.clientX - panX, y: e.clientY - panY };
+    return;
+  }
+  if (e.button !== 0) return;
+  pushUndo();
+  isPainting = true;
+  lastPt = toCanvasPt(e);
+  drawHardCircle(lastPt.x, lastPt.y, brushSize / 2, activeHex);
+});
+
+window.addEventListener("pointermove", e => {
+  if (isPanning) {
+    panX = e.clientX - panStart.x;
+    panY = e.clientY - panStart.y;
+    updateTransform();
+    return;
+  }
+  const pt = toCanvasPt(e);
+  if (pt.x >= 0 && pt.x < 1024 && pt.y >= 0 && pt.y < 1024) {
+    const px = maskCtx.getImageData(Math.floor(pt.x), Math.floor(pt.y), 1, 1).data;
+    hoverEl.textContent = px[3] > 0 ? nearestMuscleName(px[0], px[1], px[2]) : "Unpainted";
+  }
+  if (isPainting && lastPt) {
+    drawStroke(lastPt, pt);
+    lastPt = pt;
+  }
+});
+
+window.addEventListener("pointerup", () => { isPainting = false; isPanning = false; lastPt = null; });
+wrap.addEventListener("contextmenu", e => e.preventDefault());
+
+wrap.addEventListener("wheel", e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const r = wrap.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const newScale = Math.max(0.25, Math.min(6, scale * factor));
+  panX = mx - (mx - panX) * (newScale / scale);
+  panY = my - (my - panY) * (newScale / scale);
+  scale = newScale;
+  updateTransform();
+}, { passive: false });
+
+window.addEventListener("keydown", e => {
+  if (e.code === "Space") { spaceDown = true; wrap.classList.add("panning"); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  if (e.key === "[") { brushSize = Math.max(3, brushSize - 3); syncBrush(); }
+  if (e.key === "]") { brushSize = Math.min(60, brushSize + 3); syncBrush(); }
+});
+window.addEventListener("keyup", e => {
+  if (e.code === "Space") { spaceDown = false; wrap.classList.remove("panning"); }
+});
+
+const brushSlider = document.getElementById("brush-size");
+const brushVal = document.getElementById("brush-val");
+function syncBrush() { brushSlider.value = brushSize; brushVal.textContent = `${brushSize}px`; }
+brushSlider.oninput = () => { brushSize = +brushSlider.value; brushVal.textContent = `${brushSize}px`; };
+
+const opSlider = document.getElementById("opacity");
+const opVal = document.getElementById("op-val");
+function syncOpacity() {
+  maskCanvas.style.opacity = (+opSlider.value) / 100;
+  opVal.textContent = `${opSlider.value}%`;
+}
+opSlider.oninput = syncOpacity;
+syncOpacity();
+
+document.getElementById("btn-undo").onclick = undo;
+document.getElementById("btn-zoom-in").onclick = () => { scale = Math.min(6, scale * 1.25); updateTransform(); };
+document.getElementById("btn-zoom-out").onclick = () => { scale = Math.max(0.25, scale * 0.8); updateTransform(); };
+document.getElementById("btn-fit").onclick = fitToView;
+
+document.getElementById("btn-save").onclick = async () => {
+  statusEl.textContent = "Saving…";
+  const dataUrl = maskCanvas.toDataURL("image/png");
+  try {
+    const res = await fetch("/save-mask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    statusEl.textContent = "Saved! Run ./tools/3d_source/run_prep.sh to update 3D";
+  } catch (err) {
+    statusEl.textContent = "Save failed: " + err.message;
+  }
+};
+
+// Load AO background + existing edited (or seed) mask
+async function init() {
+  fitToView();
+  const bg = new Image();
+  bg.onload = () => { bgCtx.drawImage(bg, 0, 0, 1024, 1024); };
+  bg.src = "/characterzone/ao_1024.jpg?t=" + Date.now();
+
+  const tryMask = async (path) => {
+    const res = await fetch(path + "?t=" + Date.now());
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        maskCtx.clearRect(0, 0, 1024, 1024);
+        maskCtx.drawImage(img, 0, 0, 1024, 1024);
+        URL.revokeObjectURL(url);
+        resolve(true);
+      };
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  };
+
+  if (await tryMask("/characterzone/muscle_mask_edited.png")) {
+    statusEl.textContent = "Loaded your edited mask";
+  } else if (await tryMask("/characterzone/muscle_mask_seed.png")) {
+    statusEl.textContent = "Loaded starting mask — paint to refine!";
+  } else {
+    maskCtx.fillStyle = "#b8bdc7";
+    maskCtx.fillRect(0, 0, 1024, 1024);
+    statusEl.textContent = "Ready — pick a muscle and paint!";
+  }
+}
+init();
+</script>
+</body>
+</html>

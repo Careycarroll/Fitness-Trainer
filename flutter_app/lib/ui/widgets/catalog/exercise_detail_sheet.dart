@@ -10,6 +10,7 @@ import '../../../providers/feature_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../anatomy/anatomical_muscle_map.dart';
 import '../anatomy/exercise_3d_preview.dart';
+import '../anatomy/gpu_mannequin_viewer.dart';
 
 Future<void> showExerciseDetailSheet(
   BuildContext context,
@@ -52,9 +53,11 @@ class ExerciseDetailBody extends ConsumerStatefulWidget {
   ConsumerState<ExerciseDetailBody> createState() => _ExerciseDetailBodyState();
 }
 
+enum _DetailVisualMode { form3d, hdGpu, muscleMap }
+
 class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
   ProgressionDirection _direction = ProgressionDirection.similar;
-  bool _show3dPreview = true;
+  _DetailVisualMode _visualMode = _DetailVisualMode.form3d;
 
   @override
   Widget build(BuildContext context) {
@@ -110,10 +113,14 @@ class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
           runSpacing: 8,
           children: [
             Text(
-              _show3dPreview ? '3D Form Preview' : 'Target Muscles',
+              switch (_visualMode) {
+                _DetailVisualMode.form3d => '3D Form Preview',
+                _DetailVisualMode.hdGpu => 'HD 3D Mannequin',
+                _DetailVisualMode.muscleMap => 'Target Muscles',
+              },
               style: Theme.of(context).textTheme.titleSmall,
             ),
-            SegmentedButton<bool>(
+            SegmentedButton<_DetailVisualMode>(
               showSelectedIcon: false,
               style: const ButtonStyle(
                 visualDensity: VisualDensity.compact,
@@ -121,27 +128,40 @@ class _ExerciseDetailBodyState extends ConsumerState<ExerciseDetailBody> {
               ),
               segments: const [
                 ButtonSegment(
-                  value: true,
+                  value: _DetailVisualMode.form3d,
                   icon: Icon(Icons.view_in_ar_outlined, size: 16),
                   label: Text('3D Form'),
                 ),
                 ButtonSegment(
-                  value: false,
+                  value: _DetailVisualMode.hdGpu,
+                  icon: Icon(Icons.auto_awesome, size: 16),
+                  label: Text('HD 3D'),
+                ),
+                ButtonSegment(
+                  value: _DetailVisualMode.muscleMap,
                   icon: Icon(Icons.accessibility_new, size: 16),
                   label: Text('Muscle Map'),
                 ),
               ],
-              selected: {_show3dPreview},
+              selected: {_visualMode},
               onSelectionChanged: (s) =>
-                  setState(() => _show3dPreview = s.first),
+                  setState(() => _visualMode = s.first),
             ),
           ],
         ),
         const SizedBox(height: 8),
-        if (_show3dPreview)
+        if (_visualMode == _DetailVisualMode.form3d)
           Exercise3dPreview(
             exercise: exercise,
             height: 230,
+          )
+        else if (_visualMode == _DetailVisualMode.hdGpu)
+          GpuMannequinViewer(
+            primaryMuscles: exercise.primaryMuscles,
+            secondaryMuscles: exercise.secondaryMuscles,
+            exerciseName: exercise.name,
+            pattern: exercise.pattern,
+            height: 300,
           )
         else
           Center(
