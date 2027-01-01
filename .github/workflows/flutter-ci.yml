@@ -34,6 +34,16 @@ jobs:
       - name: Analyze Dart code
         run: dart analyze
 
+      - name: Install Linux libc++ & GL headers for thermion_dart
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libc++-dev libc++abi-dev \
+            libdrm-dev libegl-dev libgl-dev libgbm-dev
+          if [ -x /usr/lib/llvm-21/bin/clang ]; then
+            sudo apt-get install -y --no-install-recommends libc++-21-dev libc++abi-21-dev || true
+          fi
+
       - name: Run Flutter tests
         run: flutter test
 
