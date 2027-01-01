@@ -6,7 +6,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,6 +19,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
@@ -27,6 +30,12 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.KeyEvent
 import android.view.WindowManager
+import com.careycarroll.fitness_trainer.widgets.BodyweightWidgetProvider
+import com.careycarroll.fitness_trainer.widgets.TodayMacrosWidgetProvider
+import com.careycarroll.fitness_trainer.widgets.TodayWorkoutWidgetProvider
+import com.careycarroll.fitness_trainer.widgets.VolumeLandmarksWidgetProvider
+import com.careycarroll.fitness_trainer.widgets.WeeklyProgressWidgetProvider
+import com.careycarroll.fitness_trainer.widgets.WidgetSnapshotStore
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,6 +48,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
         private const val CHANNEL = "com.careycarroll.fitness_trainer/auto_backup"
         private const val AUDIO_CHANNEL = "com.careycarroll.fitness_trainer/audio_cues"
         private const val GYM_HUD_CHANNEL = "com.careycarroll.fitness_trainer/gym_hud"
+        private const val HOME_WIDGET_CHANNEL = "com.careycarroll.fitness_trainer/home_widget"
         private const val REQ_PICK_BACKUP_FOLDER = 4107
         private const val REQ_POST_NOTIFICATIONS = 4108
         private const val CHANNEL_ONGOING_ID = "timer_ongoing"
@@ -63,6 +73,8 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private var toneGenerator: ToneGenerator? = null
     private var audioChannel: MethodChannel? = null
     private var gymHudChannel: MethodChannel? = null
+    private var homeWidgetChannel: MethodChannel? = null
+    private var pendingWidgetAction: Map<String, String?>? = null
     private var volumeKeyCaptureEnabled = false
     private val timerActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -71,6 +83,37 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                 audioChannel?.invokeMethod("onTimerNotificationAction", action)
             }
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        extractWidgetAction(intent)?.let { pendingWidgetAction = it }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val actionMap = extractWidgetAction(intent) ?: return
+        val ch = homeWidgetChannel
+        if (ch != null) {
+            mainHandler.post { ch.invokeMethod("onWidgetAction", actionMap) }
+        } else {
+            pendingWidgetAction = actionMap
+        }
+    }
+
+    private fun extractWidgetAction(intent: Intent?): Map<String, String?>? {
+        val action = intent?.getStringExtra(WidgetSnapshotStore.EXTRA_WIDGET_ACTION)
+        if (action.isNullOrBlank()) return null
+        val map = mapOf(
+            "action" to action,
+            "sessionId" to intent.getStringExtra(WidgetSnapshotStore.EXTRA_SESSION_ID),
+            "isoDate" to intent.getStringExtra(WidgetSnapshotStore.EXTRA_ISO_DATE),
+        )
+        intent.removeExtra(WidgetSnapshotStore.EXTRA_WIDGET_ACTION)
+        intent.removeExtra(WidgetSnapshotStore.EXTRA_SESSION_ID)
+        intent.removeExtra(WidgetSnapshotStore.EXTRA_ISO_DATE)
+        return map
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -337,6 +380,64 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                     "setVolumeKeyCapture" -> {
                         volumeKeyCaptureEnabled = call.argument<Boolean>("enabled") ?: false
                         result.success(null)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        homeWidgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HOME_WIDGET_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateSnapshot" -> {
+                        val json = call.argument<String>("json")
+                        if (json.isNullOrBlank()) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        WidgetSnapshotStore.saveSnapshot(applicationContext, json)
+                        WidgetSnapshotStore.updateAllWidgets(applicationContext)
+                        result.success(null)
+                    }
+
+                    "getInitialAction" -> {
+                        val action = pendingWidgetAction
+                        pendingWidgetAction = null
+                        result.success(action)
+                    }
+
+                    "canPinWidgets" -> {
+                        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                            AppWidgetManager.getInstance(applicationContext).isRequestPinAppWidgetSupported
+                        result.success(supported)
+                    }
+
+                    "requestPinWidget" -> {
+                        val type = call.argument<String>("widgetType") ?: ""
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val mgr = AppWidgetManager.getInstance(applicationContext)
+                        if (!mgr.isRequestPinAppWidgetSupported) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val cls = when (type) {
+                            "today_workout" -> TodayWorkoutWidgetProvider::class.java
+                            "weekly_progress" -> WeeklyProgressWidgetProvider::class.java
+                            "today_macros" -> TodayMacrosWidgetProvider::class.java
+                            "volume_landmarks" -> VolumeLandmarksWidgetProvider::class.java
+                            "bodyweight" -> BodyweightWidgetProvider::class.java
+                            else -> null
+                        }
+                        if (cls == null) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val pinned = mgr.requestPinAppWidget(ComponentName(applicationContext, cls), null, null)
+                        result.success(pinned)
                     }
 
                     else -> result.notImplemented()
@@ -708,6 +809,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
         } catch (_: IllegalArgumentException) {}
         audioChannel = null
         gymHudChannel = null
+        homeWidgetChannel = null
         // Intentionally do NOT cancel NOTIF_ONGOING_ID here so TimerForegroundService
         // survives Activity destruction, rotation, and background eviction (#255).
         tts?.stop()

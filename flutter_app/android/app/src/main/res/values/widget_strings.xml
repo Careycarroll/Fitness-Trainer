@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_workout_label">Today\'s Workout</string>
+    <string name="widget_today_workout_desc">1-tap start, resume, or launch a Quick WOD from your home screen.</string>
+
+    <string name="widget_weekly_progress_label">Weekly Progress</string>
+    <string name="widget_weekly_progress_desc">Weekly workout ring, adherent-week streak, and 7-day consistency strip.</string>
+
+    <string name="widget_today_macros_label">Today\'s Macros</string>
+    <string name="widget_today_macros_desc">Daily calories, protein, carbs, fat bars, quick meal log, and weigh-in chip.</string>
+
+    <string name="widget_volume_landmarks_label">MEV–MRV &amp; Deload</string>
+    <string name="widget_volume_landmarks_desc">Rolling 7-day muscle volume landmarks and deload recovery status.</string>
+
+    <string name="widget_bodyweight_label">Bodyweight Weigh-In</string>
+    <string name="widget_bodyweight_desc">Compact 1×1, 2×1, or 2×2 daily bodyweight tracker with 14-day sparkline.</string>
+</resources>

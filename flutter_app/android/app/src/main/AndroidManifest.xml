@@ -50,6 +50,78 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Active workout rest and conditioning countdown timer" />
         </service>
+
+        <!-- Android Home-Screen Widget Suite (#263) -->
+        <receiver
+            android:name=".widgets.TodayWorkoutWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_workout_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_workout_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.WeeklyProgressWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_weekly_progress_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weekly_progress_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.TodayMacrosWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_macros_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_macros_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.VolumeLandmarksWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_volume_landmarks_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_volume_landmarks_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BodyweightWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_bodyweight_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bodyweight_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.WidgetRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

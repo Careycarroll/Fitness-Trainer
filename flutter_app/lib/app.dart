@@ -1,18 +1,24 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'engine/planner_engine.dart';
 import 'providers/app_providers.dart';
+import 'providers/engine_providers.dart';
+import 'providers/home_widget_provider.dart';
+import 'providers/logger_controller.dart';
 import 'providers/security_providers.dart';
 import 'providers/session_providers.dart';
 import 'providers/settings_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/wod_timer_provider.dart';
 import 'services/audio_cue_service.dart';
+import 'services/home_widget_service.dart';
 import 'ui/screens/catalog_screen.dart';
 import 'ui/screens/log_home_screen.dart';
 import 'ui/screens/meals_screen.dart';
@@ -26,6 +32,9 @@ import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/a11y/timer_edge_pulse_overlay.dart';
 import 'ui/widgets/command_palette_dialog.dart';
+import 'ui/widgets/common/bodyweight_checkin_dialog.dart';
+import 'ui/widgets/logger/readiness_checkin_dialog.dart';
+import 'ui/widgets/quick_log/quick_log_sheet.dart';
 import 'ui/widgets/security/app_lock_overlay.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -82,12 +91,13 @@ class FitnessTrainerApp extends ConsumerStatefulWidget {
 class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
     with WidgetsBindingObserver {
   StreamSubscription<String>? _notifActionSub;
+  StreamSubscription<HomeWidgetAction>? _widgetActionSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() {
+    Future.microtask(() async {
       if (!mounted) return;
       unawaited(ref.read(restTimerProvider.notifier).hydrate());
       unawaited(ref.read(wodTimerProvider.notifier).hydrate());
@@ -97,7 +107,150 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
           .read(audioCueServiceProvider)
           .onNotificationAction
           .listen(_handleNotificationAction);
+      final widgetSvc = ref.read(homeWidgetServiceProvider);
+      _widgetActionSub = widgetSvc.onWidgetAction.listen((a) {
+        unawaited(_handleWidgetAction(a));
+      });
+      final initialAction = await widgetSvc.getInitialAction();
+      if (initialAction != null && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_handleWidgetAction(initialAction));
+        });
+      }
     });
+  }
+
+  Future<void> _handleWidgetAction(HomeWidgetAction action) async {
+    if (!mounted) return;
+    final router = ref.read(_routerProvider);
+    final todayIso = action.isoDate ?? formatIsoDate(DateTime.now());
+    switch (action.action) {
+      case 'open_home':
+        router.go('/');
+      case 'open_trends':
+        router.go('/trends');
+      case 'open_meals':
+        router.go('/meals?date=$todayIso');
+      case 'log_meal':
+        router.go('/meals?date=$todayIso');
+        final navCtx = _rootNavigatorKey.currentContext;
+        if (navCtx != null && navCtx.mounted) {
+          await showQuickLogSheet(
+            navCtx,
+            initialMode: QuickLogMode.meal,
+            targetDateIso: todayIso,
+          );
+        }
+      case 'log_weight':
+        final navCtx = _rootNavigatorKey.currentContext;
+        if (navCtx != null && navCtx.mounted) {
+          await showBodyweightCheckInDialog(navCtx, ref, isoDate: todayIso);
+        }
+      case 'resume_session':
+        if (action.sessionId != null) {
+          router.push('/session/${action.sessionId}');
+        } else {
+          router.go('/');
+        }
+      case 'start_session':
+        final sid = action.sessionId;
+        if (sid == null) {
+          router.go('/');
+          return;
+        }
+        final sessions = await ref
+            .read(dataRepositoryProvider)
+            .watchRecentSessions(limit: 200)
+            .first;
+        final session = sessions.where((s) => s.id == sid).firstOrNull;
+        if (session == null || !mounted) {
+          router.go('/');
+          return;
+        }
+        if (session.status == 'planned') {
+          final prefs = ref.read(appPreferencesProvider);
+          final existingCheckIn = ref.read(readinessProvider)[session.id];
+          final navCtx = _rootNavigatorKey.currentContext;
+          if (prefs.promptReadinessOnStart &&
+              existingCheckIn == null &&
+              navCtx != null &&
+              navCtx.mounted) {
+            final result = await showReadinessCheckInDialog(
+              navCtx,
+              sessionId: session.id,
+              date: session.date,
+            );
+            if (result != null) {
+              await ref
+                  .read(readinessProvider.notifier)
+                  .saveCheckIn(result.checkIn);
+              if (result.applyScaling) {
+                await ref
+                    .read(loggerControllerProvider(session.id))
+                    .applyReadinessScaling(result.plan);
+              }
+            }
+          }
+          await ref.read(dataRepositoryProvider).upsertSession(
+                session.toCompanion(false).copyWith(
+                      status: const Value('in_progress'),
+                      startedAt:
+                          Value(DateTime.now().toUtc().toIso8601String()),
+                    ),
+              );
+        }
+        if (mounted) {
+          router.push('/session/${session.id}');
+        }
+      case 'quick_wod':
+        try {
+          final defs = await ref.read(engineDefsProvider.future);
+          final prefs = ref.read(appPreferencesProvider);
+          final activeProfile = defs.equipmentProfiles.firstWhere(
+            (p) => p.isActive,
+            orElse: () => defs.equipmentProfiles.first,
+          );
+          final (wodSession, _) = PlannerEngine.generateDailyWod(
+            track: 'hiit',
+            sessionMinutes: 30,
+            benchmarkId: 'daily',
+            equipmentProfileId: activeProfile.id,
+            skillLevel: 2,
+            seed: DateTime.now().millisecondsSinceEpoch ~/ 86400000,
+            defs: defs,
+            avoidJoints: prefs.effectiveAvoidJoints,
+          );
+          final sessId = await ref
+              .read(sessionCreationServiceProvider)
+              .createFromGeneratedSession(
+                wodSession,
+                isoDate: todayIso,
+                source: 'wod',
+                status: 'in_progress',
+                equipmentProfileId: activeProfile.id,
+              );
+          if (mounted) {
+            router.push('/session/$sessId');
+          }
+        } catch (_) {
+          router.go('/');
+        }
+      case 'new_empty_workout':
+        final activeProfileId = ref.read(activeEquipmentProfileIdProvider);
+        final id = await ref
+            .read(sessionCreationServiceProvider)
+            .createEmptySession(
+              isoDate: todayIso,
+              title: 'Custom Workout',
+              source: 'custom',
+              equipmentProfileId: activeProfileId,
+            );
+        if (mounted) {
+          router.push('/session/$id');
+        }
+      default:
+        router.go('/');
+    }
   }
 
   void _handleNotificationAction(String action) {
@@ -124,10 +277,12 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
     final now = DateTime.now();
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       ref.read(appLockControllerProvider.notifier).onAppPaused(now);
+      unawaited(ref.read(homeWidgetSyncCoordinatorProvider).flushNow());
     } else if (state == AppLifecycleState.resumed) {
       ref.read(appLockControllerProvider.notifier).onAppResumed(now);
       ref.read(restTimerProvider.notifier).syncFromWallClock();
       unawaited(ref.read(syncProvider.notifier).syncIfDue());
+      unawaited(ref.read(homeWidgetSyncCoordinatorProvider).flushNow());
     }
   }
 
@@ -135,6 +290,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _notifActionSub?.cancel();
+    _widgetActionSub?.cancel();
     super.dispose();
   }
 
@@ -156,6 +312,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
   @override
   Widget build(BuildContext context) {
     ref.watch(seedBootstrapProvider);
+    ref.watch(homeWidgetSyncCoordinatorProvider);
     final uiScale = ref.watch(appPreferencesProvider.select((p) => p.uiScale));
     final effTheme = ref.watch(effectiveThemeProvider);
     final router = ref.watch(_routerProvider);
