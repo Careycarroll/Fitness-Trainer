@@ -21,7 +21,7 @@ void main() {
   });
 
   testWidgets(
-      'AnimationPrototypeScreen switches between Loop, Start, and Peak views and filters patterns',
+      'AnimationPrototypeScreen toggles playback, muscles, and filters patterns',
       (tester) async {
     String? lastClip;
     await tester.pumpWidget(
@@ -40,23 +40,16 @@ void main() {
     await tester.pump();
 
     expect(find.text('HD 3D Pose & Clip Lab'), findsOneWidget);
-    expect(find.text('Loop'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
-    expect(find.text('Peak'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
+    expect(find.text('Muscles'), findsOneWidget);
     expect(lastClip, isNotNull);
 
-    // Switch playback views
-    await tester.tap(find.text('Start'));
+    // Toggle playback
+    await tester.tap(find.text('Pause'));
     await tester.pump();
-    expect(lastClip, startsWith('pose_'));
-
-    await tester.tap(find.text('Peak'));
-    await tester.pump();
-    expect(lastClip, startsWith('pose_'));
+    expect(find.text('Play'), findsOneWidget);
 
     // Filter to Hinge pattern and verify clip updates
-    await tester.tap(find.text('Loop'));
-    await tester.pump();
     await tester.tap(find.text('Hinge'));
     await tester.pump();
     expect(lastClip, 'hinge');
