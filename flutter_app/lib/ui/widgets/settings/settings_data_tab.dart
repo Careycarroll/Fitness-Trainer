@@ -16,8 +16,11 @@ import '../../../providers/session_providers.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../services/diagnostic_log_service.dart';
+import 'package:go_router/go_router.dart';
+
 import '../guide/guide_glossary_sheet.dart';
 import 'settings_category.dart';
+import 'setup_checklist_card.dart';
 import 'trash_archive_sheet.dart';
 
 class SettingsDataSection extends ConsumerWidget {
@@ -25,10 +28,12 @@ class SettingsDataSection extends ConsumerWidget {
     super.key,
     this.highlightedSectionId,
     this.sectionKeys,
+    this.onNavigateToSection,
   });
 
   final String? highlightedSectionId;
   final Map<String, GlobalKey>? sectionKeys;
+  final SetupNavigateCallback? onNavigateToSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,6 +205,36 @@ class SettingsDataSection extends ConsumerWidget {
                 ),
               );
             },
+          ),
+        ),
+        const SizedBox(height: 10),
+        SettingsHighlightWrapper(
+          sectionId: 'setup_checklist',
+          highlightedSectionId: highlightedSectionId,
+          sectionKeys: sectionKeys,
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.checklist_rtl),
+              title: const Text('Setup Guide & Checklist'),
+              subtitle: const Text(
+                'Step-by-step guide to configure gyms, reminders, 1RMs & backups',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showSetupChecklistSheet(
+                context,
+                onNavigateToSection: (category, sectionId) {
+                  if (onNavigateToSection != null) {
+                    onNavigateToSection!(category, sectionId);
+                    return;
+                  }
+                  final base = category.isProfileCategory ? '/profile' : '/settings';
+                  GoRouter.maybeOf(context)?.go(
+                    '$base?section=${category.queryValue}&highlight=$sectionId',
+                  );
+                },
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 10),

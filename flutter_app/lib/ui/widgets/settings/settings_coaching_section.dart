@@ -131,16 +131,6 @@ class _SettingsCoachingSectionState extends ConsumerState<SettingsCoachingSectio
                     value: prefs.showCoachNotes,
                     onChanged: notifier.setShowCoachNotes,
                   ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Weekly Digest Notification'),
-                    subtitle: const Text(
-                      'Show a local summary alert when a new training week wraps up',
-                    ),
-                    value: prefs.weeklyDigestNotificationsEnabled,
-                    onChanged: notifier.setWeeklyDigestNotificationsEnabled,
-                  ),
                 ],
               ),
             ),

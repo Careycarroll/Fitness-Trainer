@@ -55,6 +55,26 @@ Widget _wrapSettings(
   );
 }
 
+Widget _wrapProfile(
+  AppDatabase db, {
+  SettingsCategory? initialCategory,
+  Map<String, ExerciseDef>? catalog,
+  List<Override> extraOverrides = const [],
+}) {
+  return ProviderScope(
+    overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      secureSecretStoreProvider.overrideWithValue(InMemorySecretStore()),
+      if (catalog != null)
+        mergedExerciseCatalogProvider.overrideWithValue(catalog),
+      ...extraOverrides,
+    ],
+    child: MaterialApp(
+      home: ProfileScreen(initialCategory: initialCategory),
+    ),
+  );
+}
+
 void main() {
   test('searchSettings matches synonyms and ranks exact keywords cleanly', () {
     final ollama = searchSettings('ollama');
@@ -66,9 +86,49 @@ void main() {
 
     final trash = searchSettings('trash');
     expect(trash.any((e) => e.id == 'recovery_trash'), isTrue);
+
+    final checklist = searchSettings('checklist');
+    expect(checklist.any((e) => e.id == 'setup_checklist'), isTrue);
   });
 
-  testWidgets('Wide master-detail switches all 6 categories without errors', (tester) async {
+  testWidgets('Wide ProfileScreen switches all 3 My Profile categories without errors', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    await tester.pumpWidget(_wrapProfile(db));
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Profile'), findsWidgets);
+    for (final cat in SettingsCategory.profileCategories) {
+      expect(find.text(cat.title), findsWidgets);
+    }
+
+    await tester.tap(find.text('Training & Logger').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Units & Bar Math'), findsOneWidget);
+    expect(find.text('Logger HUD & Ergonomics'), findsOneWidget);
+    expect(find.text('Joint Safety & Planner Defaults'), findsOneWidget);
+
+    await tester.tap(find.text('Coaching, 1RMs & Landmarks').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Smart Coaching & Alerts'), findsOneWidget);
+    expect(find.text('Known 1RM Maxes'), findsOneWidget);
+    expect(find.text('Volume Landmarks (Weekly Sets)'), findsOneWidget);
+
+    await tester.tap(find.text('Gyms & Equipment').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Gym Profiles'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Wide SettingsScreen switches all 4 app settings categories and shows Setup Guide', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -80,24 +140,15 @@ void main() {
     await tester.pumpWidget(_wrapSettings(db));
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsOneWidget);
-    for (final cat in SettingsCategory.values) {
+    expect(find.text('Setup Guide'), findsOneWidget);
+    for (final cat in SettingsCategory.appSettingsCategories) {
       expect(find.text(cat.title), findsWidgets);
     }
 
-    // Tap through each category in the left sidebar.
-    await tester.tap(find.text('Training & Logger').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Units & Bar Math'), findsOneWidget);
-    expect(find.text('Timers & Audio Cues'), findsOneWidget);
-    expect(find.text('Logger HUD & Ergonomics'), findsOneWidget);
-    expect(find.text('Joint Safety & Planner Defaults'), findsOneWidget);
-
-    await tester.tap(find.text('Coaching, 1RMs & Landmarks').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Smart Coaching & Alerts'), findsOneWidget);
-    expect(find.text('Known 1RM Maxes'), findsOneWidget);
-    expect(find.text('Volume Landmarks (Weekly Sets)'), findsOneWidget);
+    expect(find.text('Workout Reminder'), findsOneWidget);
+    expect(find.text('Meal Logging Reminders'), findsOneWidget);
+    expect(find.text('Global Timer & Audio Cues'), findsOneWidget);
+    expect(find.text('Haptics & Alerts'), findsOneWidget);
 
     await tester.tap(find.text('AI Coach (BYOK)').first);
     await tester.pumpAndSettle();
@@ -113,17 +164,14 @@ void main() {
     expect(find.text('Privacy & Security'), findsOneWidget);
     expect(find.text('Cross-Device Folder Sync'), findsOneWidget);
     expect(find.text('Recovery & Reference'), findsOneWidget);
+    expect(find.text('Setup Guide & Checklist'), findsOneWidget);
     expect(find.text('Training Guide & Glossary'), findsOneWidget);
-
-    await tester.tap(find.text('Gyms & Equipment').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Gym Profiles'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Compact phone hub pushes category detail page with back navigation', (tester) async {
+  testWidgets('Compact phone Profile hub pushes category detail page with back navigation', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -132,27 +180,26 @@ void main() {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    await tester.pumpWidget(_wrapSettings(db));
+    await tester.pumpWidget(_wrapProfile(db));
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsOneWidget);
+    expect(find.text('My Profile'), findsWidgets);
     await tester.tap(find.text('Training & Logger'));
     await tester.pumpAndSettle();
 
     expect(find.text('Units & Bar Math'), findsOneWidget);
-    expect(find.text('Timers & Audio Cues'), findsOneWidget);
     expect(find.text('Logger HUD & Ergonomics'), findsOneWidget);
     expect(find.text('Joint Safety & Planner Defaults'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('My Profile'), findsOneWidget);
+    expect(find.text('My Profile'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Instant search navigates to AI Coach, Joint Safety, and Trash', (tester) async {
+  testWidgets('Instant search navigates across Settings and My Profile hubs', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -172,19 +219,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('BYOK AI Coach (Optional)'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'twinge');
-    await tester.pumpAndSettle();
-    expect(find.text('Joint Safety & Timed Twinge Flags'), findsOneWidget);
-    await tester.tap(find.text('Joint Safety & Timed Twinge Flags'));
-    await tester.pumpAndSettle();
-    expect(find.text('Joint Safety & Planner Defaults'), findsOneWidget);
-
     await tester.enterText(find.byType(TextField).first, 'trash');
     await tester.pumpAndSettle();
     expect(find.text('Recently Deleted (30-Day Trash)'), findsOneWidget);
     await tester.tap(find.text('Recently Deleted (30-Day Trash)'));
     await tester.pumpAndSettle();
     expect(find.text('Recovery & Reference'), findsOneWidget);
+
+    // Cross-hub search from Settings into a My Profile section.
+    await tester.enterText(find.byType(TextField).first, 'twinge');
+    await tester.pumpAndSettle();
+    expect(find.text('Joint Safety & Timed Twinge Flags'), findsOneWidget);
+    await tester.tap(find.text('Joint Safety & Timed Twinge Flags'));
+    await tester.pumpAndSettle();
+    expect(find.text('Joint Safety & Planner Defaults'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -201,7 +249,7 @@ void main() {
 
     final catalog = _buildLargeCatalog();
     await tester.pumpWidget(
-      _wrapSettings(
+      _wrapProfile(
         db,
         initialCategory: SettingsCategory.coaching,
         catalog: catalog,
@@ -285,10 +333,10 @@ void main() {
           ),
     );
 
-    await tester.pumpWidget(_wrapSettings(db));
+    await tester.pumpWidget(_wrapProfile(db));
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsOneWidget);
+    expect(find.text('My Profile'), findsWidgets);
     await tester.tap(find.text('Gyms & Equipment'));
     await tester.pumpAndSettle();
 

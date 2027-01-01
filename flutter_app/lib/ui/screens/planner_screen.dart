@@ -78,7 +78,7 @@ class _GymProfilePicker extends ConsumerWidget {
         IconButton(
           tooltip: 'Manage Gym Locations',
           icon: const Icon(Icons.tune),
-          onPressed: () => context.go('/settings'),
+          onPressed: () => context.go('/profile?section=gyms'),
         ),
       ],
     );

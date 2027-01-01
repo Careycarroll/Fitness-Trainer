@@ -17,7 +17,7 @@ class SettingsSearchEntry {
   final List<String> keywords;
 }
 
-/// Complete search index across all 6 Settings categories.
+/// Complete search index across all 7 My Profile & Settings categories.
 const List<SettingsSearchEntry> kSettingsSearchIndex = [
   // Category 1: Gyms & Equipment
   SettingsSearchEntry(
@@ -60,9 +60,9 @@ const List<SettingsSearchEntry> kSettingsSearchIndex = [
   SettingsSearchEntry(
     id: 'units_bar_math',
     category: SettingsCategory.training,
-    title: 'Default Rest Timer & Target RIR',
+    title: 'Target RIR',
     subtitle: 'Units & Bar Math',
-    keywords: ['rest', 'timer', 'rir', 'reps in reserve', 'default rest', 'target rir', 'seconds'],
+    keywords: ['rir', 'reps in reserve', 'target rir'],
   ),
   SettingsSearchEntry(
     id: 'units_bar_math',
@@ -72,18 +72,48 @@ const List<SettingsSearchEntry> kSettingsSearchIndex = [
     keywords: ['bar', 'barbell', '45', '35', '20', '15', 'plate increment', 'drop set', 'reduction', 'step'],
   ),
   SettingsSearchEntry(
-    id: 'timers_audio',
-    category: SettingsCategory.training,
-    title: 'Timers & Audio Cues',
-    subtitle: 'Voiceover (TTS), buzzer, notifications, pulse, auto-complete & WOD prep',
-    keywords: ['tts', 'voice', 'voiceover', 'buzzer', 'alert', 'notification', 'lock screen', 'pulse', 'edge flash', 'wod', 'prep', 'countdown', 'audio', 'auto complete', 'timed sets', 'interval'],
-  ),
-  SettingsSearchEntry(
     id: 'logger_hud',
     category: SettingsCategory.training,
     title: 'Logger HUD & Ergonomics',
-    subtitle: 'Keep awake, haptics, Volume-Down, RIR strip & gestures',
-    keywords: ['keep screen awake', 'awake', 'haptics', 'vibration', 'volume down', 'hardware', 'wallboard', 'rir strip', 'rir', 'gesture', 'swipe', 'double tap'],
+    subtitle: 'Keep awake, Volume-Down, RIR strip & gestures',
+    keywords: ['keep screen awake', 'awake', 'volume down', 'hardware', 'wallboard', 'rir strip', 'rir', 'gesture', 'swipe', 'double tap'],
+  ),
+
+  // Category 3: Notifications, Timers & Haptics
+  SettingsSearchEntry(
+    id: 'workout_reminders',
+    category: SettingsCategory.notifications,
+    title: 'Daily Workout Reminder & Preferred Time',
+    subtitle: 'Once-a-day workout nudge, lead time & rest-day skipping',
+    keywords: ['reminder', 'reminders', 'workout reminder', 'preferred time', 'schedule', 'notify', 'notification', 'alarm', 'snooze', 'lead time'],
+  ),
+  SettingsSearchEntry(
+    id: 'meal_reminders',
+    category: SettingsCategory.notifications,
+    title: 'Meal Logging Reminders',
+    subtitle: 'Global toggle & Breakfast, Lunch, Dinner, Snack reminders',
+    keywords: ['meal', 'meals', 'food', 'calories', 'macros', 'breakfast', 'lunch', 'dinner', 'snack', 'reminder', 'notification'],
+  ),
+  SettingsSearchEntry(
+    id: 'habit_nudges',
+    category: SettingsCategory.notifications,
+    title: 'Weigh-In, Streak & Weekly Digest Alerts',
+    subtitle: 'Habit & Weekly Nudges',
+    keywords: ['weigh in', 'weight', 'bodyweight', 'streak', 'weekly target', 'weekly digest', 'digest', 'notification', 'summary'],
+  ),
+  SettingsSearchEntry(
+    id: 'timers_audio',
+    category: SettingsCategory.notifications,
+    title: 'Global Rest Timer & Audio Cues',
+    subtitle: 'Default rest timer, TTS voiceover, timer alerts, pulse & WOD prep',
+    keywords: ['rest', 'timer', 'default rest', 'global timer', 'tts', 'voice', 'voiceover', 'alert', 'notification', 'lock screen', 'pulse', 'edge flash', 'wod', 'prep', 'countdown', 'audio', 'auto complete', 'timed sets', 'interval'],
+  ),
+  SettingsSearchEntry(
+    id: 'haptics_alerts',
+    category: SettingsCategory.notifications,
+    title: 'Haptics & Timer Buzzer',
+    subtitle: 'Tactile feedback & timer completion buzzer/vibration',
+    keywords: ['haptic', 'haptics', 'vibration', 'vibrate', 'buzzer', 'tactile', 'alert'],
   ),
   SettingsSearchEntry(
     id: 'joint_safety_planner',
@@ -125,9 +155,9 @@ const List<SettingsSearchEntry> kSettingsSearchIndex = [
   SettingsSearchEntry(
     id: 'smart_coaching',
     category: SettingsCategory.coaching,
-    title: 'Coach Notes & Weekly Digest Notification',
+    title: 'Coach Notes on Exercise Cards',
     subtitle: 'Smart Coaching & Alerts',
-    keywords: ['coach notes', 'rationale', 'weekly digest', 'digest', 'notification', 'summary'],
+    keywords: ['coach notes', 'rationale', 'progression'],
   ),
   SettingsSearchEntry(
     id: 'known_maxes',
@@ -211,6 +241,13 @@ const List<SettingsSearchEntry> kSettingsSearchIndex = [
     title: 'Recently Deleted (30-Day Trash)',
     subtitle: 'Recovery & Reference',
     keywords: ['trash', 'deleted', 'recently deleted', 'restore', 'purge', 'recover', '30 day'],
+  ),
+  SettingsSearchEntry(
+    id: 'setup_checklist',
+    category: SettingsCategory.dataSync,
+    title: 'Setup Guide & Checklist',
+    subtitle: 'Step-by-step walkthrough to configure Fitness Trainer',
+    keywords: ['setup', 'checklist', 'getting started', 'onboarding', 'guide', 'walkthrough', 'tour', 'start'],
   ),
   SettingsSearchEntry(
     id: 'guide_reference',

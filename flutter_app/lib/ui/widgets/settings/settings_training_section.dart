@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/engine_providers.dart';
 import '../../../providers/settings_provider.dart';
-import '../../../services/audio_cue_service.dart';
 import 'settings_category.dart';
 
 /// Category 2: Training & Logger — 4 focused sub-cards replacing the old mega-card.
@@ -90,29 +89,6 @@ class SettingsTrainingSection extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Expanded(child: Text('Default Rest Timer')),
-                      IconButton.outlined(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec - 15),
-                        icon: const Icon(Icons.remove, size: 18),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          '${prefs.defaultRestSec}s',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      IconButton.outlined(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => notifier.setDefaultRestSec(prefs.defaultRestSec + 15),
-                        icon: const Icon(Icons.add, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
                   Row(
                     children: [
                       const Expanded(child: Text('Target RIR')),
@@ -205,94 +181,7 @@ class SettingsTrainingSection extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
 
-        // 2. Timers & Audio Cues
-        SettingsHighlightWrapper(
-          sectionId: 'timers_audio',
-          highlightedSectionId: highlightedSectionId,
-          sectionKeys: sectionKeys,
-          child: Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Timers & Audio Cues',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Timer Voiceover (TTS)'),
-                    subtitle: const Text('Announces exercises & 5-second countdowns'),
-                    value: prefs.timerVoiceEnabled,
-                    onChanged: notifier.setTimerVoiceEnabled,
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Timer Buzzer / Haptic Alert'),
-                    value: prefs.timerBuzzerEnabled,
-                    onChanged: notifier.setTimerBuzzerEnabled,
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Timer Notifications'),
-                    subtitle: const Text('Lock-screen countdown & completion alerts'),
-                    value: prefs.timerNotificationsEnabled,
-                    onChanged: (enabled) async {
-                      await notifier.setTimerNotificationsEnabled(enabled);
-                      if (enabled) {
-                        await ref.read(audioCueServiceProvider).requestNotificationPermission();
-                      }
-                    },
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Visual Screen-Edge Pulse'),
-                    subtitle: const Text('Flash screen edges when rest or WOD timers finish'),
-                    value: prefs.timerVisualPulseEnabled,
-                    onChanged: notifier.setTimerVisualPulseEnabled,
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Auto-Complete Timed Sets'),
-                    subtitle: const Text(
-                      'Check off interval & timed sets automatically when the work timer finishes',
-                    ),
-                    value: prefs.autoCompleteTimedSets,
-                    onChanged: notifier.setAutoCompleteTimedSets,
-                  ),
-                  const Divider(height: 16),
-                  Text('WOD Prep Countdown', style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final sec in const [0, 3, 5, 10])
-                        ChoiceChip(
-                          label: Text(sec == 0 ? 'Off' : '${sec}s'),
-                          selected: prefs.wodPrepSec == sec,
-                          onSelected: (_) => notifier.setWodPrepSec(sec),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // 3. Logger HUD & Ergonomics
+        // 2. Logger HUD & Ergonomics
         SettingsHighlightWrapper(
           sectionId: 'logger_hud',
           highlightedSectionId: highlightedSectionId,
@@ -318,14 +207,6 @@ class SettingsTrainingSection extends ConsumerWidget {
                     subtitle: const Text('Prevents display sleep while logging sets'),
                     value: prefs.keepScreenOn,
                     onChanged: notifier.setKeepScreenOn,
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Haptic Feedback'),
-                    subtitle: const Text('Tactile taps on steppers, set completions & PRs'),
-                    value: prefs.hapticsEnabled,
-                    onChanged: notifier.setHapticsEnabled,
                   ),
                   const Divider(height: 1),
                   SwitchListTile(

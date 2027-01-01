@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/data_repository.dart';
 import '../engine/plate_inventory.dart';
 import '../engine/readiness_engine.dart';
+import '../engine/reminder_schedule.dart';
 import '../engine/workout_logic.dart';
 import '../ui/theme/app_theme.dart';
 import 'app_providers.dart';
@@ -81,6 +82,21 @@ class AppPreferencesState {
   final bool intraSessionAutoregulationEnabled;
   final bool weeklyDigestNotificationsEnabled;
   final bool autoCompleteTimedSets;
+  final bool workoutRemindersEnabled;
+  final int preferredWorkoutHour;
+  final int preferredWorkoutMinute;
+  final int workoutLeadMinutes;
+  final bool reminderSkipRestDays;
+  final bool reminderSkipCompleted;
+  final bool mealRemindersEnabled;
+  final Map<String, MealSlotReminderConfig> mealSlotReminders;
+  final bool weighInReminderEnabled;
+  final int weighInHour;
+  final int weighInMinute;
+  final bool streakReminderEnabled;
+  final bool hasPromptedNotifications;
+  final bool setupChecklistDismissed;
+  final List<String> setupChecklistCompletedIds;
 
   const AppPreferencesState({
     this.weightUnit = 'lb',
@@ -121,6 +137,21 @@ class AppPreferencesState {
     this.intraSessionAutoregulationEnabled = false,
     this.weeklyDigestNotificationsEnabled = true,
     this.autoCompleteTimedSets = true,
+    this.workoutRemindersEnabled = false,
+    this.preferredWorkoutHour = 7,
+    this.preferredWorkoutMinute = 0,
+    this.workoutLeadMinutes = 30,
+    this.reminderSkipRestDays = true,
+    this.reminderSkipCompleted = true,
+    this.mealRemindersEnabled = false,
+    this.mealSlotReminders = kDefaultMealSlotReminders,
+    this.weighInReminderEnabled = false,
+    this.weighInHour = 7,
+    this.weighInMinute = 30,
+    this.streakReminderEnabled = false,
+    this.hasPromptedNotifications = false,
+    this.setupChecklistDismissed = false,
+    this.setupChecklistCompletedIds = const [],
   });
 
   AppPreferencesState copyWith({
@@ -162,6 +193,21 @@ class AppPreferencesState {
     bool? intraSessionAutoregulationEnabled,
     bool? weeklyDigestNotificationsEnabled,
     bool? autoCompleteTimedSets,
+    bool? workoutRemindersEnabled,
+    int? preferredWorkoutHour,
+    int? preferredWorkoutMinute,
+    int? workoutLeadMinutes,
+    bool? reminderSkipRestDays,
+    bool? reminderSkipCompleted,
+    bool? mealRemindersEnabled,
+    Map<String, MealSlotReminderConfig>? mealSlotReminders,
+    bool? weighInReminderEnabled,
+    int? weighInHour,
+    int? weighInMinute,
+    bool? streakReminderEnabled,
+    bool? hasPromptedNotifications,
+    bool? setupChecklistDismissed,
+    List<String>? setupChecklistCompletedIds,
   }) =>
       AppPreferencesState(
         weightUnit: weightUnit ?? this.weightUnit,
@@ -215,6 +261,44 @@ class AppPreferencesState {
                 this.weeklyDigestNotificationsEnabled,
         autoCompleteTimedSets:
             autoCompleteTimedSets ?? this.autoCompleteTimedSets,
+        workoutRemindersEnabled:
+            workoutRemindersEnabled ?? this.workoutRemindersEnabled,
+        preferredWorkoutHour: preferredWorkoutHour ?? this.preferredWorkoutHour,
+        preferredWorkoutMinute:
+            preferredWorkoutMinute ?? this.preferredWorkoutMinute,
+        workoutLeadMinutes: workoutLeadMinutes ?? this.workoutLeadMinutes,
+        reminderSkipRestDays: reminderSkipRestDays ?? this.reminderSkipRestDays,
+        reminderSkipCompleted:
+            reminderSkipCompleted ?? this.reminderSkipCompleted,
+        mealRemindersEnabled: mealRemindersEnabled ?? this.mealRemindersEnabled,
+        mealSlotReminders: mealSlotReminders ?? this.mealSlotReminders,
+        weighInReminderEnabled:
+            weighInReminderEnabled ?? this.weighInReminderEnabled,
+        weighInHour: weighInHour ?? this.weighInHour,
+        weighInMinute: weighInMinute ?? this.weighInMinute,
+        streakReminderEnabled:
+            streakReminderEnabled ?? this.streakReminderEnabled,
+        hasPromptedNotifications:
+            hasPromptedNotifications ?? this.hasPromptedNotifications,
+        setupChecklistDismissed:
+            setupChecklistDismissed ?? this.setupChecklistDismissed,
+        setupChecklistCompletedIds:
+            setupChecklistCompletedIds ?? this.setupChecklistCompletedIds,
+      );
+
+  ReminderPreferences get reminderPrefs => ReminderPreferences(
+        workoutRemindersEnabled: workoutRemindersEnabled,
+        preferredWorkoutHour: preferredWorkoutHour,
+        preferredWorkoutMinute: preferredWorkoutMinute,
+        workoutLeadMinutes: workoutLeadMinutes,
+        skipRestDays: reminderSkipRestDays,
+        skipCompletedWorkout: reminderSkipCompleted,
+        mealRemindersEnabled: mealRemindersEnabled,
+        mealSlots: mealSlotReminders,
+        weighInReminderEnabled: weighInReminderEnabled,
+        weighInHour: weighInHour,
+        weighInMinute: weighInMinute,
+        streakReminderEnabled: streakReminderEnabled,
       );
 
   Set<String> effectiveAvoidJointsAt([DateTime? now]) =>
@@ -240,6 +324,21 @@ class AppPreferencesState {
         'appLockEnabled': appLockEnabled,
         'appLockGraceSec': appLockGraceSec,
         'weeklyDigestNotificationsEnabled': weeklyDigestNotificationsEnabled,
+        'workoutRemindersEnabled': workoutRemindersEnabled,
+        'preferredWorkoutHour': preferredWorkoutHour,
+        'preferredWorkoutMinute': preferredWorkoutMinute,
+        'workoutLeadMinutes': workoutLeadMinutes,
+        'reminderSkipRestDays': reminderSkipRestDays,
+        'reminderSkipCompleted': reminderSkipCompleted,
+        'mealRemindersEnabled': mealRemindersEnabled,
+        'mealSlotReminders': mealSlotReminders.map((k, v) => MapEntry(k, v.toJson())),
+        'weighInReminderEnabled': weighInReminderEnabled,
+        'weighInHour': weighInHour,
+        'weighInMinute': weighInMinute,
+        'streakReminderEnabled': streakReminderEnabled,
+        'hasPromptedNotifications': hasPromptedNotifications,
+        'setupChecklistDismissed': setupChecklistDismissed,
+        'setupChecklistCompletedIds': setupChecklistCompletedIds,
       };
 
   Map<String, dynamic> toTrainingDefaultsJson() => {
@@ -324,6 +423,64 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
           weeklyDigestNotificationsEnabled:
               (j['weeklyDigestNotificationsEnabled'] as bool?) ??
                   next.weeklyDigestNotificationsEnabled,
+          workoutRemindersEnabled:
+              (j['workoutRemindersEnabled'] as bool?) ??
+                  next.workoutRemindersEnabled,
+          preferredWorkoutHour:
+              ((j['preferredWorkoutHour'] as num?)?.toInt() ??
+                      next.preferredWorkoutHour)
+                  .clamp(0, 23),
+          preferredWorkoutMinute:
+              ((j['preferredWorkoutMinute'] as num?)?.toInt() ??
+                      next.preferredWorkoutMinute)
+                  .clamp(0, 59),
+          workoutLeadMinutes:
+              ((j['workoutLeadMinutes'] as num?)?.toInt() ??
+                      next.workoutLeadMinutes)
+                  .clamp(0, 120),
+          reminderSkipRestDays:
+              (j['reminderSkipRestDays'] as bool?) ?? next.reminderSkipRestDays,
+          reminderSkipCompleted:
+              (j['reminderSkipCompleted'] as bool?) ??
+                  next.reminderSkipCompleted,
+          mealRemindersEnabled:
+              (j['mealRemindersEnabled'] as bool?) ?? next.mealRemindersEnabled,
+          mealSlotReminders: () {
+            final rawSlots = j['mealSlotReminders'] as Map<String, dynamic>?;
+            if (rawSlots == null) return next.mealSlotReminders;
+            return <String, MealSlotReminderConfig>{
+              for (final slot in kReminderMealSlots)
+                slot: rawSlots[slot] is Map<String, dynamic>
+                    ? MealSlotReminderConfig.fromJson(
+                        rawSlots[slot] as Map<String, dynamic>,
+                        fallback: kDefaultMealSlotReminders[slot]!,
+                      )
+                    : kDefaultMealSlotReminders[slot]!,
+            };
+          }(),
+          weighInReminderEnabled:
+              (j['weighInReminderEnabled'] as bool?) ??
+                  next.weighInReminderEnabled,
+          weighInHour:
+              ((j['weighInHour'] as num?)?.toInt() ?? next.weighInHour)
+                  .clamp(0, 23),
+          weighInMinute:
+              ((j['weighInMinute'] as num?)?.toInt() ?? next.weighInMinute)
+                  .clamp(0, 59),
+          streakReminderEnabled:
+              (j['streakReminderEnabled'] as bool?) ??
+                  next.streakReminderEnabled,
+          hasPromptedNotifications:
+              (j['hasPromptedNotifications'] as bool?) ??
+                  next.hasPromptedNotifications,
+          setupChecklistDismissed:
+              (j['setupChecklistDismissed'] as bool?) ??
+                  next.setupChecklistDismissed,
+          setupChecklistCompletedIds:
+              (j['setupChecklistCompletedIds'] as List<dynamic>?)
+                      ?.map((e) => e.toString())
+                      .toList() ??
+                  next.setupChecklistCompletedIds,
         );
       } catch (_) {}
     }
@@ -600,6 +757,98 @@ class AppPreferencesNotifier extends StateNotifier<AppPreferencesState> {
   Future<void> setAutoCompleteTimedSets(bool enabled) async {
     state = state.copyWith(autoCompleteTimedSets: enabled);
     await _saveTrainingDefaults();
+  }
+
+  Future<void> setWorkoutRemindersEnabled(bool enabled) async {
+    state = state.copyWith(workoutRemindersEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setPreferredWorkoutTime(int hour, int minute) async {
+    state = state.copyWith(
+      preferredWorkoutHour: hour.clamp(0, 23),
+      preferredWorkoutMinute: minute.clamp(0, 59),
+    );
+    await _savePrefs();
+  }
+
+  Future<void> setWorkoutLeadMinutes(int minutes) async {
+    state = state.copyWith(workoutLeadMinutes: minutes.clamp(0, 120));
+    await _savePrefs();
+  }
+
+  Future<void> setReminderSkipRestDays(bool skip) async {
+    state = state.copyWith(reminderSkipRestDays: skip);
+    await _savePrefs();
+  }
+
+  Future<void> setReminderSkipCompleted(bool skip) async {
+    state = state.copyWith(reminderSkipCompleted: skip);
+    await _savePrefs();
+  }
+
+  Future<void> setMealRemindersEnabled(bool enabled) async {
+    state = state.copyWith(mealRemindersEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setMealSlotReminder(
+    String slot, {
+    bool? enabled,
+    int? hour,
+    int? minute,
+  }) async {
+    final current = state.mealSlotReminders[slot] ??
+        kDefaultMealSlotReminders[slot] ??
+        const MealSlotReminderConfig(enabled: false, hour: 12, minute: 0);
+    final updated = Map<String, MealSlotReminderConfig>.from(state.mealSlotReminders)
+      ..[slot] = current.copyWith(
+        enabled: enabled,
+        hour: hour?.clamp(0, 23),
+        minute: minute?.clamp(0, 59),
+      );
+    state = state.copyWith(mealSlotReminders: updated);
+    await _savePrefs();
+  }
+
+  Future<void> setWeighInReminderEnabled(bool enabled) async {
+    state = state.copyWith(weighInReminderEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> setWeighInTime(int hour, int minute) async {
+    state = state.copyWith(
+      weighInHour: hour.clamp(0, 23),
+      weighInMinute: minute.clamp(0, 59),
+    );
+    await _savePrefs();
+  }
+
+  Future<void> setStreakReminderEnabled(bool enabled) async {
+    state = state.copyWith(streakReminderEnabled: enabled);
+    await _savePrefs();
+  }
+
+  Future<void> markNotificationsPrompted() async {
+    if (state.hasPromptedNotifications) return;
+    state = state.copyWith(hasPromptedNotifications: true);
+    await _savePrefs();
+  }
+
+  Future<void> setSetupChecklistDismissed(bool dismissed) async {
+    state = state.copyWith(setupChecklistDismissed: dismissed);
+    await _savePrefs();
+  }
+
+  Future<void> toggleSetupChecklistItem(String itemId) async {
+    final next = List<String>.from(state.setupChecklistCompletedIds);
+    if (next.contains(itemId)) {
+      next.remove(itemId);
+    } else {
+      next.add(itemId);
+    }
+    state = state.copyWith(setupChecklistCompletedIds: next);
+    await _savePrefs();
   }
 }
 

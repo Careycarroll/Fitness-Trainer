@@ -10,9 +10,15 @@ enum SettingsCategory {
   ),
   training(
     title: 'Training & Logger',
-    description: 'Units, bar math, rest timers, audio cues, HUD ergonomics, and joint safety.',
+    description: 'Units, bar math, target RIR, HUD ergonomics, joint safety, and planner defaults.',
     icon: Icons.tune_outlined,
     queryValue: 'training',
+  ),
+  notifications(
+    title: 'Notifications, Timers & Haptics',
+    description: 'Workout & meal reminders, global rest timer, audio cues, and tactile haptics.',
+    icon: Icons.notifications_active_outlined,
+    queryValue: 'notifications',
   ),
   coaching(
     title: 'Coaching, 1RMs & Landmarks',
@@ -50,6 +56,22 @@ enum SettingsCategory {
   final String description;
   final IconData icon;
   final String queryValue;
+
+  bool get isProfileCategory =>
+      this == gyms || this == training || this == coaching;
+
+  static const List<SettingsCategory> profileCategories = [
+    gyms,
+    training,
+    coaching,
+  ];
+
+  static const List<SettingsCategory> appSettingsCategories = [
+    notifications,
+    aiCoach,
+    appearance,
+    dataSync,
+  ];
 
   static SettingsCategory? fromQueryValue(String? raw) {
     if (raw == null || raw.isEmpty) return null;

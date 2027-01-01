@@ -26,16 +26,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Log'), findsOneWidget);
     expect(find.text('Plan'), findsOneWidget);
     expect(find.text('Trends'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Meals'), findsOneWidget);
     expect(find.text('More'), findsOneWidget);
 
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
 
+    expect(find.text('My Profile'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('My Profile'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Training & Logger'));
@@ -45,6 +47,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Appearance & Accessibility'));

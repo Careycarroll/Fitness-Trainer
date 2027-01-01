@@ -341,8 +341,8 @@ void main() {
 
       await tester.pumpWidget(_wrapWithCutout(db, const SettingsScreen(), padding: cutout));
       await tester.pumpAndSettle();
-      expect(find.text('My Profile'), findsOneWidget);
-      expect(find.text('Training & Logger'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Notifications, Timers & Haptics'), findsNWidgets(2));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

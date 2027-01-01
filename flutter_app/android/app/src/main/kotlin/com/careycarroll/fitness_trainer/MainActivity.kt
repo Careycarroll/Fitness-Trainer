@@ -26,10 +26,12 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.KeyEvent
 import android.view.WindowManager
+import com.careycarroll.fitness_trainer.reminders.ReminderScheduler
 import com.careycarroll.fitness_trainer.widgets.BodyweightWidgetProvider
 import com.careycarroll.fitness_trainer.widgets.TodayMacrosWidgetProvider
 import com.careycarroll.fitness_trainer.widgets.TodayWorkoutWidgetProvider
@@ -49,6 +51,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
         private const val AUDIO_CHANNEL = "com.careycarroll.fitness_trainer/audio_cues"
         private const val GYM_HUD_CHANNEL = "com.careycarroll.fitness_trainer/gym_hud"
         private const val HOME_WIDGET_CHANNEL = "com.careycarroll.fitness_trainer/home_widget"
+        private const val REMINDERS_CHANNEL = "com.careycarroll.fitness_trainer/reminders"
         private const val REQ_PICK_BACKUP_FOLDER = 4107
         private const val REQ_POST_NOTIFICATIONS = 4108
         private const val CHANNEL_ONGOING_ID = "timer_ongoing"
@@ -74,6 +77,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
     private var audioChannel: MethodChannel? = null
     private var gymHudChannel: MethodChannel? = null
     private var homeWidgetChannel: MethodChannel? = null
+    private var remindersChannel: MethodChannel? = null
     private var pendingWidgetAction: Map<String, String?>? = null
     private var volumeKeyCaptureEnabled = false
     private val timerActionReceiver = object : BroadcastReceiver() {
@@ -438,6 +442,57 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
                         }
                         val pinned = mgr.requestPinAppWidget(ComponentName(applicationContext, cls), null, null)
                         result.success(pinned)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        remindersChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, REMINDERS_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "scheduleReminders" -> {
+                        val json = call.argument<String>("json")
+                        if (json.isNullOrBlank()) {
+                            ReminderScheduler.cancelAll(applicationContext)
+                        } else {
+                            ReminderScheduler.scheduleFromJson(applicationContext, json)
+                        }
+                        result.success(null)
+                    }
+
+                    "cancelAll" -> {
+                        ReminderScheduler.cancelAll(applicationContext)
+                        result.success(null)
+                    }
+
+                    "sendTestReminder" -> {
+                        result.success(ReminderScheduler.postTestReminder(applicationContext))
+                    }
+
+                    "hasNotificationPermission" -> {
+                        result.success(ReminderScheduler.canPostNotifications(applicationContext))
+                    }
+
+                    "openNotificationSettings" -> {
+                        val opened = try {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                }
+                            }
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                        result.success(opened)
                     }
 
                     else -> result.notImplemented()
@@ -810,6 +865,7 @@ class MainActivity : FlutterFragmentActivity(), TextToSpeech.OnInitListener {
         audioChannel = null
         gymHudChannel = null
         homeWidgetChannel = null
+        remindersChannel = null
         // Intentionally do NOT cancel NOTIF_ONGOING_ID here so TimerForegroundService
         // survives Activity destruction, rotation, and background eviction (#255).
         tts?.stop()

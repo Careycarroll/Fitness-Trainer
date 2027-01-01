@@ -12,6 +12,7 @@ import 'providers/app_providers.dart';
 import 'providers/engine_providers.dart';
 import 'providers/home_widget_provider.dart';
 import 'providers/logger_controller.dart';
+import 'providers/reminder_provider.dart';
 import 'providers/security_providers.dart';
 import 'providers/session_providers.dart';
 import 'providers/settings_provider.dart';
@@ -19,6 +20,7 @@ import 'providers/sync_provider.dart';
 import 'providers/wod_timer_provider.dart';
 import 'services/audio_cue_service.dart';
 import 'services/home_widget_service.dart';
+import 'services/reminder_service.dart';
 import 'ui/screens/catalog_screen.dart';
 import 'ui/screens/log_home_screen.dart';
 import 'ui/screens/meals_screen.dart';
@@ -54,11 +56,32 @@ final _routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/plan', builder: (_, __) => const PlannerScreen()),
           GoRoute(path: '/trends', builder: (_, __) => const TrendsScreen()),
           GoRoute(
+            path: '/profile',
+            builder: (_, state) => ProfileScreen(
+              initialCategory: SettingsCategory.fromQueryValue(
+                state.uri.queryParameters['section'],
+              ),
+              initialSectionId: state.uri.queryParameters['highlight'],
+            ),
+          ),
+          GoRoute(
             path: '/settings',
+            redirect: (_, state) {
+              final cat = SettingsCategory.fromQueryValue(
+                state.uri.queryParameters['section'],
+              );
+              if (cat != null && cat.isProfileCategory) {
+                final hl = state.uri.queryParameters['highlight'];
+                final suffix = (hl != null && hl.isNotEmpty) ? '&highlight=$hl' : '';
+                return '/profile?section=${cat.queryValue}$suffix';
+              }
+              return null;
+            },
             builder: (_, state) => SettingsScreen(
               initialCategory: SettingsCategory.fromQueryValue(
                 state.uri.queryParameters['section'],
               ),
+              initialSectionId: state.uri.queryParameters['highlight'],
             ),
           ),
           GoRoute(path: '/catalog', builder: (_, __) => const CatalogScreen()),
@@ -92,6 +115,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
     with WidgetsBindingObserver {
   StreamSubscription<String>? _notifActionSub;
   StreamSubscription<HomeWidgetAction>? _widgetActionSub;
+  StreamSubscription<HomeWidgetAction>? _reminderActionSub;
 
   @override
   void initState() {
@@ -111,11 +135,28 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
       _widgetActionSub = widgetSvc.onWidgetAction.listen((a) {
         unawaited(_handleWidgetAction(a));
       });
+      _reminderActionSub = ref
+          .read(reminderServiceProvider)
+          .onReminderAction
+          .listen((a) {
+        unawaited(_handleWidgetAction(a));
+      });
       final initialAction = await widgetSvc.getInitialAction();
       if (initialAction != null && mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(_handleWidgetAction(initialAction));
         });
+      }
+      await ref.read(appPreferencesProvider.notifier).ready;
+      if (mounted &&
+          ref.read(reminderServiceProvider).isSupported &&
+          !ref.read(appPreferencesProvider).hasPromptedNotifications) {
+        await ref
+            .read(appPreferencesProvider.notifier)
+            .markNotificationsPrompted();
+        unawaited(
+          ref.read(audioCueServiceProvider).requestNotificationPermission(),
+        );
       }
     });
   }
@@ -278,11 +319,13 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       ref.read(appLockControllerProvider.notifier).onAppPaused(now);
       unawaited(ref.read(homeWidgetSyncCoordinatorProvider).flushNow());
+      unawaited(ref.read(reminderSyncCoordinatorProvider).flushNow());
     } else if (state == AppLifecycleState.resumed) {
       ref.read(appLockControllerProvider.notifier).onAppResumed(now);
       ref.read(restTimerProvider.notifier).syncFromWallClock();
       unawaited(ref.read(syncProvider.notifier).syncIfDue());
       unawaited(ref.read(homeWidgetSyncCoordinatorProvider).flushNow());
+      unawaited(ref.read(reminderSyncCoordinatorProvider).flushNow());
     }
   }
 
@@ -291,6 +334,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
     WidgetsBinding.instance.removeObserver(this);
     _notifActionSub?.cancel();
     _widgetActionSub?.cancel();
+    _reminderActionSub?.cancel();
     super.dispose();
   }
 
@@ -313,6 +357,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
   Widget build(BuildContext context) {
     ref.watch(seedBootstrapProvider);
     ref.watch(homeWidgetSyncCoordinatorProvider);
+    ref.watch(reminderSyncCoordinatorProvider);
     final uiScale = ref.watch(appPreferencesProvider.select((p) => p.uiScale));
     final effTheme = ref.watch(effectiveThemeProvider);
     final router = ref.watch(_routerProvider);
@@ -324,7 +369,8 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
       (LogicalKeyboardKey.digit4, '/catalog'),
       (LogicalKeyboardKey.digit5, '/templates'),
       (LogicalKeyboardKey.digit6, '/meals'),
-      (LogicalKeyboardKey.digit7, '/settings'),
+      (LogicalKeyboardKey.digit7, '/profile'),
+      (LogicalKeyboardKey.digit8, '/settings'),
     ];
 
     final bindings = <ShortcutActivator, VoidCallback>{
@@ -395,7 +441,7 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
                 label: 'Navigate',
                 menus: [
                   PlatformMenuItem(
-                    label: 'Log',
+                    label: 'Home',
                     shortcut: const SingleActivator(LogicalKeyboardKey.digit1, meta: true),
                     onSelected: () => _goAndClosePalette(router, '/'),
                   ),
@@ -425,8 +471,13 @@ class _FitnessTrainerAppState extends ConsumerState<FitnessTrainerApp>
                     onSelected: () => _goAndClosePalette(router, '/meals'),
                   ),
                   PlatformMenuItem(
-                    label: 'Settings',
+                    label: 'My Profile',
                     shortcut: const SingleActivator(LogicalKeyboardKey.digit7, meta: true),
+                    onSelected: () => _goAndClosePalette(router, '/profile'),
+                  ),
+                  PlatformMenuItem(
+                    label: 'Settings',
+                    shortcut: const SingleActivator(LogicalKeyboardKey.digit8, meta: true),
                     onSelected: () => _goAndClosePalette(router, '/settings'),
                   ),
                   PlatformMenuItemGroup(

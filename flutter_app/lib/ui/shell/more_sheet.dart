@@ -34,9 +34,18 @@ Future<void> showMoreSheet(BuildContext context) {
               ),
               const Divider(height: 1),
               _MoreTile(
+                icon: Icons.person_outline,
+                title: 'My Profile',
+                subtitle: 'Gyms, equipment, training defaults & 1RMs',
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  context.go('/profile');
+                },
+              ),
+              _MoreTile(
                 icon: Icons.settings_outlined,
                 title: 'Settings',
-                subtitle: 'Gym profiles, defaults, theme & backups',
+                subtitle: 'Setup guide, reminders, theme, AI & backups',
                 onTap: () {
                   Navigator.of(sheetCtx).pop();
                   context.go('/settings');
@@ -58,15 +67,6 @@ Future<void> showMoreSheet(BuildContext context) {
                 onTap: () {
                   Navigator.of(sheetCtx).pop();
                   context.go('/templates');
-                },
-              ),
-              _MoreTile(
-                icon: Icons.restaurant_outlined,
-                title: 'Meal Tracker',
-                subtitle: 'Daily calories & macros',
-                onTap: () {
-                  Navigator.of(sheetCtx).pop();
-                  context.go('/meals');
                 },
               ),
               const SizedBox(height: 8),

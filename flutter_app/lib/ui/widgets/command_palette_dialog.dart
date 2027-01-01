@@ -183,13 +183,23 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         onRun: (_) async => widget.router.go('/meals'),
       ),
       _PaletteAction(
+        id: 'nav_profile',
+        title: 'My Profile',
+        subtitle: 'Gyms, equipment, training defaults, 1RMs & landmarks',
+        category: 'Navigate',
+        icon: Icons.person_outline,
+        shortcut: '${mod}7',
+        keywords: 'profile equipment gym plates units rir 1rm landmarks',
+        onRun: (_) async => widget.router.go('/profile'),
+      ),
+      _PaletteAction(
         id: 'nav_settings',
         title: 'Settings',
-        subtitle: 'Gym profiles, defaults, 1RM, theme & backups',
+        subtitle: 'Setup guide, reminders, theme, AI Coach & backups',
         category: 'Navigate',
         icon: Icons.settings_outlined,
-        shortcut: '${mod}7',
-        keywords: 'preferences equipment gym backup theme units',
+        shortcut: '${mod}8',
+        keywords: 'preferences reminders notifications backup theme ai sync',
         onRun: (_) async => widget.router.go('/settings'),
       ),
 
@@ -652,7 +662,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                 child: Row(
                   children: [
                     Text(
-                      '↑↓ navigate · ↵ run · ${shortcutPrefix()}1–7 jump to menu',
+                      '↑↓ navigate · ↵ run · ${shortcutPrefix()}1–8 jump to menu',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),

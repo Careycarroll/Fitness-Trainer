@@ -4,10 +4,16 @@ import FlutterMacOS
 import IOKit.pwr_mgt
 import UserNotifications
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, UNUserNotificationCenterDelegate {
   private let speechSynthesizer = AVSpeechSynthesizer()
   private var displaySleepAssertionID: IOPMAssertionID = 0
   private var hasDisplaySleepAssertion = false
+  private var remindersChannel: FlutterMethodChannel?
+
+  private static let reminderIdPrefix = "ft_reminder_"
+  private static let workoutCategoryId = "FT_WORKOUT_REMINDER"
+  private static let actionStartWorkout = "FT_ACTION_START_WORKOUT"
+  private static let actionSnooze1h = "FT_ACTION_SNOOZE_1H"
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -22,6 +28,11 @@ class MainFlutterWindow: NSWindow {
     registerAutoBackupChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerAudioCueChannel(messenger: flutterViewController.engine.binaryMessenger)
     registerGymHudChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerRemindersChannel(messenger: flutterViewController.engine.binaryMessenger)
+
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    registerReminderNotificationCategories(center: center)
 
     super.awakeFromNib()
   }
@@ -278,5 +289,228 @@ class MainFlutterWindow: NSWindow {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private func registerReminderNotificationCategories(center: UNUserNotificationCenter) {
+    let startAction = UNNotificationAction(
+      identifier: Self.actionStartWorkout,
+      title: "Start Workout",
+      options: [.foreground]
+    )
+    let snoozeAction = UNNotificationAction(
+      identifier: Self.actionSnooze1h,
+      title: "Snooze 1h",
+      options: []
+    )
+    let workoutCategory = UNNotificationCategory(
+      identifier: Self.workoutCategoryId,
+      actions: [startAction, snoozeAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    center.setNotificationCategories([workoutCategory])
+  }
+
+  private func registerRemindersChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.careycarroll.fitness_trainer/reminders",
+      binaryMessenger: messenger
+    )
+    self.remindersChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "scheduleReminders":
+        let args = call.arguments as? [String: Any]
+        let json = (args?["json"] as? String) ?? ""
+        if json.isEmpty {
+          self.cancelAllReminders { result(nil) }
+        } else {
+          self.scheduleRemindersFromJson(json) { result(nil) }
+        }
+
+      case "cancelAll":
+        self.cancelAllReminders { result(nil) }
+
+      case "sendTestReminder":
+        self.sendTestReminder { ok in
+          DispatchQueue.main.async { result(ok) }
+        }
+
+      case "hasNotificationPermission":
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+          let granted = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+          DispatchQueue.main.async { result(granted) }
+        }
+
+      case "openNotificationSettings":
+        DispatchQueue.main.async {
+          let bundleId = Bundle.main.bundleIdentifier ?? ""
+          let candidates = [
+            bundleId.isEmpty ? nil : "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleId)",
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+            "x-apple.systempreferences:com.apple.preference.notifications"
+          ].compactMap { $0 }.compactMap { URL(string: $0) }
+          var opened = false
+          for url in candidates {
+            if NSWorkspace.shared.open(url) {
+              opened = true
+              break
+            }
+          }
+          result(opened)
+        }
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func cancelAllReminders(completion: @escaping () -> Void) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { requests in
+      let ids = requests.map(\.identifier).filter { $0.hasPrefix(Self.reminderIdPrefix) }
+      if !ids.isEmpty {
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+      }
+      DispatchQueue.main.async { completion() }
+    }
+  }
+
+  private func scheduleRemindersFromJson(_ json: String, completion: @escaping () -> Void) {
+    guard let data = json.data(using: .utf8),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let reminders = root["reminders"] as? [[String: Any]] else {
+      cancelAllReminders(completion: completion)
+      return
+    }
+
+    cancelAllReminders {
+      let center = UNUserNotificationCenter.current()
+      let nowMs = Date().timeIntervalSince1970 * 1000.0
+      let cal = Calendar.current
+
+      for item in reminders {
+        guard let id = item["id"] as? Int,
+              let fireAtMs = (item["fireAtEpochMs"] as? NSNumber)?.doubleValue,
+              fireAtMs > nowMs else { continue }
+
+        let kind = (item["kind"] as? String) ?? "workout"
+        let title = (item["title"] as? String) ?? "Fitness Trainer"
+        let body = (item["body"] as? String) ?? ""
+        let action = (item["action"] as? String) ?? "open_home"
+        let isoDate = (item["isoDate"] as? String) ?? ""
+        let sessionId = item["sessionId"] as? String
+
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if kind == "workout" {
+          content.categoryIdentifier = Self.workoutCategoryId
+        }
+        var userInfo: [String: Any] = [
+          "action": action,
+          "isoDate": isoDate,
+          "kind": kind,
+          "title": title,
+          "body": body
+        ]
+        if let sid = sessionId, !sid.isEmpty {
+          userInfo["sessionId"] = sid
+        }
+        content.userInfo = userInfo
+
+        let fireDate = Date(timeIntervalSince1970: fireAtMs / 1000.0)
+        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        let req = UNNotificationRequest(
+          identifier: "\(Self.reminderIdPrefix)\(id)",
+          content: content,
+          trigger: trigger
+        )
+        center.add(req, withCompletionHandler: nil)
+      }
+      completion()
+    }
+  }
+
+  private func sendTestReminder(completion: @escaping (Bool) -> Void) {
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      let granted = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+      guard granted else {
+        completion(false)
+        return
+      }
+      let content = UNMutableNotificationContent()
+      content.title = "Fitness Trainer Reminder Test"
+      content.body = "Your workout & meal reminders are ready."
+      content.sound = .default
+      content.userInfo = ["action": "open_home"]
+      let req = UNNotificationRequest(
+        identifier: "\(Self.reminderIdPrefix)test",
+        content: content,
+        trigger: nil
+      )
+      center.add(req) { error in
+        completion(error == nil)
+      }
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if #available(macOS 11.0, *) {
+      completionHandler([.banner, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let userInfo = response.notification.request.content.userInfo
+    if response.actionIdentifier == Self.actionSnooze1h {
+      let content = UNMutableNotificationContent()
+      content.title = (userInfo["title"] as? String) ?? response.notification.request.content.title
+      content.body = (userInfo["body"] as? String) ?? response.notification.request.content.body
+      content.sound = .default
+      content.categoryIdentifier = Self.workoutCategoryId
+      content.userInfo = userInfo
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false)
+      let req = UNNotificationRequest(
+        identifier: "\(Self.reminderIdPrefix)snooze",
+        content: content,
+        trigger: trigger
+      )
+      center.add(req, withCompletionHandler: nil)
+      completionHandler()
+      return
+    }
+
+    if let action = userInfo["action"] as? String, !action.isEmpty {
+      let payload: [String: Any?] = [
+        "action": action,
+        "sessionId": userInfo["sessionId"] as? String,
+        "isoDate": userInfo["isoDate"] as? String
+      ]
+      DispatchQueue.main.async {
+        NSApp.activate(ignoringOtherApps: true)
+        self.makeKeyAndOrderFront(nil)
+        self.remindersChannel?.invokeMethod("onReminderAction", arguments: payload)
+      }
+    }
+    completionHandler()
   }
 }
